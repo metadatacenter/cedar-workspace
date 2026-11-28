@@ -222,6 +222,9 @@
     @if(grid()){
     <h1 class="sr-only">{{'Common.Workspace' | translate}}</h1>
     }
+    <!-- The toolbars and the listing, which scroll together above paging when the central
+         column cannot hold them. -->
+    <div class="listing-pane">
     <div class="table-toolbar">
       <nav
         [attr.aria-label]="'Dashboard.Breadcrumb' | translate"
@@ -318,7 +321,9 @@
       <!-- A grid, so that its rows take aria-selected. It is one Tab stop: the arrow keys move
            between rows, and Tab reaches one row and the controls inside it. -->
       <div class="explorer-scroll-content">
-      <table role="grid" aria-multiselectable="true">
+      <!-- An empty grid view hides the header row, which leaves a grid with no rows at all; the
+           empty-state line below says what the folder holds. -->
+      <table role="grid" aria-multiselectable="true" [attr.aria-hidden]="grid() && !rows().length ? 'true' : null">
         <caption class="sr-only">
           {{'Dashboard.TableCaption' | translate}}
         </caption>
@@ -387,7 +392,7 @@
             cdkDrag
             [cdkDragDisabled]="loading() || moving() || !canDrag(r)"
             [cdkDragStartDelay]="{mouse:0,touch:180}"
-            (cdkDragStarted)="startDrag(r)"
+            (cdkDragStarted)="startDrag(r,$event)"
             (cdkDragMoved)="dragMove($event)"
             (cdkDragEnded)="endDrag($event,explorer)"
             (dblclick)="doubleClickItem(r, $event)"
@@ -569,10 +574,11 @@
       </table>
       @if(loading()&&!refreshing()){
       <p class="empty">{{'Common.Loading' | translate}}</p>
-      } @else if(!rows().length){
+      } @else if(!rows().length && !listingFailed()){
       <p class="empty">{{'Dashboard.NoItems' | translate}}</p>
       }
       </div>
+    </div>
     </div>
     <footer class="paging">
       <button (click)="page(-1)" [disabled]="offset()===0||loading()">

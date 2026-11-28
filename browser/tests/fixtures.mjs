@@ -50,6 +50,8 @@ export const test = base.extend({
       permissions: { owner, userPermissions: [{ user: collaborator, role: "viewer" }], groupPermissions: [] },
       readonly: false,
       monitoring: false,
+      // Every folder listing and search comes back empty.
+      emptyFolder: false,
       members: [
         { user: owner, administrator: true, member: true },
         { user: collaborator, administrator: false, member: true },
@@ -145,7 +147,7 @@ export const test = base.extend({
       };
       // Choosing a listing preference writes the profile in the background. It is recorded apart
       // from the other requests, so a spec asserting what a dialog wrote need not discount it.
-      if (record.method === "PUT" && path === "/api/user/users/owner") state.profileWrites.push(record);
+      if (record.method === "PATCH" && path === "/api/user/users/owner") state.profileWrites.push(record);
       else state.requests.push(record);
       if (state.pending && request.method() !== "GET")
         await new Promise((resolve) => setTimeout(resolve, 250));
@@ -165,7 +167,7 @@ export const test = base.extend({
       if (path.endsWith("/summary")) body = { createdTimestamp: 1767268800000 };
       else if (path.endsWith("/apiKeys")) body = { apiKeys: [] };
       else if (path === "/api/user/users/owner") {
-        const submitted = request.method() === "PUT" ? request.postDataJSON() : {};
+        const submitted = request.method() === "PATCH" ? request.postDataJSON() : {};
         if ("uiPreferences.workspace" in submitted) state.listing = submitted["uiPreferences.workspace"];
         body = {
           ...owner,
@@ -217,10 +219,10 @@ export const test = base.extend({
       else if (path.endsWith("/users")) body = { users: [owner, collaborator] };
       else if (path.endsWith("/contents") || path.endsWith("/search"))
         body = {
-          resources: url.searchParams.has("is_based_on")
+          resources: url.searchParams.has("is_based_on") || state.emptyFolder
             ? []
             : [{ ...item, pathInfo: state.pathInfo }],
-          totalCount: 1,
+          totalCount: state.emptyFolder ? 0 : 1,
           pathInfo: state.pathInfo ?? [home],
         };
       else if (path.includes("/folders/home")) body = home;

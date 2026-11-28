@@ -154,6 +154,12 @@ const controls = {
 const states = {
   dashboard: (page) => route(page, "/dashboard"),
   "dashboard list": (page) => dashboard(page),
+  // Grid view hides the header row, so an empty grid view must not leave a grid without rows.
+  "empty grid": async (page, api) => {
+    api.emptyFolder = true;
+    await route(page, "/dashboard?view=grid");
+    await expect(page.locator(".table-scroll.explorer-grid .empty")).toBeVisible();
+  },
   groups: (page) => route(page, "/groups"),
   "selected group": async (page) => {
     await route(page, "/groups");
@@ -707,7 +713,7 @@ async function settle(page, state, undecided) {
 
 for (const [name, state] of Object.entries(states))
   test(`accessible ${name}`, async ({ page, api }) => {
-    const exclude = (await state(page)) ?? [];
+    const exclude = (await state(page, api)) ?? [];
     const { violations, undecided } = await audit(page, exclude);
     expect(violations).toEqual([]);
     await settle(page, name, undecided);
@@ -743,4 +749,25 @@ test("nested confirmation and permission toast remain accessible and operable", 
   await expect(
     page.getByRole("button", { name: "Done", exact: true }),
   ).toBeEnabled();
+});
+
+test("a row being dragged leaves the accessibility tree until the drag ends", async ({ page, api }) => {
+  await dashboard(page);
+  const row = page.locator("tr.explorer-item:not(.cdk-drag-disabled)").first();
+  const id = await row.getAttribute("data-resource-id");
+  const icon = row.locator(".resource-icon");
+  await icon.hover();
+  const start = await icon.boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2 + 10, start.y + start.height / 2 + 40, { steps: 6 });
+  await expect(page.locator("body")).toHaveClass(/explorer-dragging/);
+  // CDK keeps the dragged row in the document, outside its table, while the drag lasts.
+  const moved = page.locator(`body > [data-resource-id="${id}"]`);
+  await expect(moved).toHaveJSProperty("inert", true);
+  const { violations } = await audit(page);
+  expect(violations.filter((violation) => violation.id === "aria-required-parent")).toEqual([]);
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator("body")).not.toHaveClass(/explorer-dragging/);
+  await expect(page.locator(`tbody [data-resource-id="${id}"]`)).toHaveJSProperty("inert", false);
 });

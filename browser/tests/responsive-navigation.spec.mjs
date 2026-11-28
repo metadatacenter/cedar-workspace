@@ -54,12 +54,12 @@ for (const view of ['list', 'grid']) test(`tablet long path retains a usable ${v
   const region = page.locator('.table-scroll');
   expect((await region.boundingBox()).height).toBeGreaterThanOrEqual(240);
   if (view === 'list') {
-    // Inspect the overlap while the outer pane scrolls: a visible, in-viewport
-    // footer can still be painted over by the table's sticky heading.
-    await page.locator('.workspace > main').evaluate((main) => {
-      const heading = main.querySelector('thead').getBoundingClientRect();
-      const paging = main.querySelector('.paging').getBoundingClientRect();
-      main.scrollTop += heading.top - paging.top;
+    // Scroll the listing until its heading reaches paging. The heading stops at the edge of the
+    // region the listing scrolls in, above paging's own strip, so neither covers the other.
+    await page.locator('.listing-pane').evaluate((pane) => {
+      const heading = pane.querySelector('thead').getBoundingClientRect();
+      const paging = document.querySelector('.paging').getBoundingClientRect();
+      pane.scrollTop += heading.top - paging.top;
     });
     for (const name of ['Previous', 'Next']) {
       const action = page.getByRole('button', { name, exact: true });
@@ -101,7 +101,8 @@ for (const width of [1440, 768, 375]) for (const view of ['list', 'grid']) {
     const action = page.getByRole('button', { name: 'Actions for Record 1', exact: true });
     if (view === 'list') {
       await region.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
-      if (width <= 768) expect(await region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      // A phone listing still scrolls sideways to reach the row actions; a tablet one holds them.
+      if (width < 768) expect(await region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
     }
     await action.scrollIntoViewIfNeeded();
     await expect(action).toBeInViewport();
@@ -159,4 +160,101 @@ test('tablet central scrolling keeps filter actions reachable with both panels o
   expect(await page.locator('.workspace > main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await apply.click();
   await expect(popup).toHaveCount(0);
+});
+
+// Names and versions as long as stored resources carry, so the columns take their full width.
+const wide = Array.from({ length: 54 }, (_, i) => ({ ...resource, '@id': `record-${i + 1}`, 'pav:version': '12.10.3',
+  'bibo:status': 'bibo:published', 'schema:name': `Record ${i + 1} - Long resource title for the international research collection` }));
+async function wideListing(page) {
+  await page.route(/\/api\/resource\/templates\/record-\d+(\/report)?$/, async (route) => {
+    const id = new URL(route.request().url()).pathname.match(/record-\d+/)[0];
+    await route.fulfill({ json: wide.find((item) => item['@id'] === id) });
+  });
+  await page.route('**/api/resource/folders/home/contents?**', (route) =>
+    route.fulfill({ json: { resources: wide.slice(0, 50), totalCount: 54, pathInfo } }));
+  await page.goto('/dashboard?view=list');
+  await expect(page.locator('[data-resource-id="record-1"]')).toBeVisible();
+  await expect(page.locator('.table-scroll')).toHaveAttribute('aria-busy', 'false');
+}
+
+test('a tablet list with the information panel closed keeps every column and row action in view', async ({ page, api }) => {
+  await page.setViewportSize({ width: 768, height: 667 });
+  await wideListing(page);
+  await expect(page.locator('.workspace')).toHaveClass(/right-collapsed/);
+  await expect(page.locator('.workspace')).not.toHaveClass(/left-collapsed/);
+  const region = page.locator('.table-scroll');
+  expect(await region.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const edge = await region.boundingBox();
+  for (const control of [page.locator('thead cedar-sort-menu button').first(),
+    ...[1, 2, 3].map((n) => page.getByRole('button', { name: `Actions for Record ${n} - Long resource title for the international research collection`, exact: true }))]) {
+    const box = await control.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(edge.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(edge.x + edge.width + 0.5);
+  }
+  for (const heading of await page.locator('thead th').all())
+    expect(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+test('with both tablet panels open, paging has a strip of its own beneath the scrolling listing', async ({ page, api }) => {
+  await page.setViewportSize({ width: 768, height: 667 });
+  await listing(page, 'list');
+  await page.locator('[aria-controls="workspace-information"]').click();
+  await expect(page.locator('.workspace')).not.toHaveClass(/right-collapsed|left-collapsed/);
+  const geometry = await page.evaluate(() => {
+    let scroller = document.querySelector('.explorer-toolbar').parentElement;
+    while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+    const paging = document.querySelector('.paging');
+    return { holdsPaging: scroller.contains(paging), bottom: scroller.getBoundingClientRect().bottom,
+      paging: paging.getBoundingClientRect().top };
+  });
+  expect(geometry.holdsPaging).toBe(false);
+  expect(geometry.bottom).toBeLessThanOrEqual(geometry.paging + 0.5);
+  await expect(page.locator('.paging')).toBeInViewport({ ratio: 1 });
+  const reachable = (locator) => locator.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return top === el || el.contains(top);
+  });
+  for (const control of [page.getByRole('button', { name: 'List view', exact: true }),
+    page.getByRole('button', { name: 'Grid view', exact: true }), page.locator('thead th button').first()]) {
+    await control.scrollIntoViewIfNeeded();
+    expect(await reachable(control)).toBe(true);
+  }
+});
+
+for (const panels of ['information', 'both']) test(`with the information panel open on a tablet (${panels}), the row actions stay at the listing's right edge`, async ({ page, api }) => {
+  await page.setViewportSize({ width: 768, height: 667 });
+  await wideListing(page);
+  await page.locator('[aria-controls="workspace-information"]').click();
+  if (panels === 'information') await page.locator('[aria-controls="workspace-navigation"]').click();
+  await expect(page.locator('.workspace')).not.toHaveClass(/right-collapsed/);
+  const region = page.locator('.table-scroll');
+  // The table is still wider than the listing and scrolls sideways beneath the pinned column.
+  expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  const reachable = (locator) => locator.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return top === el || el.contains(top);
+  });
+  const name = (n) => `Record ${n} - Long resource title for the international research collection`;
+  const controls = [page.locator('thead cedar-sort-menu button').first(),
+    ...[1, 2].map((n) => page.getByRole('button', { name: `Actions for ${name(n)}`, exact: true }))];
+  // With both panels open the path fills the pane above the table, so bring the table into view, as a user scrolls to it.
+  await region.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  for (const position of ['start', 'end']) {
+    await region.evaluate((el, position) => { el.scrollLeft = position === 'end' ? el.scrollWidth : 0; }, position);
+    const edge = await region.evaluate((el) => { const box = el.getBoundingClientRect(); return { left: box.left, right: box.left + el.clientWidth }; });
+    for (const control of controls) {
+      const box = await control.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(edge.left);
+      expect(box.x + box.width).toBeLessThanOrEqual(edge.right + 0.5);
+      expect(await reachable(control)).toBe(true);
+    }
+  }
+  // A row's open menu stays above the pinned cells of the rows beneath it.
+  await region.evaluate((el) => { el.scrollLeft = 0; });
+  await controls[1].click();
+  const menu = page.locator('#resource-menu');
+  await expect(menu).toBeVisible();
+  for (const item of await menu.getByRole('button').all()) expect(await reachable(item)).toBe(true);
 });
