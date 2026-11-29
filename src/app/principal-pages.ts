@@ -1,7 +1,12 @@
 import type { Backend } from "./backend.service";
 
 /** Keep the existing complete principal selectors while the REST collections are paged. */
-export async function principalPages<T>(api: Pick<Backend, "request">, path: string, key: keyof T, invalidMessage: string) {
+export async function principalPages<T>(
+  api: Pick<Backend, "request">,
+  path: string,
+  key: keyof T,
+  invalidMessage: string,
+) {
   type Page = T & { paging?: { next?: string } };
   const first = await api.request<Page>(path);
   const items = first.data?.[key];

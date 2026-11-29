@@ -80,7 +80,9 @@ export class Groups implements OnInit, OnDestroy {
   private readonly i18n = inject(I18n);
   private readonly injector = inject(Injector);
   /** The page's element, which a page built without one, as in a unit test, lacks. */
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, {
+    optional: true,
+  });
   readonly cedarVersion = window.cedarVersion || this.i18n.t("Common.Unknown");
   readonly confirmation = inject(Confirmation);
   readonly api = inject(Backend);
@@ -206,7 +208,9 @@ export class Groups implements OnInit, OnDestroy {
       administrator: self?.administrator ?? false,
     };
   }
-  private async readCallerMembership(g: Group): Promise<CallerMembership | null> {
+  private async readCallerMembership(
+    g: Group,
+  ): Promise<CallerMembership | null> {
     try {
       const { data } = await this.api.request<CallerMembership>(
         this.path(g) + "/membership/me",
@@ -236,8 +240,18 @@ export class Groups implements OnInit, OnDestroy {
     try {
       if (!(await this.api.init()) || !operation.current()) return;
       const [groups, users] = await Promise.all([
-        principalPages<{ groups: Group[] }>(this.api, this.base, "groups", this.i18n.t("Groups.InvalidResponse")),
-        principalPages<{ users: GroupUser[] }>(this.api, "/users", "users", this.i18n.t("Groups.InvalidResponse")),
+        principalPages<{ groups: Group[] }>(
+          this.api,
+          this.base,
+          "groups",
+          this.i18n.t("Groups.InvalidResponse"),
+        ),
+        principalPages<{ users: GroupUser[] }>(
+          this.api,
+          "/users",
+          "users",
+          this.i18n.t("Groups.InvalidResponse"),
+        ),
       ]);
       if (!operation.current()) return;
       if (
@@ -420,7 +434,10 @@ export class Groups implements OnInit, OnDestroy {
         "input:not(:disabled), textarea:not(:disabled), button:not(:disabled)",
       );
     const form = focused?.isConnected ? focused.closest("form") : null;
-    return usable(form) ?? usable(this.host?.nativeElement.querySelector("[role=tabpanel]"));
+    return (
+      usable(form) ??
+      usable(this.host?.nativeElement.querySelector("[role=tabpanel]"))
+    );
   }
   /**
    * Run the write `action`, then show `message` and say `spoken`. A write disables the page's
@@ -468,7 +485,11 @@ export class Groups implements OnInit, OnDestroy {
         this.busy.set(false);
         // Focus that was on the page itself, as a pointer leaves it in some browsers, was not taken.
         if (focused && focused !== document.body)
-          returnFocus(focused, () => refocus?.() ?? this.firstControl(focused), this.injector);
+          returnFocus(
+            focused,
+            () => refocus?.() ?? this.firstControl(focused),
+            this.injector,
+          );
       }
     }
   }
@@ -567,7 +588,10 @@ export class Groups implements OnInit, OnDestroy {
     const u = this.availableUsers.find((u) => u["@id"] === this.newMember);
     if (!u || !this.canAdmin) return;
     await this.saveMembers(
-      [...(this.members() || []), { user: u, administrator: false, member: true }],
+      [
+        ...(this.members() || []),
+        { user: u, administrator: false, member: true },
+      ],
       this.i18n.t("Groups.MemberAdded", { name: this.userName(u) }),
     );
   }
@@ -606,7 +630,9 @@ export class Groups implements OnInit, OnDestroy {
       this.members()!.filter((v) => v !== m),
       this.i18n.t("Groups.MemberRemoved", { name: this.userName(m.user) }),
       () => {
-        const buttons = this.host?.nativeElement.querySelectorAll<HTMLElement>(".groups-remove-member");
+        const buttons = this.host?.nativeElement.querySelectorAll<HTMLElement>(
+          ".groups-remove-member",
+        );
         return buttons?.[Math.min(index, buttons.length - 1)];
       },
     );
@@ -644,7 +670,9 @@ export class Groups implements OnInit, OnDestroy {
         v === m ? { ...v, administrator: !v.administrator } : v,
       ),
       this.i18n.t(
-        m.administrator ? "Groups.AdministratorRemoved" : "Groups.AdministratorAdded",
+        m.administrator
+          ? "Groups.AdministratorRemoved"
+          : "Groups.AdministratorAdded",
         { name: this.userName(m.user) },
       ),
     );
@@ -663,35 +691,41 @@ export class Groups implements OnInit, OnDestroy {
       !proposed.some((m) => m.administrator)
     )
       return;
-    await this.write(async (operation) => {
-      const body = {
-        users: proposed.map((m) => ({
-          user: { "@id": m.user["@id"] },
-          administrator: m.administrator,
-          member: m.member,
-        })),
-      };
-      const r = await this.api.request<{ users: Member[] }>(
-        this.path(g) + "/users",
-        "PUT",
-        body,
-        this.requireEtag(this.memberEtag),
-      );
-      if (!operation.current()) return;
-      if (
-        !validMembers(r.data?.users) ||
-        !sameMembers(r.data.users, body.users)
-      )
-        throw new Error(this.i18n.t("Groups.InvalidResponse"));
-      this.memberEtag = r.etag;
-      this.members.set(r.data.users);
-      this.callerMembership.set(this.ownMembership(r.data.users));
-      this.newMember = "";
-      if (!this.canAdmin) {
-        this.members.set(null);
-        this.restricted.set(true);
-      }
-      this.requireEtag(this.memberEtag);
-    }, this.i18n.t("Groups.MembersSaved"), true, spoken, refocus);
+    await this.write(
+      async (operation) => {
+        const body = {
+          users: proposed.map((m) => ({
+            user: { "@id": m.user["@id"] },
+            administrator: m.administrator,
+            member: m.member,
+          })),
+        };
+        const r = await this.api.request<{ users: Member[] }>(
+          this.path(g) + "/users",
+          "PUT",
+          body,
+          this.requireEtag(this.memberEtag),
+        );
+        if (!operation.current()) return;
+        if (
+          !validMembers(r.data?.users) ||
+          !sameMembers(r.data.users, body.users)
+        )
+          throw new Error(this.i18n.t("Groups.InvalidResponse"));
+        this.memberEtag = r.etag;
+        this.members.set(r.data.users);
+        this.callerMembership.set(this.ownMembership(r.data.users));
+        this.newMember = "";
+        if (!this.canAdmin) {
+          this.members.set(null);
+          this.restricted.set(true);
+        }
+        this.requireEtag(this.memberEtag);
+      },
+      this.i18n.t("Groups.MembersSaved"),
+      true,
+      spoken,
+      refocus,
+    );
   }
 }
