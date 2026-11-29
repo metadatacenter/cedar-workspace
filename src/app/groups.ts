@@ -1,3 +1,4 @@
+import { principalPages } from "./principal-pages";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { uncertainWrite } from "./write-failure";
 import { Operation } from "./operation-coordinator";
@@ -235,8 +236,8 @@ export class Groups implements OnInit, OnDestroy {
     try {
       if (!(await this.api.init()) || !operation.current()) return;
       const [groups, users] = await Promise.all([
-        this.api.request<{ groups: Group[] }>(this.base),
-        this.api.request<{ users: GroupUser[] }>("/users"),
+        principalPages<{ groups: Group[] }>(this.api, this.base, "groups", this.i18n.t("Groups.InvalidResponse")),
+        principalPages<{ users: GroupUser[] }>(this.api, "/users", "users", this.i18n.t("Groups.InvalidResponse")),
       ]);
       if (!operation.current()) return;
       if (
