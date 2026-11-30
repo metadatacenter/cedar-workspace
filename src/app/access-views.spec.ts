@@ -185,6 +185,35 @@ describe("Groups legacy view contracts", () => {
     );
     expect(el.textContent).not.toContain("This group has no members.");
   });
+  it("announces a list only when the roster contains members", async () => {
+    const { fixture, host, el } = await render();
+    await host.select(group);
+    await fixture.whenStable();
+    const roster = el.querySelector(".groups-member-list")!;
+    expect(roster.getAttribute("role")).toBe("list");
+    expect(roster.getAttribute("aria-label")).toBeTruthy();
+    expect(roster.querySelectorAll('[role="listitem"]').length).toBe(members.length);
+
+    host.members.set(null);
+    host.restricted.set(true);
+    await fixture.whenStable();
+    expect(roster.hasAttribute("role")).toBe(false);
+    expect(roster.hasAttribute("aria-label")).toBe(false);
+    expect(roster.textContent).toContain("Only administrators of this group can view its member list.");
+
+    host.members.set([]);
+    host.restricted.set(false);
+    await fixture.whenStable();
+    expect(roster.hasAttribute("role")).toBe(false);
+    expect(roster.hasAttribute("aria-label")).toBe(false);
+    expect(roster.textContent).toContain("This group has no members.");
+
+    host.members.set(members);
+    await fixture.whenStable();
+    expect(roster.getAttribute("role")).toBe("list");
+    expect(roster.getAttribute("aria-label")).toBeTruthy();
+    expect(roster.querySelectorAll('[role="listitem"]').length).toBe(members.length);
+  });
   it("leaves a cancelled administrator checkbox and roster unchanged", async () => {
     const { fixture, host, el, request } = await render();
     await host.select(group);

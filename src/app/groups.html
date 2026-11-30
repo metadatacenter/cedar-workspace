@@ -347,8 +347,8 @@
       }
       <div
         class="groups-member-list"
-        role="list"
-        [attr.aria-label]="'Groups.MemberList' | translate"
+        [attr.role]="members()?.length ? 'list' : null"
+        [attr.aria-label]="members()?.length ? ('Groups.MemberList' | translate) : null"
       >
         @if(members()?.length) {
         <div class="groups-member-list-header">
