@@ -1,3 +1,4 @@
+import { principalPages } from "./principal-pages";
 import { RevisionCoordinator } from "./revision-coordinator";
 import {
   samePermissions,
@@ -137,14 +138,18 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     const access = this.current()?.currentUserPermissions;
     if (access?.owner === true) return this.i18n.t("Permissions.YouOwn");
     if (access?.role && ["viewer", "editor", "manager"].includes(access.role))
-      return this.i18n.t("Permissions.YourRole", { role: this.roleName(access.role) });
+      return this.i18n.t("Permissions.YourRole", {
+        role: this.roleName(access.role),
+      });
     // A missing role can accompany administrative capabilities. It is not a denial.
     return this.i18n.t("Permissions.RoleUnavailable");
   }
   get managementMessage() {
     if (!Array.isArray(this.current()?.currentUserPermissions?.capabilities))
       return "Permissions.ManagementUnavailable";
-    return this.canManage ? "Permissions.CanManage" : "Permissions.CannotManage";
+    return this.canManage
+      ? "Permissions.CanManage"
+      : "Permissions.CannotManage";
   }
   get grants(): Grant[] {
     const p = this.permissions();
@@ -220,8 +225,11 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       const [report, permissions, groups] = await Promise.all([
         this.api.report(resource),
         this.api.request<Permissions>(this.api.path(resource) + "/permissions"),
-        this.api.request<{ groups: Principal[] }>(
+        principalPages<{ groups: Principal[] }>(
+          this.api,
           this.api.config.groupRestAPI.replace(/\/$/, "") + "/groups",
+          "groups",
+          this.i18n.t("Permissions.InvalidResponse"),
         ),
       ]);
       if (!operation.current()) return;
@@ -236,7 +244,12 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
         kind: "group" as "group" | "user",
       }));
       if (can(report.data, "manageGrants")) {
-        const users = await this.api.request<{ users: Principal[] }>("/users");
+        const users = await principalPages<{ users: Principal[] }>(
+          this.api,
+          "/users",
+          "users",
+          this.i18n.t("Permissions.InvalidResponse"),
+        );
         if (!operation.current()) return;
         if (
           !uniquePrincipals(users.data?.users) ||

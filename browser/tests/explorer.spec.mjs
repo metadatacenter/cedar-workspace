@@ -107,6 +107,9 @@ for (const kind of ["template", "element", "field", "instance"]) {
     const targets = ['.resource-icon svg', '.explorer-name', 'time', null];
     if (kind !== 'instance') targets.push('.explorer-release');
     for (const selector of targets) {
+      // Each case starts without the previous target's hover. Otherwise a reload under the
+      // stationary pointer can open the name's hoverable tooltip over the next click target.
+      await page.mouse.move(0, 0);
       await page.goto('/dashboard');
       const card = page.locator(`[data-resource-id="${artifact['@id']}"]`);
       const target = selector ? card.locator(selector) : card;
