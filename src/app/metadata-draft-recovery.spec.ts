@@ -109,7 +109,9 @@ for (const status of [0, 401, 403, 503])
         ? next.canRecheckAccess()
         : next.canCheckSave(),
     ).toBe(true);
+    const editor = next.editor.nativeElement;
     await next.checkSaveStatus();
+    expect(next.editor.nativeElement).toBe(editor);
     expect(next.state.reloadRequired()).toBe(false);
     expect(next.name).toBe("Unsaved");
     m.request.mockImplementation(server);
@@ -279,19 +281,30 @@ it("restoration failure retains both current input and the offered recovery copy
 
 it("can recheck a restored draft after permission is granted again", async () => {
   const m = await metadataRig("edit", true);
+  m.editContent("Retained field value");
   m.edit();
   m.access(false);
   const next = await m.recreate();
   await next.restoreRecovery();
   expect(next.canRecheckAccess()).toBe(true);
   expect(next.editor.nativeElement.config.readOnlyMode).toBe(true);
+  const previous = next.editor.nativeElement;
   m.access(true);
   await next.checkSaveStatus();
   expect(next.state.reloadRequired()).toBe(false);
   expect(next.editor.nativeElement.config.readOnlyMode).toBe(false);
+  expect(next.editor.nativeElement).not.toBe(previous);
+  expect(next.editor.nativeElement.currentMetadata.Value).toEqual({
+    "@value": "Retained field value",
+  });
+  expect(previous.parentElement).toBeNull();
+  m.setValue(next.editor.nativeElement, "Edited after access returned");
   expect(next.name).toBe("Unsaved");
   await next.save();
   expect(lastWrite(m).body["schema:name"]).toBe("Unsaved");
+  expect(lastWrite(m).body.Value).toEqual({
+    "@value": "Edited after access returned",
+  });
   expect(lastWrite(m).etag).toBe('"revision"');
   next.ngOnDestroy();
 });

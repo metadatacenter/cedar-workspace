@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, convertToParamMap } from "@angular/router";
 import type {
   CedarEmbeddableEditorElement,
   CeeJsonObject,
+  CeeConfig,
   CeeRecoveryDraft,
   CeeTemplateAndInstance,
 } from "cedar-embeddable-editor";
@@ -106,6 +107,7 @@ export async function metadataRig(mode = "edit", recovery = false) {
   vi.spyOn(loader, "mountEditor").mockImplementation((container) => {
     const cee = mount(container);
     let accepted = false;
+    let configuration: CeeConfig | undefined;
     let current: CeeJsonObject = {};
     let template: CeeJsonObject = {};
     let drafts: CeeRecoveryDraft["drafts"] = [];
@@ -114,6 +116,14 @@ export async function metadataRig(mode = "edit", recovery = false) {
       cee.dispatchEvent(new Event("change"));
     });
     Object.defineProperties(cee, {
+      config: {
+        get: () => configuration,
+        set: (value: CeeConfig) => {
+          if (configuration)
+            throw new Error("CEE configuration takes one assignment");
+          configuration = value;
+        },
+      },
       captureDraft: {
         value: () => ({
           format: "cedar-cee-draft",

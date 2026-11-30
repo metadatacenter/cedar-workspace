@@ -28,6 +28,7 @@ import type {
   CedarEmbeddableEditorElement,
   CeeConfig,
   CeeSaveSnapshot,
+  CeeRecoveryDraft,
   CeeJsonObject,
   CeeValidationProblem,
 } from "cedar-embeddable-editor";
@@ -104,10 +105,12 @@ function languageTag(value: unknown): string | null {
  */
 function declaredLanguage(container: CeeJsonObject): string | null {
   const context = container["@context"] as CeeJsonObject | undefined;
-  const instances = (container["properties"] as CeeJsonObject | undefined)?.["@context"] as
-    | CeeJsonObject
-    | undefined;
-  return languageTag(context?.["@language"]) ?? languageTag(instances?.["@language"]);
+  const instances = (container["properties"] as CeeJsonObject | undefined)?.[
+    "@context"
+  ] as CeeJsonObject | undefined;
+  return (
+    languageTag(context?.["@language"]) ?? languageTag(instances?.["@language"])
+  );
 }
 // Resolve each property in its declaring parent, including repeated elements.
 // Use the same label precedence as CEE's rendered field headings. A repeated element or
@@ -787,6 +790,38 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       },
     };
   }
+  private mountRecoveryEditor(
+    draft: CeeRecoveryDraft,
+    writable: boolean,
+  ): CedarEmbeddableEditorElement {
+    if (!this.editorConfig)
+      throw new Error();
+    const holder = document.createElement("div");
+    // Configure a connected candidate once. Keep the current form intact until restoration works.
+    holder.hidden = true;
+    this.editorHost.nativeElement.append(holder);
+    try {
+      const candidate = this.loader.mountEditor(holder);
+      candidate.config = {
+        ...this.editorConfig,
+        readOnlyMode: !writable,
+        defaultLanguage: this.i18n.language,
+        fallbackLanguage,
+      };
+      if (!candidate.restoreDraft?.(draft))
+        throw new Error();
+      this.editor?.nativeElement.removeEventListener("change", this.changed);
+      this.editor?.nativeElement.removeEventListener(
+        "validationChange",
+        this.validated,
+      );
+      this.editorHost.nativeElement.replaceChildren(candidate);
+      return candidate;
+    } finally {
+      holder.remove();
+    }
+  }
+
   async restoreRecovery() {
     const value = this.recoveryDraft();
     if (
@@ -829,30 +864,9 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
             sameStoredRevision(value.etag ?? "", latest.etag) &&
             metadataKey(value.saved) === metadataKey(latest.saved)
           : !latest.saved);
-      const holder = document.createElement("div");
-      // Connect the candidate so Angular initializes its public methods, but retain the old form until restoration succeeds.
-      holder.hidden = true;
-      this.editorHost.nativeElement.append(holder);
-      let candidate: CedarEmbeddableEditorElement;
-      try {
-        candidate = this.loader.mountEditor(holder);
-        candidate.config = {
-          ...this.editorConfig,
-          readOnlyMode: !latest?.writable,
-          defaultLanguage: this.i18n.language,
-          fallbackLanguage,
-        };
-        if (!candidate.restoreDraft?.(value.draft)) throw new Error();
-        this.editor?.nativeElement.removeEventListener("change", this.changed);
-        this.editor?.nativeElement.removeEventListener(
-          "validationChange",
-          this.validated,
-        );
-        this.editorHost.nativeElement.replaceChildren(candidate);
-      } finally {
-        holder.remove();
-      }
-      this.editor = new ElementRef(candidate!);
+      this.editor = new ElementRef(
+        this.mountRecoveryEditor(value.draft, !!latest?.writable),
+      );
       this.template = JsonSourcePolicy.clone(value.draft.template);
       this.templateName = String(
         this.template["schema:name"] || this.i18n.t("Common.Untitled"),
@@ -1536,14 +1550,16 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         this.etag = latest.etag;
         this.savedHere = true;
       }
+      if (!this.writable()) {
+        // CEE configuration is immutable. A fresh editable form must receive the live draft,
+        // including unfinished input, rather than silently ignoring a second configuration.
+        const draft = this.cee.captureDraft?.();
+        if (!draft) throw new Error();
+        this.editor = new ElementRef(this.mountRecoveryEditor(draft, true));
+        this.cee.addEventListener("change", this.changed);
+        this.cee.addEventListener("validationChange", this.validated);
+      }
       this.writable.set(true);
-      if (this.editorConfig)
-        this.cee.config = {
-          ...this.editorConfig,
-          readOnlyMode: false,
-          defaultLanguage: this.i18n.language,
-          fallbackLanguage,
-        };
       this.state.reloadRequired.set(false);
       this.state.clearServer();
       this.pendingUpdate = undefined;
