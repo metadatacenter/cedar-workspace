@@ -23,6 +23,7 @@ const firefoxLaunch =
 const port = Number(process.env.PORT || 4797);
 const fullTrace = process.env.CEDAR_TEST_TRACE === "on";
 export default defineConfig({
+  reporter: [[process.env.CI ? "line" : "list"], ["json", { outputFile: `test-reports/cedar-playwright-${process.pid}.json` }]],
   testDir: "./tests",
   fullyParallel: true,
   workers: process.env.CEDAR_TEST_WORKERS

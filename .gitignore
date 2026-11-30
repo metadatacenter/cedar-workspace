@@ -32,3 +32,6 @@ tests/config/test-env.js
 
 /browser/test-results/
 /browser/playwright-report/
+
+# Structured reports survive browser artifact cleanup
+test-reports/
