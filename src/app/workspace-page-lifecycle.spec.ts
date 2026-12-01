@@ -2,7 +2,8 @@ import { HttpError } from "./backend.service";
 import { expect, it, vi } from "vitest";
 import { deferred, resource, workspaceRig } from "./testing/workspace-fixture";
 
-it("pagehide cancels enrichment, and a persisted pageshow restarts it without losing selection", async () => {
+for (const departure of ["beforeunload", "pagehide"])
+it(`${departure} cancels enrichment, and a persisted pageshow restarts it without losing selection`, async () => {
   const m = await workspaceRig();
   const rows = Array.from({ length: 8 }, (_, index) => resource(`item-${index}`, "template"));
   m.api.request.mockImplementation(async (path: string) => ({ data: path.includes("/contents") ? { resources: rows, totalCount: rows.length, pathInfo: [] } : resource("home", "folder") }) as never);
@@ -13,7 +14,9 @@ it("pagehide cancels enrichment, and a persisted pageshow restarts it without lo
   const signals = m.api.report.mock.calls.map((args) => args[1] as AbortSignal);
   m.host.selectionIds.set([rows[0]["@id"]]);
   m.host.selected.set(rows[0]);
-  window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+  window.dispatchEvent(departure === "pagehide"
+    ? new PageTransitionEvent("pagehide", { persisted: true })
+    : new Event("beforeunload", { cancelable: true }));
   expect(signals.every((signal) => signal.aborted)).toBe(true);
   pending.reject(new DOMException("Page left", "AbortError"));
   await new Promise(resolve => setTimeout(resolve, 0));

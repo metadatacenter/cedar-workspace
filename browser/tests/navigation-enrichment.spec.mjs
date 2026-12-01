@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 import { test, expect, resource } from './fixtures.mjs';
 
-test('full-page navigation stops pending report batches and Back restores enrichment', async ({ page, api, baseURL }) => {
+for (const checkpoint of ['navigation', 'beforeunload'])
+test(`${checkpoint} stops pending report batches and Back restores enrichment`, async ({ page, api, baseURL }) => {
   const rows = Array.from({ length: 8 }, (_, i) => ({ ...resource, '@id': `template-${i}`, 'schema:name': `Template ${i}` }));
   const folder = { ...resource, '@id': 'home', resourceType: 'folder', 'schema:name': 'Home' };
   const requests = [];
@@ -28,6 +29,12 @@ test('full-page navigation stops pending report batches and Back restores enrich
   const lifecycle = [];
   await page.exposeBinding('recordLifecycle', (_source, event) => lifecycle.push(event));
   await page.addInitScript(() => {
+    window.reportSignals = [];
+    const fetch = window.fetch;
+    window.fetch = (url, options) => {
+      if (String(url).endsWith('/report')) window.reportSignals.push(options.signal);
+      return fetch(url, options);
+    };
     for (const name of ['beforeunload', 'pagehide', 'visibilitychange', 'pageshow'])
       window.addEventListener(name, event => { void window.recordLifecycle({ name, hidden: document.hidden, persisted: event.persisted }).catch(() => {}); });
   });
@@ -41,6 +48,17 @@ test('full-page navigation stops pending report batches and Back restores enrich
     await page.route('**/navigation-target', route => route.fulfill({ contentType: 'text/html', body: '<h1>Another page</h1>' }));
     await page.goto('/dashboard');
     await expect.poll(() => requests.length).toBe(4);
+    if (checkpoint === 'beforeunload') {
+      // Assert the earlier cancellation boundary independently of pagehide:
+      // a browser can tear down the network before pagehide listeners run.
+      expect(await page.evaluate(() => {
+        const event = new Event('beforeunload', { cancelable: true });
+        dispatchEvent(event);
+        return { count: window.reportSignals.length,
+          cancelled: window.reportSignals.every(signal => signal.aborted),
+          prevented: event.defaultPrevented };
+      })).toEqual({ count: 4, cancelled: true, prevented: false });
+    }
     await page.goto('/navigation-target');
     // Release server work after navigation. Neither cancellation nor a late answer may start batch two.
     for (const { response, row } of pending) if (!response.destroyed) response.end(JSON.stringify(row));

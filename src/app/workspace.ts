@@ -724,6 +724,11 @@ export class Workspace {
       if (operation.current()) this.fail(e);
     }
   }
+  @HostListener("window:beforeunload") cancelDepartingTemplateActions() {
+    // WebKit can tear down fetches before pagehide. Retire the background batch
+    // while its network context is still alive, without changing navigation.
+    this.stopTemplateActions();
+  }
   @HostListener("window:pagehide") suspendTemplateActions() {
     this.documentActive = false;
     this.stopTemplateActions();
