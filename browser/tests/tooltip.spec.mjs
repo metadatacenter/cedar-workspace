@@ -15,16 +15,28 @@ test("workspace icon tooltip text follows Hungarian localization", async ({page,
 
 test("workspace icon controls expose prompt localized help", async ({page, api}) => {
   await dashboard(page);
+  // Check the browser's delay, independently of test-process scheduling under load.
+  await page.clock.install({time: new Date('2026-01-01T00:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  const tip = page.getByRole('tooltip');
+  const promptHelp = async (control, label) => {
+    await control.hover();
+    await page.clock.runFor(249);
+    await expect(tip).toHaveCount(0);
+    await page.clock.runFor(1);
+    await expect(tip).toHaveText(label);
+  };
   for (const label of ["Search", "User menu", "Actions menu", "Collapse navigation", "Refresh workspace", "List view", "Grid view", "Collapse information"]) {
     const control = page.locator(`[aria-label="${label}"]`).first();
-    await control.hover();
-    await expect(page.getByRole("tooltip")).toHaveText(label, {timeout: 700});
+    await promptHelp(control, label);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('tooltip')).toHaveCount(0);
   }
+  // Angular's menu rendering needs its normal animation-frame clock.
+  await page.clock.resume();
   await action(page, 'Rename');
-  await page.getByRole('button', {name: 'Close dialog', exact: true}).hover();
-  await expect(page.getByRole('tooltip')).toHaveText('Close dialog', {timeout: 700});
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await promptHelp(page.getByRole('button', {name: 'Close dialog', exact: true}), 'Close dialog');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeVisible();
 });
