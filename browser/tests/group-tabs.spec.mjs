@@ -107,7 +107,10 @@ for (const specialGroup of [false, true]) {
 }
 
 // A member who is not an administrator reads the details in read-only fields, so a name wider than
-// its field can still be focused, scrolled and selected. Typing changes nothing.
+// its field can still be focused, scrolled and selected. Typing changes nothing. A read-only field
+// has no caret in Chromium or WebKit: Tab selects the whole name, WebKit and Firefox then scroll to
+// its end, and Chromium scrolls with the arrow keys. The user keeps pressing the Right arrow until
+// the end of the name shows.
 test("a member can scroll and select a long group name without editing it", async ({ page, api }) => {
   api.members[0].administrator = false;
   const long = "Research team for coastal specimen collection 432b52ff-7061-4ae9-9d1c-0123456789ab";
@@ -126,12 +129,19 @@ test("a member can scroll and select a long group name without editing it", asyn
     await expect(field).toBeEnabled();
     await expect(field).not.toBeEditable();
   }
-  await name.focus();
+  const shows = (part) => name.evaluate((input, part) =>
+    part === "start" ? input.scrollLeft === 0 : input.scrollLeft + input.clientWidth >= input.scrollWidth - 1, part);
+  expect(await shows("start")).toBe(true);
+  expect(await shows("end")).toBe(false);
+  await search.focus();
+  await page.keyboard.press("Tab");
   await expect(name).toBeFocused();
-  await page.keyboard.press("End");
-  expect(await name.evaluate(input => input.scrollLeft)).toBeGreaterThan(0);
-  await name.selectText();
   expect(await name.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd))).toBe(long);
+  await expect.poll(async () => {
+    if (await shows("end")) return true;
+    await page.keyboard.press("ArrowRight");
+    return shows("end");
+  }, { intervals: [100] }).toBe(true);
   await page.keyboard.type("x");
   await expect(name).toHaveValue(long);
   expect(api.requests.filter(r => r.method !== "GET")).toEqual([]);
