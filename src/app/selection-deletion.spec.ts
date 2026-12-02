@@ -4,7 +4,7 @@ import { Backend } from "./backend.service";
 import { SelectionDeletion, emptyCounts } from "./selection-deletion";
 import { FolderDeletionDialog, DeletionPlan } from "./folder-deletion-dialog";
 import { Resource, ResourceType } from "./resource";
-import { provideWorkspaceTranslations } from "./i18n";
+import { I18n, provideWorkspaceTranslations } from "./i18n";
 const resource = (id: string, type: ResourceType = "instance"): Resource => ({
   "@id": id,
   resourceType: type,
@@ -312,4 +312,136 @@ describe("selection confirmation", () => {
     await pending;
     expect(saved).toHaveBeenCalledOnce();
   });
+});
+
+describe("selection deletion rules", () => {
+  const unavailable = () =>
+    TestBed.inject(I18n).t("SelectionDeletion.InventoryUnavailable");
+  it("refuses an empty selection", async () => {
+    const { service } = setup();
+    await expect(service.prepare([])).rejects.toThrow(unavailable());
+  });
+  it("refuses folder inventories that each claim the other", async () => {
+    const { service } = setup({
+      "/folder/deletion": plan([folder, nested]),
+      "/nested/deletion": plan([nested, folder]),
+    });
+    await expect(service.prepare([folder, nested])).rejects.toThrow(
+      unavailable(),
+    );
+  });
+  it("reads each selected item's content, whose ETag guards its delete", async () => {
+    const { service, snapshot } = setup();
+    await service.prepare([a]);
+    expect(snapshot).toHaveBeenCalledWith(a, true);
+  });
+  it("refuses an item whose report, content or ETag cannot be trusted", async () => {
+    const { service, report, snapshot } = setup();
+    report.mockResolvedValueOnce({ data: { ...a, "@id": "other" } });
+    await expect(service.prepare([a])).rejects.toThrow(unavailable());
+    snapshot.mockResolvedValueOnce({
+      data: { ...a, "@id": "other" },
+      etag: '"7"',
+    });
+    await expect(service.prepare([a])).rejects.toThrow(unavailable());
+    snapshot.mockResolvedValueOnce({ data: undefined, etag: '"7"' } as never);
+    await expect(service.prepare([a])).rejects.toThrow(unavailable());
+    snapshot.mockResolvedValueOnce({ data: a, etag: "  " });
+    await expect(service.prepare([a])).rejects.toThrow(unavailable());
+    snapshot.mockResolvedValueOnce({ data: a, etag: null } as never);
+    await expect(service.prepare([a])).rejects.toThrow(unavailable());
+  });
+  it.each([1.5, -1])(
+    "refuses a template whose instance count is %s",
+    async (numberOfInstances) => {
+      const { service } = setup();
+      await expect(
+        service.prepare([{ ...resource("t", "template"), numberOfInstances }]),
+      ).rejects.toThrow(unavailable());
+    },
+  );
+  it("counts instances against templates only", async () => {
+    const { service } = setup();
+    const element = { ...resource("e", "element"), numberOfInstances: 3 };
+    const prepared = await service.prepare([element]);
+    expect(prepared.inventory.allowed).toBe(true);
+    expect(prepared.inventory.instancesOutside).toBe(0);
+  });
+  it("lists a selected item under its identity and name, as an unprotected top-level item", async () => {
+    const { service, snapshot } = setup();
+    snapshot.mockResolvedValueOnce({
+      data: { ...a, "schema:name": "Saved name" },
+      etag: '"7"',
+    });
+    const prepared = await service.prepare([a]);
+    expect(prepared.inventory.items).toEqual([
+      {
+        id: "a",
+        name: "Saved name",
+        type: "instance",
+        parentId: null,
+        depth: 0,
+        deletable: true,
+        protectedFolder: false,
+        instancesInside: 0,
+        instancesOutside: 0,
+      },
+    ]);
+    // The inventory combines separate plans; only each folder's own plan carries a token.
+    expect(prepared.inventory.token).toBe("");
+  });
+  it("summarizes protected folders and templates with instances across the selection", async () => {
+    const p = plan(
+      [
+        folder,
+        nested,
+        resource("t", "template"),
+        resource("u", "template"),
+        resource("i"),
+      ],
+      false,
+    );
+    p.items[1].protectedFolder = true;
+    p.items[2].instancesInside = 1;
+    p.items[3].instancesOutside = 2;
+    Object.assign(p, {
+      protectedFolders: 1,
+      templatesWithInstances: 2,
+      templatesWithOutsideInstances: 1,
+      instancesOutside: 2,
+    });
+    const { service } = setup({ "/folder/deletion": p });
+    const outside = { ...resource("x", "template"), numberOfInstances: 1 };
+    const prepared = await service.prepare([folder, outside, b]);
+    expect(prepared.inventory).toMatchObject({
+      allowed: false,
+      protectedFolders: 1,
+      templatesWithInstances: 3,
+      templatesWithOutsideInstances: 2,
+      instancesOutside: 3,
+    });
+  });
+  it("sends no deletion for a folder plan that is invalid or not allowed", async () => {
+    const { service, request } = setup();
+    await expect(
+      service.execute({ resource: folder, plan: plan([folder, a], false) }),
+    ).rejects.toThrow(unavailable());
+    await expect(
+      service.execute({
+        resource: folder,
+        plan: { ...plan([folder, a]), token: "" },
+      }),
+    ).rejects.toThrow(unavailable());
+    expect(request).not.toHaveBeenCalled();
+  });
+  it.each([undefined, "  "])(
+    "sends no delete for an item without an ETag (%s)",
+    async (etag) => {
+      const { service, request } = setup();
+      await expect(service.execute({ resource: a, etag })).rejects.toThrow(
+        unavailable(),
+      );
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
 });

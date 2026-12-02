@@ -962,6 +962,9 @@ describe("Modern metadata host", () => {
     "//evil.example/dashboard",
     "/instances/create/id",
     "javascript:alert(1)",
+    "/instances/dashboard",
+    "http://[",
+    "",
   ])("rejects unsafe or looping return destination %s", (value) => {
     expect(workspaceReturn(value, "folder")).toBe("/dashboard?folderId=folder");
   });

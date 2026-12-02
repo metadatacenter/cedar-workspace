@@ -32,3 +32,13 @@ it("allows complete HTTP JSON values and rejects duplicates and trailing syntax"
     expect(() => parseJson(value)).toThrow();
   expect(canonicalJson({"é": 1})).not.toBe(canonicalJson({"é": 1}));
 });
+it("orders object keys at every depth and keeps array order and exact numbers", () => {
+  const exact = parseJson<{ n: unknown }>('{"n":0.10000000000000001}').n;
+  expect(canonicalJson({ c: 1, a: { z: 1, y: [3, { b: 1, a: 2 }] }, b: exact })).toBe(
+    '{"a":{"y":[3,{"a":2,"b":1}],"z":1},"b":0.10000000000000001,"c":1}',
+  );
+  expect(canonicalJson({ d: 4, c: 3, b: 2, a: 1 })).toBe('{"a":1,"b":2,"c":3,"d":4}');
+  expect(canonicalJson({ a: 1, d: 4, b: 2, c: 3 })).toBe('{"a":1,"b":2,"c":3,"d":4}');
+  expect(canonicalJson([2, 1])).toBe("[2,1]");
+  expect(canonicalJson(undefined)).toBe("undefined");
+});

@@ -8,8 +8,10 @@ import {
   ListingPreferences,
   SavedListing,
   defaultPreferences,
+  listingSort,
   preferenceQuery,
   preferencesFromParams,
+  sortPreferences,
   storedPreferences,
 } from "./listing-preferences";
 import type { Resource } from "./resource";
@@ -118,6 +120,49 @@ describe("Saved listing", () => {
     saved.save(chosen);
     await vi.waitFor(() => expect(api.request).toHaveBeenCalledTimes(1));
     expect(saved.current()).toEqual(chosen);
+  });
+  it("writes a later choice once an earlier write has finished", async () => {
+    api.request.mockResolvedValue({ data: {} });
+    const saved = TestBed.inject(SavedListing);
+    saved.save({ ...defaultPreferences(), viewMode: "list" });
+    await vi.waitFor(() => expect(api.request).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    saved.save({ ...defaultPreferences(), foldersFirst: true });
+    await vi.waitFor(() => expect(api.request).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("Listing sort and stored values", () => {
+  it("reads a sort only as a known field with an optional leading minus", () => {
+    expect(sortPreferences("-createdOnTS")).toEqual({ sortBy: "createdOnTS", sortDirection: "desc" });
+    expect(sortPreferences("name")).toEqual({ sortBy: "name", sortDirection: "asc" });
+    expect(sortPreferences("createdOn-TS")).toEqual({ sortBy: "name", sortDirection: "asc" });
+    expect(sortPreferences(null)).toEqual({ sortBy: "name", sortDirection: "asc" });
+  });
+  it("spells a sort as the listing endpoints read it", () => {
+    expect(listingSort("-lastUpdatedOnTS")).toBe("-lastUpdatedOnTS");
+    expect(listingSort("lastUpdatedOnTS")).toBe("lastUpdatedOnTS");
+    expect(listingSort("unknown")).toBe("name");
+  });
+  it("names range bounds only for a custom range", () => {
+    const query = preferenceQuery({
+      ...defaultPreferences(),
+      modified: "week",
+      modifiedAfter: "2026-01-01",
+      modifiedBefore: "2026-01-31",
+    });
+    expect(query).toEqual({ sort: "name", modified: "week" });
+  });
+  it("keeps stored bounds only when they are dates of a custom range", () => {
+    expect(
+      storedPreferences({ modified: "custom", modifiedAfter: 20260101, modifiedBefore: "2026-02-30" }),
+    ).toMatchObject({ modified: "custom", modifiedAfter: null, modifiedBefore: null });
+    expect(
+      storedPreferences({ modified: "week", modifiedAfter: "2026-01-01", modifiedBefore: "2026-01-31" }),
+    ).toMatchObject({ modified: "week", modifiedAfter: null, modifiedBefore: null });
+  });
+  it("reads an unknown stored sort as the name", () => {
+    expect(storedPreferences({ sortBy: "size" })?.sortBy).toBe("name");
   });
 });
 

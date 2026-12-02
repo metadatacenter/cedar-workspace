@@ -69,3 +69,72 @@ describe("Metadata create outcome", () => {
     expect(metadataCreateOutcome(creation, {data: {...stored(), ...change}, etag}, based)).toBe("unresolved");
   });
 });
+
+describe("Stored revision comparison", () => {
+  it("treats the server's compressed spellings of one revision as that revision", () => {
+    expect(sameStoredRevision('"12"', '"12-resource-record--gzip"')).toBe(true);
+    expect(sameStoredRevision('"12--gzip--gzip"', '"12"')).toBe(true);
+    expect(sameStoredRevision('"12"', '"13"')).toBe(false);
+  });
+  it("refuses a tag with anything after the revision, and no tag", () => {
+    expect(sameStoredRevision('"5"', '"5"x')).toBe(false);
+    expect(sameStoredRevision('"5"', null)).toBe(false);
+  });
+});
+
+describe("Element identity binding", () => {
+  const element = "https://schema.metadatacenter.org/core/TemplateElement";
+  const outcome = (schema: CeeJsonObject, sentValue: CeeJsonObject, storedValue: CeeJsonObject) =>
+    metadataUpdateOutcome(
+      { opened: { "@id": "urn:item" }, submitted: { "@id": "urn:item", ...sentValue }, etag: '"1"' },
+      { data: { "@id": "urn:item", ...storedValue }, etag: '"2"' },
+      { properties: schema },
+    );
+  it("binds a new single element declared with one type", () => {
+    const schema = { Visit: { "@type": element, properties: {} } };
+    expect(outcome(schema, { Visit: { "@id": null } }, { Visit: { "@id": "urn:minted" } })).toBe("saved");
+  });
+  it("binds a new element nested inside another element", () => {
+    const schema = {
+      Visit: { "@type": [element], properties: { Site: { "@type": element, properties: {} } } },
+    };
+    expect(
+      outcome(
+        schema,
+        { Visit: { "@id": null, Site: { "@id": null } } },
+        { Visit: { "@id": "urn:visit", Site: { "@id": "urn:site" } } },
+      ),
+    ).toBe("saved");
+  });
+  it("binds no identity to a field and replaces no element's existing identity", () => {
+    const field = { Term: { properties: {} } };
+    expect(outcome(field, { Term: { "@id": null } }, { Term: { "@id": "urn:term" } })).toBe("unresolved");
+    const schema = { Visit: { "@type": element, properties: {} } };
+    expect(outcome(schema, { Visit: { "@id": "urn:old" } }, { Visit: { "@id": "urn:new" } })).toBe(
+      "unresolved",
+    );
+  });
+  it("binds no identity the server did not assign", () => {
+    const schema = { Visit: { "@type": element, properties: {} } };
+    expect(outcome(schema, { Visit: { "@id": null } }, { Visit: {} })).toBe("unresolved");
+  });
+  it("leaves a submission under another identity than the opened instance unresolved", () => {
+    expect(
+      metadataUpdateOutcome(
+        { opened: { "@id": "urn:a" }, submitted: { "@id": "urn:b" }, etag: '"1"' },
+        { data: { "@id": "urn:b" }, etag: '"2"' },
+        {},
+      ),
+    ).toBe("unresolved");
+  });
+  it("skips a declaration that is not an object", () => {
+    expect(outcome({ Broken: null } as never, { Note: "a" }, { Note: "a" })).toBe("saved");
+  });
+  it("leaves a stored document that is not an object, or an instance without identity, unresolved", () => {
+    const pending = { opened: { "@id": "urn:item" }, submitted: { "@id": "urn:item" }, etag: '"1"' };
+    expect(metadataUpdateOutcome(pending, { data: null as never, etag: '"2"' }, {})).toBe("unresolved");
+    expect(
+      metadataUpdateOutcome({ opened: {}, submitted: {}, etag: '"1"' }, { data: {}, etag: '"2"' }, {}),
+    ).toBe("unresolved");
+  });
+});

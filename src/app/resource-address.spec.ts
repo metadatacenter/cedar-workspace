@@ -71,7 +71,7 @@ describe("compact resource addresses", () => {
   });
 
   it("learns no base from a resource API on any other host", () => {
-    for (const api of ["https://api.example", "https://user.metadatacenter.org", "https://metadatacenter.org", "not a URL", "", null, undefined]) {
+    for (const api of ["https://api.example", "https://services.metadatacenter.org", "https://user.metadatacenter.org", "https://metadatacenter.org", "not a URL", "", null, undefined]) {
       useDeploymentApi(api);
       expect(resourceSelector(`https://repo.metadatacenter.org/templates/${UUID}`)).toBe(
         `https://repo.metadatacenter.org/templates/${UUID}`,
@@ -138,6 +138,7 @@ describe("minted identities", () => {
     ["plain http", `http://repo.metadatacenter.org/folders/${UUID}`],
     ["a trailing slash", `https://repo.metadatacenter.org/folders/${UUID}/`],
     ["a number", 12],
+    ["a list holding an identity", [`https://repo.metadatacenter.org/folders/${UUID}`]],
   ])("refuses %s as a minted identity", (_name, value) => {
     expect(mintedResourceId(value, "folders")).toBe(false);
   });
