@@ -42,6 +42,9 @@
   }
 </div>
 @if(open()) {
+<!-- The anchor, not the host, measures the room the popover has, so the host keeps the natural width
+     of its filters and the toolbar beside it wraps only when they do not fit. -->
+<div class="popover-anchor">
 <section
   class="popover"
   [class.date]="open() === 'date'"
@@ -125,4 +128,5 @@
     </button>
   </footer>
 </section>
+</div>
 }

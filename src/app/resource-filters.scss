@@ -6,8 +6,16 @@
 :host {
   display: block;
   position: relative;
-  container-type: inline-size;
   margin-block: var(--cedar-space-3) var(--cedar-space-4);
+}
+// The popover's container spans the filters' width below them. A container's own content gives it
+// no intrinsic width, so the host itself is not one.
+.popover-anchor {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  container-type: inline-size;
 }
 .filters {
   display: flex;
@@ -18,7 +26,7 @@
 .popover {
   @include patterns.filter-popover(var(--filter-available-height, 70vh));
   position: absolute;
-  top: calc(100% + var(--cedar-space-2));
+  top: var(--cedar-space-2);
   left: 0;
 }
 .date {
