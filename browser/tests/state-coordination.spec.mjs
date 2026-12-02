@@ -297,3 +297,40 @@ test('a description conflict requires Retry and keeps the draft on the new revis
   await save.click();
   await expect.poll(() => written).toBe('"new"');
 });
+
+// Another page of the same folder keeps its breadcrumb while it loads, since the location has not
+// changed. Opening another folder clears the breadcrumb until that folder's listing arrives.
+test('the folder breadcrumb stays while the next page loads and changes with the folder', async ({page, api}) => {
+  const root = {...resource, '@id': 'root', resourceType: 'folder', 'schema:name': '/'};
+  const folders = {
+    home: {...resource, '@id': 'home', resourceType: 'folder', 'schema:name': 'My workspace'},
+    archive: {...resource, '@id': 'archive', resourceType: 'folder', 'schema:name': 'Archive'},
+  };
+  const rows = Array.from({length: 60}, (_, i) => ({...resource, '@id': `row-${i}`, resourceType: 'instance', 'schema:name': `Row ${i}`}));
+  rows[55] = folders.archive;
+  await page.route('**/api/resource/folders/archive', route => route.fulfill({json: folders.archive, headers: {ETag: '"fixture-revision"'}}));
+  const gates = [];
+  await page.route(/\/folders\/(home|archive)\/contents\?/, async route => {
+    const url = new URL(route.request().url());
+    const id = url.pathname.includes('/archive/') ? 'archive' : 'home';
+    const offset = Number(url.searchParams.get('offset') || 0);
+    if (offset || id === 'archive') await new Promise(resolve => gates.push(resolve));
+    await route.fulfill({json: {resources: id === 'home' ? rows.slice(offset, offset + 50) : [rows[1]], totalCount: id === 'home' ? rows.length : 1, pathInfo: [root, folders[id]]}});
+  });
+  await page.goto('/dashboard?view=list');
+  const crumbs = page.locator('nav.breadcrumbs a');
+  await expect(crumbs).toHaveText(['All', 'My workspace']);
+  await page.getByRole('button', {name: 'Next', exact: true}).click();
+  await expect(page.locator('.table-scroll')).toHaveAttribute('aria-busy', 'true');
+  await expect(crumbs).toHaveText(['All', 'My workspace']);
+  gates.shift()();
+  await expect(page.locator('.paging')).toContainText('Displaying 51–60 of 60');
+  await expect(crumbs).toHaveText(['All', 'My workspace']);
+  await page.getByRole('link', {name: 'Archive', exact: true}).click();
+  await expect(page.locator('.table-scroll')).toHaveAttribute('aria-busy', 'true');
+  await expect(crumbs).toHaveCount(0);
+  await expect.poll(() => gates.length).toBe(1);
+  gates.shift()();
+  await expect(crumbs).toHaveText(['All', 'Archive']);
+  expect(api.requests.filter(request => request.method !== 'GET')).toEqual([]);
+});
