@@ -28,6 +28,8 @@ test('a stale save retains the draft through reload and never overwrites the lat
   await expect(save).toBeDisabled();
   await expect(name).toHaveValue('My retained draft');
   await expect(page.getByRole('alert')).toContainText('This item changed since you opened it.');
+  // Only a reload opens the latest version, so the toolbar says one is required.
+  await expect(page.locator('.metadata-save-status')).toHaveText('Reload required');
   expect(writes).toHaveLength(1);expect(writes[0].etag).toBe('"opened"');
   await noComparison();
 
@@ -39,6 +41,7 @@ test('a stale save retains the draft through reload and never overwrites the lat
   await expect(save).toBeDisabled();
   await name.fill('More work on the retained draft');
   await expect(save).toBeDisabled();
+  await expect(page.locator('.metadata-save-status')).toHaveText('Reload required');
   await noComparison();
 
   const reload=page.getByRole('button',{name:'Reload metadata',exact:true});

@@ -100,6 +100,21 @@ test('read-only metadata shows no error or warning summary', async ({page, api})
   await expect(page.locator('.metadata-quality')).toHaveCount(0);
 });
 
+// New metadata is read-only when its folder refuses creation. Saying so, rather than that the
+// metadata is read-only, tells the author what can change it, and Recheck access stays available.
+test('new metadata in a folder that refuses creation explains the folder', async ({page, api}) => {
+  await page.route('**/api/resource/folders/home', route =>
+    route.fulfill({json: {'@id': 'home', 'schema:name': 'Home', currentUserPermissions: {capabilities: ['readResource']}}}));
+  await page.goto('/instances/create/template');
+  await expect(page.locator('.metadata-save-status')).toHaveText('Read only');
+  const notice = "You can't create metadata in this folder. Choose another folder, or ask its owner for permission and then use Recheck access.";
+  await expect(page.locator('p').getByText(notice, {exact: true})).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: notice})).toHaveCount(1);
+  await expect(page.getByText('You have read-only access to this metadata.')).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'Recheck access', exact: true})).toBeVisible();
+  expect(api.requests.filter(request => request.method !== 'GET')).toEqual([]);
+});
+
 // Metadata can be shared independently from its template. Explain which access is missing,
 // then let an explicit access check open the form after the template grant changes.
 test('metadata with a refused template offers access recovery without writing', async ({page, api}) => {
@@ -195,7 +210,7 @@ for (const outcome of ['lost connection', 'malformed success', 'server error']) 
     const save = page.getByRole('button', {name: 'Save', exact: true});
     await save.click();
     await expect(save).toBeDisabled();
-    await expect(page.locator('.metadata-save-status')).toHaveText('Reload required');
+    await expect(page.locator('.metadata-save-status')).toHaveText('Saving blocked');
     await expect(page.getByRole('alert')).toContainText('We could not confirm whether your changes were saved.');
     await expect(page.getByRole('button', {name: 'Reload metadata', exact: true})).toHaveCount(0);
     await name.fill('Still my draft');

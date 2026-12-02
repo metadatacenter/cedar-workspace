@@ -103,7 +103,7 @@
   <!-- The toast and the status region stay in the page while empty, so that a screen reader announces each message that arrives in them. -->
   <cedar-toast [message]="notice()" />
   <!-- The region says the notice below, which is hidden from assistive technology so that it is read once. -->
-  <cedar-status [text]="!loading() && !writable() ? ('Metadata.ReadOnlyAccess' | translate) : ''" />
+  <cedar-status [text]="!loading() && !writable() ? (readOnlyNotice | translate) : ''" />
   @if(!loading()) {
   <label for="instance-name">{{'Metadata.Name' | translate}}</label>
   <input
@@ -115,7 +115,7 @@
     [readOnly]="!writable()"
   />
   @if(!writable()){
-  <p aria-hidden="true">{{'Metadata.ReadOnlyAccess' | translate}}</p>
+  <p aria-hidden="true">{{readOnlyNotice | translate}}</p>
   @if(canRecheckOpeningAccess) {
   <p>
     <button

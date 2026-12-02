@@ -62,6 +62,9 @@ for (const change of ["revision", "permission"] as const)
     // Only lost access can be rechecked; a changed copy needs the reload.
     expect(next.canRecheckAccess()).toBe(change === "permission");
     expect(next.canSignInAgain).toBe(change === "permission");
+    expect(next.saveStatus).toBe(
+      change === "permission" ? "Metadata.SavingBlocked" : "Metadata.ReloadRequired",
+    );
     m.request.mockClear();
     await next.save();
     expect(m.request).not.toHaveBeenCalled();
@@ -86,6 +89,7 @@ it("restores a save that met a conflict as one, which only a reload resolves", a
   expect(next.canCheckSave()).toBe(false);
   expect(next.canRecheckAccess()).toBe(false);
   expect(next.canSignInAgain).toBe(false);
+  expect(next.saveStatus).toBe("Metadata.ReloadRequired");
   next.ngOnDestroy();
 });
 
@@ -109,6 +113,8 @@ for (const status of [0, 401, 403, 503])
         ? next.canRecheckAccess()
         : next.canCheckSave(),
     ).toBe(true);
+    // The check can unblock Save in place, so the toolbar does not ask for a reload.
+    expect(next.saveStatus).toBe("Metadata.SavingBlocked");
     const editor = next.editor.nativeElement;
     await next.checkSaveStatus();
     expect(next.editor.nativeElement).toBe(editor);
@@ -125,6 +131,29 @@ for (const status of [0, 401, 403, 503])
     });
     next.ngOnDestroy();
   });
+
+it("asks for a reload when the template changed under an unconfirmed save", async () => {
+  const m = await metadataRig("edit", true);
+  m.edit();
+  const server = m.request.getMockImplementation()!;
+  m.request.mockImplementation(async (...args) => {
+    if (args[1] === "PUT") throw new HttpError(0, "refused");
+    return server(...args);
+  });
+  await m.host.save();
+  m.request.mockImplementation(async (...args) =>
+    args[0] === "/templates/template"
+      ? { data: { "@id": "template", "schema:name": "Changed study" }, etag: '"revision"' }
+      : server(...args),
+  );
+  const next = await m.recreate();
+  await next.restoreRecovery();
+  expect(next.state.reloadRequired()).toBe(true);
+  expect(next.canCheckSave()).toBe(true);
+  // Whatever the check finds, a changed template leaves a reload the only way forward.
+  expect(next.saveStatus).toBe("Metadata.ReloadRequired");
+  next.ngOnDestroy();
+});
 
 it("journals a create before dispatch and blocks duplicate creation after reload", async () => {
   const m = await metadataRig("create", true);

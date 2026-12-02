@@ -970,19 +970,42 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.error.set(this.i18n.t("Metadata.DraftInvalid"));
     }
   }
+  /**
+   * The translation key for the notice beside a form the user cannot save. New metadata is
+   * read-only when its destination folder refuses creation, which another folder or a granted
+   * permission can resolve.
+   */
+  get readOnlyNotice() {
+    return this.saved ? "Metadata.ReadOnlyAccess" : "Metadata.DestinationDenied";
+  }
   /** The translation key for the toolbar's save status. */
   get saveStatus() {
     if (this.state.loadFailed()) return "Metadata.LoadFailed";
     if (this.loading()) return "Common.Loading";
     if (this.saving()) return "Common.Saving";
     if (this.saveWaiting()) return "Metadata.Validating";
-    if (this.state.reloadRequired()) return "Metadata.ReloadRequired";
+    if (this.state.reloadRequired())
+      return this.unblockedWithoutReload
+        ? "Metadata.SavingBlocked"
+        : "Metadata.ReloadRequired";
     if (!this.writable()) return "Metadata.ReadOnly";
     return this.dirty()
       ? "Metadata.ModifiedStatus"
       : this.savedHere
         ? "Metadata.SavedStatus"
         : "Metadata.UnmodifiedStatus";
+  }
+  /**
+   * Saving is blocked, but a reload is not the way forward. An uncertain create cannot be reloaded,
+   * and Check save status or Recheck access can unblock Save while keeping the edits. A changed
+   * template leaves a reload the only way forward whatever those checks find.
+   */
+  private get unblockedWithoutReload() {
+    return (
+      this.state.uncertainCreation() ||
+      (!this.recoveryTemplateChanged &&
+        (this.canCheckSave() || this.canRecheckAccess()))
+    );
   }
   /**
    * Save is refused because the page lists errors, rather than while it loads or saves. While CEE
