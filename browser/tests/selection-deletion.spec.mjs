@@ -94,6 +94,30 @@ for(const width of [1440,375]) test(`item-only deletion is a simple confirmation
   expect(writes).toHaveLength(0);
 });
 
+// Delete stays disabled while the dialog checks the items, and the dialog says it is busy then, so
+// nothing reads or captures the disabled button as the confirmation's resting state. Once the check
+// finishes, Delete shows the destructive style at full strength.
+test('a simple confirmation is busy while it checks the items, then offers Delete at full strength',async({page,api})=>{
+  const writes=await selectionFixture(page);
+  let release;const gate=new Promise(resolve=>{release=resolve;});
+  await page.route('**/api/resource/template-instances/separate**',async route=>{await gate;return route.fallback();});
+  await page.locator('[data-resource-id="separate"] .resource-icon').click();
+  await page.getByRole('button',{name:'Delete (1)',exact:true}).click();
+  const dialog=page.getByRole('dialog'),remove=dialog.getByRole('button',{name:'Delete',exact:true});
+  await expect(dialog).toHaveAttribute('aria-busy','true');
+  await expect(remove).toBeDisabled();
+  release();
+  await expect(dialog).toHaveAttribute('aria-busy','false');
+  await expect(remove).toBeEnabled();
+  const style=await remove.evaluate(el=>{
+    const probe=document.createElement('span');probe.style.color='var(--cedar-status-error-text)';el.append(probe);
+    const result={color:getComputedStyle(el).color,expected:getComputedStyle(probe).color,opacity:getComputedStyle(el).opacity};probe.remove();return result;
+  });
+  expect(style).toEqual({color:style.expected,expected:style.expected,opacity:'1'});
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  expect(writes).toHaveLength(0);
+});
+
 test('simple item confirmation still refuses missing delete permission',async({page,api})=>{
   const writes=await selectionFixture(page,{denied:true});
   await page.locator('[data-resource-id="separate"] .resource-icon').click();
