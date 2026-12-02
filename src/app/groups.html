@@ -268,8 +268,9 @@
           name="editName"
           [ngModel]="deleting ? groupName(g) : editName"
           (ngModelChange)="editName = $event"
-          [readOnly]="!!deleting"
-          [disabled]="!canAdmin || busy()"
+          [readOnly]="!!deleting || !canAdmin"
+          [class.is-read-only]="!canAdmin"
+          [disabled]="canAdmin && busy()"
           required
         />
       </div>
@@ -286,8 +287,9 @@
           name="editDescription"
           [ngModel]="deleting ? (g['schema:description'] || '') : editDescription"
           (ngModelChange)="editDescription = $event"
-          [readOnly]="!!deleting"
-          [disabled]="!canAdmin || busy()"
+          [readOnly]="!!deleting || !canAdmin"
+          [class.is-read-only]="!canAdmin"
+          [disabled]="canAdmin && busy()"
           [placeholder]="canAdmin && !deleting ? ('Groups.OptionalDescription' | translate) : ''"
         ></textarea>
       </div>

@@ -121,6 +121,12 @@ describe("Groups legacy view contracts", () => {
       el.querySelector(".groups-created-group #group-name"),
     ).not.toBeNull();
     expect(el.querySelector("#group-description")).not.toBeNull();
+    // An administrator edits the details.
+    for (const id of ["#group-name", "#group-description"]) {
+      const field = el.querySelector(id) as HTMLInputElement | HTMLTextAreaElement;
+      expect(field.readOnly).toBe(false);
+      expect(field.classList.contains("is-read-only")).toBe(false);
+    }
     // The last administrator's controls refuse while keeping focus, so focus reaches their help.
     const lastAdministrator = el.querySelector(
       '[role="checkbox"][aria-label="Ada Lovelace is a Group Administrator"]',

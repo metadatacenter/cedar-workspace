@@ -106,6 +106,37 @@ for (const specialGroup of [false, true]) {
   });
 }
 
+// A member who is not an administrator reads the details in read-only fields, so a name wider than
+// its field can still be focused, scrolled and selected. Typing changes nothing.
+test("a member can scroll and select a long group name without editing it", async ({ page, api }) => {
+  api.members[0].administrator = false;
+  const long = "Research team for coastal specimen collection 432b52ff-7061-4ae9-9d1c-0123456789ab";
+  await page.route("**/api/group/groups/team", route => route.fulfill({
+    json: { "@id": "team", "schema:name": long, "schema:description": "Shared study metadata" },
+    headers: { ETag: '"fixture-revision"' },
+  }));
+  await page.setViewportSize({ width: 375, height: 1000 });
+  await page.goto("/groups");
+  const search = page.getByRole("combobox", { name: "Find a group", exact: true });
+  await search.fill("Research");
+  await search.press("Enter");
+  const name = page.getByLabel("Name", { exact: true });
+  await expect(name).toHaveValue(long);
+  for (const field of [name, page.getByLabel("Description", { exact: true })]) {
+    await expect(field).toBeEnabled();
+    await expect(field).not.toBeEditable();
+  }
+  await name.focus();
+  await expect(name).toBeFocused();
+  await page.keyboard.press("End");
+  expect(await name.evaluate(input => input.scrollLeft)).toBeGreaterThan(0);
+  await name.selectText();
+  expect(await name.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd))).toBe(long);
+  await page.keyboard.type("x");
+  await expect(name).toHaveValue(long);
+  expect(api.requests.filter(r => r.method !== "GET")).toEqual([]);
+});
+
 test("returning to Create group waits for the complete group without shifting the tabs", async ({
   page,
   api,
