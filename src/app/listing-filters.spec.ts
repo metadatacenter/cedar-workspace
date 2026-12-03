@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   applyListingFilters,
   dateBounds,
+  dateValue,
+  emptyFilters,
   filterQuery,
   filtersFromParams,
   parseDate,
@@ -106,5 +108,49 @@ describe("Workspace filters", () => {
       before: null,
       offset: null,
     });
+  });
+});
+
+describe("Workspace filter values", () => {
+  it("starts with no type filter", () => {
+    expect(emptyFilters()).toEqual({ types: [] });
+  });
+  it("reads only whole YYYY-MM-DD dates on the calendar", () => {
+    expect(parseDate("2026-1-1")).toBeUndefined();
+    expect(parseDate("x2026-01-01")).toBeUndefined();
+    expect(parseDate("2026-01-011")).toBeUndefined();
+    expect(parseDate("2026-13-01")).toBeUndefined();
+    expect(parseDate("2026-04-31")).toBeUndefined();
+    expect(parseDate("2026-04-30")).toEqual(new Date(2026, 3, 30));
+  });
+  it("writes a date with a four-digit year", () => {
+    const date = new Date(2026, 0, 5);
+    date.setFullYear(987);
+    expect(dateValue(date)).toBe("0987-01-05");
+  });
+  it.each(["today", "week", "month", "year", "last-year", "custom"])(
+    "reads the %s preset from the address",
+    (modified) => {
+      expect(filtersFromParams(new URLSearchParams({ modified })).modified).toBe(modified);
+    },
+  );
+  it("writes range bounds only for a custom range", () => {
+    expect(
+      filterQuery({ types: ["field"], modified: "custom", after: "2026-01-01", before: "2026-01-31" }),
+    ).toEqual({
+      resource_types: "field",
+      modified: "custom",
+      after: "2026-01-01",
+      before: "2026-01-31",
+      offset: null,
+    });
+    expect(filterQuery({ types: [], modified: "week", after: "2026-01-01", before: "2026-01-31" })).toEqual({
+      resource_types: null,
+      modified: "week",
+      after: null,
+      before: null,
+      offset: null,
+    });
+    expect(filterQuery({ types: [], modified: "custom" })).toMatchObject({ after: null, before: null });
   });
 });

@@ -1,0 +1,282 @@
+import { describe, expect, it } from "vitest";
+import { validDeletionOutcome, validDeletionPlan } from "./deletion-validation";
+import type { DeletionItem, DeletionPlan } from "./folder-deletion-dialog";
+import { emptyCounts } from "./selection-deletion";
+
+const item = (
+  overrides: Partial<DeletionItem> & Pick<DeletionItem, "id">,
+): DeletionItem => ({
+  name: overrides.id,
+  type: "folder",
+  parentId: "root",
+  depth: 1,
+  deletable: true,
+  protectedFolder: false,
+  instancesInside: 0,
+  instancesOutside: 0,
+  ...overrides,
+});
+const root = item({ id: "root", parentId: null, depth: 0 });
+
+/** A plan whose counts and summaries agree with its items, as the server reports them. */
+function plan(
+  items: DeletionItem[],
+  overrides: Record<string, unknown> = {},
+): DeletionPlan {
+  const counts = emptyCounts();
+  for (const i of items)
+    if (typeof i.type === "string" && Object.hasOwn(counts, i.type))
+      counts[i.type]++;
+  const instancesOutside = items.reduce((n, i) => n + i.instancesOutside, 0);
+  const restrictedItems = items.filter((i) => !i.deletable).length;
+  const protectedFolders = items.filter((i) => i.protectedFolder).length;
+  return {
+    token: "token",
+    allowed:
+      restrictedItems === 0 && protectedFolders === 0 && instancesOutside === 0,
+    counts,
+    items,
+    restrictedItems,
+    protectedFolders,
+    templatesWithInstances: items.filter(
+      (i) => i.instancesInside + i.instancesOutside > 0,
+    ).length,
+    templatesWithOutsideInstances: items.filter((i) => i.instancesOutside > 0)
+      .length,
+    instancesOutside,
+    ...overrides,
+  } as DeletionPlan;
+}
+const valid = (p: DeletionPlan) => validDeletionPlan(p, "root");
+
+describe("Deletion plan validation", () => {
+  it("accepts a consistent inventory", () => {
+    expect(valid(plan([root, item({ id: "a", type: "element" })]))).toBe(true);
+  });
+
+  it.each<[string, Partial<DeletionItem>]>([
+    ["a blank identity", { id: " " }],
+    ["a name that is not text", { name: 5 as never }],
+    ["a blank parent", { parentId: "" }],
+    ["a protection flag that is not a flag", { protectedFolder: 1 as never }],
+    ["a type that is not text", { type: ["element"] as never }],
+  ])("refuses an item with %s", (_name, overrides) => {
+    const child = item({ id: "a", type: "element", ...overrides });
+    expect(valid(plan([root, child]))).toBe(false);
+  });
+
+  it("lets only a template hold instances", () => {
+    const instance = item({ id: "i", type: "instance" });
+    const template = item({
+      id: "t",
+      type: "template",
+      instancesInside: 1,
+      instancesOutside: 1,
+    });
+    expect(valid(plan([root, template, instance]))).toBe(true);
+    for (const counts of [{ instancesInside: 1 }, { instancesOutside: 1 }]) {
+      const element = item({ id: "e", type: "element", ...counts });
+      expect(valid(plan([root, element, instance]))).toBe(false);
+    }
+  });
+
+  it("refuses a template that holds more instances than the inventory lists", () => {
+    const template = item({ id: "t", type: "template", instancesInside: 2 });
+    const instance = item({ id: "i", type: "instance" });
+    expect(valid(plan([root, template, instance]))).toBe(false);
+    expect(
+      valid(plan([root, { ...template, instancesInside: 1 }, instance])),
+    ).toBe(true);
+  });
+
+  it("counts templates with instances and the instances outside the folder", () => {
+    const template = item({
+      id: "t",
+      type: "template",
+      instancesInside: 1,
+      instancesOutside: 1,
+    });
+    const instance = item({ id: "i", type: "instance" });
+    const p = plan([root, template, instance]);
+    expect(p).toMatchObject({
+      templatesWithInstances: 1,
+      templatesWithOutsideInstances: 1,
+    });
+    expect(valid(p)).toBe(true);
+    for (const key of [
+      "templatesWithInstances",
+      "templatesWithOutsideInstances",
+      "instancesOutside",
+    ])
+      expect(valid({ ...p, [key]: 0 })).toBe(false);
+    const inside = plan([root, { ...template, instancesOutside: 0 }, instance]);
+    expect(valid({ ...inside, templatesWithInstances: 0 })).toBe(false);
+  });
+
+  it("refuses consent while instances outside the folder would lose their template", () => {
+    const template = item({ id: "t", type: "template", instancesOutside: 2 });
+    expect(valid(plan([root, template]))).toBe(true);
+    expect(valid(plan([root, template], { allowed: true }))).toBe(false);
+  });
+
+  it("requires the named root to be a top-level folder of the inventory", () => {
+    const child = item({ id: "a", type: "element" });
+    expect(validDeletionPlan(plan([root, child]), "missing")).toBe(false);
+    expect(valid(plan([{ ...root, type: "template" }, child]))).toBe(false);
+    expect(valid(plan([{ ...root, type: "template" }]))).toBe(false);
+    expect(valid(plan([{ ...root, parentId: "elsewhere" }, child]))).toBe(
+      false,
+    );
+  });
+
+  it("refuses an item above the root or deeper than the inventory can reach", () => {
+    const deepRoot = { ...root, depth: 1 };
+    const above = item({ id: null, type: "element", parentId: null, depth: 0 });
+    expect(valid(plan([deepRoot, above]))).toBe(false);
+    const tooDeep = item({
+      id: null,
+      type: "element",
+      parentId: null,
+      depth: 2,
+    });
+    expect(valid(plan([root, tooDeep]))).toBe(false);
+    expect(valid(plan([root, { ...tooDeep, depth: 1 }]))).toBe(true);
+  });
+
+  it("accepts an item under a redacted folder one level up", () => {
+    const hidden = item({
+      id: null,
+      name: null,
+      parentId: null,
+      deletable: false,
+    });
+    const below = item({ id: "a", type: "element", parentId: null, depth: 2 });
+    expect(valid(plan([root, hidden, below]))).toBe(true);
+  });
+
+  it.each<[string, Partial<DeletionItem>]>([
+    ["is not a folder", { type: "element" }],
+    ["is at another depth", { depth: 2 }],
+  ])(
+    "refuses an orphan whose only redacted neighbour %s",
+    (_name, overrides) => {
+      const hidden = item({
+        id: null,
+        name: null,
+        parentId: null,
+        deletable: false,
+        ...overrides,
+      });
+      const below = item({
+        id: "a",
+        type: "element",
+        parentId: null,
+        depth: 2,
+      });
+      expect(valid(plan([root, hidden, below]))).toBe(false);
+    },
+  );
+  it("accepts several orphans under redacted folders at their levels", () => {
+    const hidden = item({
+      id: null,
+      name: null,
+      parentId: null,
+      deletable: false,
+    });
+    const deeper = item({
+      id: null,
+      name: null,
+      parentId: null,
+      depth: 2,
+      deletable: false,
+    });
+    const below = item({ id: "a", type: "element", parentId: null, depth: 2 });
+    const lowest = item({ id: "b", type: "element", parentId: null, depth: 3 });
+    expect(valid(plan([root, hidden, deeper, below, lowest]))).toBe(true);
+  });
+
+  it("refuses an item without a parent when no redacted folder could hold it", () => {
+    const visible = item({ id: "f" });
+    const below = item({ id: "a", type: "element", parentId: null, depth: 2 });
+    expect(valid(plan([root, visible, below]))).toBe(false);
+  });
+
+  it("requires a named parent to be a folder of the inventory one level up", () => {
+    const template = item({ id: "t", type: "template" });
+    const below = item({ id: "a", type: "element", parentId: "t", depth: 2 });
+    expect(valid(plan([root, template, below]))).toBe(false);
+    const folder = item({ id: "f" });
+    expect(valid(plan([root, folder, { ...below, parentId: "f" }]))).toBe(true);
+    expect(
+      valid(plan([root, folder, { ...below, parentId: "f", depth: 1 }])),
+    ).toBe(false);
+    expect(valid(plan([root, folder, { ...below, parentId: "unknown" }]))).toBe(
+      false,
+    );
+  });
+});
+
+describe("Deletion outcome validation", () => {
+  const inventory = plan([
+    root,
+    item({ id: "a", type: "template" }),
+    item({ id: "b", type: "template" }),
+  ]);
+  const outcome = (value: Record<string, unknown>) =>
+    validDeletionOutcome(
+      { status: "stopped", deleted: emptyCounts(), remaining: 3, ...value },
+      inventory,
+    );
+
+  it("accepts progress that accounts for every item", () => {
+    expect(
+      outcome({ deleted: { ...emptyCounts(), template: 2 }, remaining: 1 }),
+    ).toBe(true);
+    expect(
+      outcome({ status: "completed", deleted: inventory.counts, remaining: 0 }),
+    ).toBe(true);
+  });
+
+  it("refuses a completed deletion that leaves items behind", () => {
+    expect(
+      outcome({
+        status: "completed",
+        deleted: { ...emptyCounts(), template: 2 },
+        remaining: 1,
+      }),
+    ).toBe(false);
+  });
+
+  it("refuses more deletions of one kind than the inventory lists", () => {
+    expect(
+      outcome({ deleted: { ...emptyCounts(), folder: 2 }, remaining: 1 }),
+    ).toBe(false);
+  });
+
+  it("refuses a refused deletion that reports deletions", () => {
+    expect(
+      outcome({ status: "changed", deleted: { ...emptyCounts(), folder: 1 } }),
+    ).toBe(false);
+    expect(outcome({ status: "blocked" })).toBe(true);
+  });
+
+  it("refuses counts that are missing, extra or not whole numbers", () => {
+    expect(outcome({ status: "changed", deleted: null })).toBe(false);
+    expect(
+      outcome({ status: "changed", deleted: { ...emptyCounts(), extra: 0 } }),
+    ).toBe(false);
+    expect(
+      outcome({
+        status: "changed",
+        deleted: { ...emptyCounts(), folder: 1, template: -1 },
+      }),
+    ).toBe(false);
+    expect(outcome({ status: "changed", remaining: -1 })).toBe(false);
+    expect(outcome({ status: "changed", remaining: 1.5 })).toBe(false);
+  });
+
+  it("refuses an error code that is not text", () => {
+    expect(outcome({ status: "blocked", code: "protected" })).toBe(true);
+    expect(outcome({ status: "blocked", code: 5 })).toBe(false);
+  });
+});

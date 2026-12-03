@@ -10,8 +10,10 @@
   flex-wrap: wrap;
   border-bottom: 1px solid var(--cedar-border-rule);
 }
+// The filters take their natural width, so the delete and view controls stay beside them until the
+// row is genuinely too narrow for all three.
 .explorer-toolbar > cedar-resource-filters {
-  flex: 1 1 28rem;
+  flex: 1 1 auto;
   min-width: 0;
   margin: 0;
 }

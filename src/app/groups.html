@@ -268,8 +268,9 @@
           name="editName"
           [ngModel]="deleting ? groupName(g) : editName"
           (ngModelChange)="editName = $event"
-          [readOnly]="!!deleting"
-          [disabled]="!canAdmin || busy()"
+          [readOnly]="!!deleting || !canAdmin"
+          [class.is-read-only]="!canAdmin"
+          [disabled]="canAdmin && busy()"
           required
         />
       </div>
@@ -286,8 +287,9 @@
           name="editDescription"
           [ngModel]="deleting ? (g['schema:description'] || '') : editDescription"
           (ngModelChange)="editDescription = $event"
-          [readOnly]="!!deleting"
-          [disabled]="!canAdmin || busy()"
+          [readOnly]="!!deleting || !canAdmin"
+          [class.is-read-only]="!canAdmin"
+          [disabled]="canAdmin && busy()"
           [placeholder]="canAdmin && !deleting ? ('Groups.OptionalDescription' | translate) : ''"
         ></textarea>
       </div>
@@ -347,8 +349,8 @@
       }
       <div
         class="groups-member-list"
-        role="list"
-        [attr.aria-label]="'Groups.MemberList' | translate"
+        [attr.role]="members()?.length ? 'list' : null"
+        [attr.aria-label]="members()?.length ? ('Groups.MemberList' | translate) : null"
       >
         @if(members()?.length) {
         <div class="groups-member-list-header">

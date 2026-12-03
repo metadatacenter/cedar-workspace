@@ -258,3 +258,31 @@ for (const panels of ['information', 'both']) test(`with the information panel o
   await expect(menu).toBeVisible();
   for (const item of await menu.getByRole('button').all()) expect(await reachable(item)).toBe(true);
 });
+
+// Selecting a row adds Delete beside the filters. The view switch stays on that row while the
+// filters, Delete and the switch fit, and moves below the filters only when they do not.
+for (const width of [768, 375]) test(`the view switch stays beside the filters and Delete at ${width} unless they do not fit`, async ({ page, api }) => {
+  await page.setViewportSize({ width, height: 667 });
+  await listing(page, 'list');
+  const toolbar = page.locator('.explorer-toolbar');
+  const middle = async (locator) => { const box = await locator.boundingBox(); return box.y + box.height / 2; };
+  const filter = toolbar.locator('cedar-filter-chip button').first();
+  const list = toolbar.getByRole('button', { name: 'List view', exact: true });
+  await page.locator('[data-resource-id="record-1"] .resource-icon').click();
+  const remove = toolbar.getByRole('button', { name: 'Delete (1)', exact: true });
+  await expect(remove).toBeVisible();
+  // The information panel takes the room at a tablet width; the navigation stays open.
+  const information = page.locator('[aria-controls="workspace-information"]');
+  if (await information.getAttribute('aria-expanded') === 'true') await information.click();
+  await expect(information).toHaveAttribute('aria-expanded', 'false');
+  if (width === 768) {
+    expect(Math.abs(await middle(list) - await middle(filter))).toBeLessThanOrEqual(1);
+    expect(Math.abs(await middle(remove) - await middle(filter))).toBeLessThanOrEqual(1);
+  } else {
+    // At 375 the filters fill a row of their own, so Delete and the switch share the next one.
+    expect(await middle(list) - await middle(filter)).toBeGreaterThan(20);
+    expect(Math.abs(await middle(remove) - await middle(list))).toBeLessThanOrEqual(1);
+  }
+  const box = await list.boundingBox();
+  expect(box.x + box.width).toBeLessThanOrEqual(width);
+});

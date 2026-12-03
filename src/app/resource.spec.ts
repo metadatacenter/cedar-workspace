@@ -5,8 +5,11 @@ import {
   Config,
   Resource,
   can,
+  openFoldersAbove,
   statusLanguage,
   statusText,
+  title,
+  validListing,
 } from "./resource";
 const config = {
   workspaceFrontend: "https://workspace.example",
@@ -165,5 +168,115 @@ describe("A version's status", () => {
   it("is a dash, in the page's language, when there is none", () => {
     expect(statusText(version(), hungarian)).toBe("—");
     expect(statusLanguage(version(), hungarian)).toBeNull();
+  });
+});
+
+describe("Listing replies", () => {
+  const item = (id: unknown) => ({ "@id": id, resourceType: "template" });
+  const listing = (resources: unknown[], pathInfo?: unknown) => ({
+    resources,
+    totalCount: resources.length,
+    pathInfo,
+  });
+  it("accepts complete rows and a path of identified folders", () => {
+    expect(validListing(listing([item("a"), item("b")], [{ "@id": "home" }]))).toBe(true);
+    expect(validListing(listing([], null))).toBe(true);
+  });
+  it.each([null, "listing", 3])("refuses %s", (value) => {
+    expect(validListing(value)).toBe(false);
+  });
+  it.each([
+    ["an empty row", null],
+    ["a row whose identity is not text", item(5)],
+    ["a row whose identity is blank", item("  ")],
+  ])("refuses %s", (_name, row) => {
+    expect(validListing(listing([item("a"), row]))).toBe(false);
+  });
+  it.each([
+    ["an empty folder", null],
+    ["a folder whose identity is not text", { "@id": 5 }],
+    ["a folder whose identity is blank", { "@id": " " }],
+  ])("refuses a path with %s", (_name, folder) => {
+    expect(validListing(listing([item("a")], [{ "@id": "home" }, folder]))).toBe(false);
+  });
+});
+
+describe("Resource names and folders", () => {
+  it("names a resource without a name Untitled", () => {
+    expect(title({ "@id": "a", resourceType: "folder" })).toBe("Untitled");
+    expect(title({ "@id": "a", resourceType: "folder", name: "Short" })).toBe("Short");
+  });
+  it("lists the open folders above a resource, leaving out the resource itself", () => {
+    const r: Resource = {
+      "@id": "self",
+      resourceType: "folder",
+      isOpen: true,
+      pathInfo: [
+        { "@id": "home", resourceType: "folder", isOpen: true },
+        { "@id": "closed", resourceType: "folder" },
+        { "@id": "self", resourceType: "folder", isOpen: true },
+      ],
+    };
+    expect(openFoldersAbove(r)?.map((f) => f["@id"])).toEqual(["home"]);
+  });
+});
+
+describe("Listing requests by mode", () => {
+  const query = (params: Record<string, string>) =>
+    Object.fromEntries(
+      new URL(listingPath(new URLSearchParams(params), "home", "name", 0), "https://api.example")
+        .searchParams,
+    );
+  it("sends only the parameters of the mode the address names", () => {
+    expect(query({ search: "heart" })).toEqual({ sort: "name", limit: "50", offset: "0", q: "heart" });
+    expect(query({ sharing: "shared-with-me" })).toEqual({
+      sort: "name",
+      limit: "50",
+      offset: "0",
+      sharing: "shared-with-me",
+    });
+    expect(query({ viewMode: "view-special-folders" })).toEqual({
+      sort: "name",
+      limit: "50",
+      offset: "0",
+      mode: "special-folders",
+    });
+  });
+  it("lists the folder the address names, and the home folder otherwise", () => {
+    const path = (params: Record<string, string>) =>
+      new URL(listingPath(new URLSearchParams(params), "home", "name", 0), "https://api.example").pathname;
+    expect(path({ folderId: "https://repo.example/folders/f" })).toBe(
+      "/folders/" + encodeURIComponent("https://repo.example/folders/f") + "/contents",
+    );
+    expect(path({})).toBe("/folders/home/contents");
+  });
+  it("searches for everything when the search is empty", () => {
+    expect(query({ search: "" }).q).toBe("*");
+  });
+});
+
+describe("Editor links", () => {
+  const hosts = {
+    workspaceFrontend: "https://workspace.example/",
+    templateDesignerFrontend: "https://designer.example/",
+  } as Config;
+  const id = "https://repo.example/templates/a";
+  const enc = encodeURIComponent(id);
+  const link = (resourceType: Resource["resourceType"], populate = false) =>
+    resourceLink({ "@id": id, resourceType }, hosts, "https://repo.example/folders/f", "back", populate);
+  it("opens a folder in the Workspace dashboard", () => {
+    expect(link("folder")).toBe("/dashboard?folderId=" + enc);
+  });
+  it("opens each kind in its editor at its own path", () => {
+    expect(link("template")).toBe(`https://designer.example/templates/edit/${enc}?returnTo=back`);
+    expect(link("element")).toBe(`https://designer.example/elements/edit/${enc}?returnTo=back`);
+    expect(link("field")).toBe(`https://designer.example/fields/edit/${enc}?returnTo=back`);
+    expect(link("instance")).toBe(`https://workspace.example/instances/edit/${enc}?returnTo=back`);
+  });
+  it("populates a template in the destination folder", () => {
+    expect(link("template", true)).toBe(
+      `https://workspace.example/instances/create/${enc}?returnTo=back&folderId=` +
+        encodeURIComponent("https://repo.example/folders/f"),
+    );
   });
 });

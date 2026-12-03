@@ -195,7 +195,7 @@ exact `cedar-embeddable-editor` version, and the Gulp build copies its bundle in
 seven-consumer gate, which also covers the production monolith and the existing auxiliary/demo hosts:
 
 ```sh
-node "$CEDAR_HOME/cedar-development/ops/propagate-cee-release.mjs" --check <CEE_VERSION>
+node "$CEDAR_HOME/cedar-development/ops/release/propagate-cee-release.mjs" --check <CEE_VERSION>
 ```
 
 A manifest or lockfile update alone does not update a served Workspace. Regenerate the native server

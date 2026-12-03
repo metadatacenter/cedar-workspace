@@ -42,6 +42,8 @@ for(const outcome of ['reload','outage','expired session','permission lost','con
     await expect(save).toBeDisabled();
     await page.getByRole('button',{name:'Restore draft',exact:true}).click();
     await expect(name).toHaveValue('Recover this name');
+    // A check or recheck can unblock Save in place; only a changed copy needs the reload.
+    if(outcome!=='reload')await expect(page.locator('.metadata-save-status')).toHaveText(outcome==='conflict'?'Reload required':'Saving blocked');
     fail=false;
     if(['outage','expired session','permission lost'].includes(outcome)){
       await page.getByRole('button',{name:outcome==='outage'?'Check save status':'Recheck access',exact:true}).click();

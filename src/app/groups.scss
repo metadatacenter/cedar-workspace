@@ -369,7 +369,10 @@
     border: 1px solid var(--cedar-control-border-default);
     border-radius: var(--cedar-radius);
     box-shadow: none;
-    &:disabled {
+    // A detail only an administrator can change stays read-only rather than disabled, so a long
+    // value can still be focused, scrolled and selected. It keeps the disabled field's surface.
+    &:disabled,
+    &.is-read-only {
       background: var(--cedar-surface-subtle);
       opacity: 1;
     }

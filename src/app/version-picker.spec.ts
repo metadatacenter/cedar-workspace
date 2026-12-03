@@ -11,6 +11,7 @@ import {
 describe("Versions", () => {
   it("parse only what the resource server accepts", () => {
     expect(parseVersion("1.20.3")).toEqual([1, 20, 3]);
+    expect(parseVersion("12.0.10")).toEqual([12, 0, 10]);
     for (const text of ["01.0.0", "1.0", "1.0.0.0", "1.0.0-rc", "", undefined])
       expect(parseVersion(text), String(text)).toBeNull();
   });

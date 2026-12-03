@@ -1,7 +1,11 @@
 import { TestBed } from "@angular/core/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Backend } from "./backend.service";
-import { ResourceMoves } from "./resource-moves";
+import {
+  ResourceMoves,
+  validMoveShape,
+  validMoveTarget,
+} from "./resource-moves";
 import { Resource } from "./resource";
 const item = (id: string): Resource => ({
   "@id": id,
@@ -112,7 +116,14 @@ describe("group resource moves", () => {
       1,
     );
   });
-  it.each([undefined, [], [{ "@id": "a" }], [{ "@id": "" }], [null]])(
+  it.each([
+    undefined,
+    [],
+    [{ "@id": "a" }],
+    [{ "@id": "" }],
+    [{ "@id": 5 }],
+    [null],
+  ])(
     "does not write when the current parent is missing or malformed: %j",
     async (pathInfo) => {
       api.report.mockResolvedValue({ data: { ...item("a"), pathInfo } });
@@ -124,6 +135,46 @@ describe("group resource moves", () => {
       ).toHaveLength(0);
     },
   );
+  it("does not write when an entry of the current path has a blank identity", async () => {
+    api.report.mockResolvedValue({
+      data: {
+        ...item("a"),
+        pathInfo: [{ "@id": "home" }, { "@id": " " }, item("a")],
+      },
+    });
+    await expect(
+      TestBed.inject(ResourceMoves).move([item("a")], "target"),
+    ).rejects.toThrow("current folder could not be confirmed");
+    expect(api.request.mock.calls.filter((c) => c[1] === "POST")).toHaveLength(
+      0,
+    );
+  });
+  it("moves a selected folder once with a selected item deep inside it", async () => {
+    const parent: Resource = { ...item("parent"), resourceType: "folder" };
+    const paths: Record<string, Resource[]> = {
+      parent: [{ "@id": "home", resourceType: "folder" }, parent],
+      child: [
+        { "@id": "home", resourceType: "folder" },
+        parent,
+        { "@id": "middle", resourceType: "folder" },
+        item("child"),
+      ],
+      other: [{ "@id": "home", resourceType: "folder" }, item("other")],
+    };
+    api.report.mockImplementation(async (r) => ({
+      data: { ...r, pathInfo: paths[r["@id"]] },
+    }));
+    const result = await TestBed.inject(ResourceMoves).move(
+      [item("child"), parent, item("other")],
+      "target",
+    );
+    expect(
+      api.request.mock.calls
+        .filter((c) => c[1] === "POST")
+        .map((c) => c[2]["@id"]),
+    ).toEqual(["parent", "other"]);
+    expect(result.moved).toEqual(["parent", "child", "other"]);
+  });
   it("only the direct parent proves arrival, not a destination higher in the path", async () => {
     api.report.mockImplementation(async (r) => ({
       data: {
@@ -174,3 +225,35 @@ it.each([false, true])(
     expect(result.moved).toEqual(["parent", "child"]);
   },
 );
+
+describe("move destinations", () => {
+  const folder = (id: string, pathInfo?: Resource[]): Resource => ({
+    "@id": id,
+    resourceType: "folder",
+    pathInfo,
+  });
+  it("accepts a folder outside every moved resource", () => {
+    expect(
+      validMoveShape(
+        [item("a"), folder("b")],
+        folder("target", [folder("home")]),
+      ),
+    ).toBe(true);
+  });
+  it("refuses a destination that is not a folder", () => {
+    expect(validMoveShape([item("a")], { ...item("target") })).toBe(false);
+  });
+  it("refuses an empty move", () => {
+    expect(validMoveShape([], folder("target"))).toBe(false);
+  });
+  it("refuses moving a folder into itself or below itself", () => {
+    expect(validMoveShape([folder("target")], folder("target"))).toBe(false);
+    expect(
+      validMoveShape([item("a"), folder("b")], folder("target", [folder("b")])),
+    ).toBe(false);
+  });
+  it("requires permission to move into the destination", () => {
+    expect(validMoveTarget([item("a")], target)).toBe(true);
+    expect(validMoveTarget([item("a")], folder("target"))).toBe(false);
+  });
+});

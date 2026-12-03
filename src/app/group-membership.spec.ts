@@ -74,9 +74,14 @@ describe("the caller's group membership", () => {
       expect(el.textContent).toContain(
         "Only administrators of this group can view its member list.",
       );
-      expect(el.querySelector("#group-name")?.hasAttribute("disabled")).toBe(
-        true,
-      );
+      // The details are read-only rather than disabled, so a long name can still be focused,
+      // scrolled and selected.
+      for (const id of ["#group-name", "#group-description"]) {
+        const field = el.querySelector(id) as HTMLInputElement | HTMLTextAreaElement;
+        expect(field.readOnly).toBe(true);
+        expect(field.disabled).toBe(false);
+        expect(field.classList.contains("is-read-only")).toBe(true);
+      }
       expect(el.querySelector(".groups-member-count")).toBeNull();
       expect(el.querySelector(".groups-add-member")).toBeNull();
       expect(host.canAdmin).toBe(false);

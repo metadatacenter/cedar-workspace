@@ -100,6 +100,21 @@ test('read-only metadata shows no error or warning summary', async ({page, api})
   await expect(page.locator('.metadata-quality')).toHaveCount(0);
 });
 
+// New metadata is read-only when its folder refuses creation. Saying so, rather than that the
+// metadata is read-only, tells the author what can change it, and Recheck access stays available.
+test('new metadata in a folder that refuses creation explains the folder', async ({page, api}) => {
+  await page.route('**/api/resource/folders/home', route =>
+    route.fulfill({json: {'@id': 'home', 'schema:name': 'Home', currentUserPermissions: {capabilities: ['readResource']}}}));
+  await page.goto('/instances/create/template');
+  await expect(page.locator('.metadata-save-status')).toHaveText('Read only');
+  const notice = "You can't create metadata in this folder. Choose another folder, or ask its owner for permission and then use Recheck access.";
+  await expect(page.locator('p').getByText(notice, {exact: true})).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: notice})).toHaveCount(1);
+  await expect(page.getByText('You have read-only access to this metadata.')).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'Recheck access', exact: true})).toBeVisible();
+  expect(api.requests.filter(request => request.method !== 'GET')).toEqual([]);
+});
+
 // Metadata can be shared independently from its template. Explain which access is missing,
 // then let an explicit access check open the form after the template grant changes.
 test('metadata with a refused template offers access recovery without writing', async ({page, api}) => {
@@ -195,7 +210,7 @@ for (const outcome of ['lost connection', 'malformed success', 'server error']) 
     const save = page.getByRole('button', {name: 'Save', exact: true});
     await save.click();
     await expect(save).toBeDisabled();
-    await expect(page.locator('.metadata-save-status')).toHaveText('Reload required');
+    await expect(page.locator('.metadata-save-status')).toHaveText('Saving blocked');
     await expect(page.getByRole('alert')).toContainText('We could not confirm whether your changes were saved.');
     await expect(page.getByRole('button', {name: 'Reload metadata', exact: true})).toHaveCount(0);
     await name.fill('Still my draft');
@@ -281,4 +296,41 @@ test('a description conflict requires Retry and keeps the draft on the new revis
   await expect(save).toBeEnabled();
   await save.click();
   await expect.poll(() => written).toBe('"new"');
+});
+
+// Another page of the same folder keeps its breadcrumb while it loads, since the location has not
+// changed. Opening another folder clears the breadcrumb until that folder's listing arrives.
+test('the folder breadcrumb stays while the next page loads and changes with the folder', async ({page, api}) => {
+  const root = {...resource, '@id': 'root', resourceType: 'folder', 'schema:name': '/'};
+  const folders = {
+    home: {...resource, '@id': 'home', resourceType: 'folder', 'schema:name': 'My workspace'},
+    archive: {...resource, '@id': 'archive', resourceType: 'folder', 'schema:name': 'Archive'},
+  };
+  const rows = Array.from({length: 60}, (_, i) => ({...resource, '@id': `row-${i}`, resourceType: 'instance', 'schema:name': `Row ${i}`}));
+  rows[55] = folders.archive;
+  await page.route('**/api/resource/folders/archive', route => route.fulfill({json: folders.archive, headers: {ETag: '"fixture-revision"'}}));
+  const gates = [];
+  await page.route(/\/folders\/(home|archive)\/contents\?/, async route => {
+    const url = new URL(route.request().url());
+    const id = url.pathname.includes('/archive/') ? 'archive' : 'home';
+    const offset = Number(url.searchParams.get('offset') || 0);
+    if (offset || id === 'archive') await new Promise(resolve => gates.push(resolve));
+    await route.fulfill({json: {resources: id === 'home' ? rows.slice(offset, offset + 50) : [rows[1]], totalCount: id === 'home' ? rows.length : 1, pathInfo: [root, folders[id]]}});
+  });
+  await page.goto('/dashboard?view=list');
+  const crumbs = page.locator('nav.breadcrumbs a');
+  await expect(crumbs).toHaveText(['All', 'My workspace']);
+  await page.getByRole('button', {name: 'Next', exact: true}).click();
+  await expect(page.locator('.table-scroll')).toHaveAttribute('aria-busy', 'true');
+  await expect(crumbs).toHaveText(['All', 'My workspace']);
+  gates.shift()();
+  await expect(page.locator('.paging')).toContainText('Displaying 51–60 of 60');
+  await expect(crumbs).toHaveText(['All', 'My workspace']);
+  await page.getByRole('link', {name: 'Archive', exact: true}).click();
+  await expect(page.locator('.table-scroll')).toHaveAttribute('aria-busy', 'true');
+  await expect(crumbs).toHaveCount(0);
+  await expect.poll(() => gates.length).toBe(1);
+  gates.shift()();
+  await expect(crumbs).toHaveText(['All', 'Archive']);
+  expect(api.requests.filter(request => request.method !== 'GET')).toEqual([]);
 });

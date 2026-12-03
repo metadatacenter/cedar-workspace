@@ -4,6 +4,7 @@
   #dialog
   cedarDialogKeyboard
   aria-labelledby="folder-deletion-title"
+  [attr.aria-busy]="busy()"
   [attr.aria-describedby]="simpleConfirmation ? 'simple-deletion-message' : null"
   (cancel)="$event.preventDefault(); $event.stopPropagation(); close()"
 >

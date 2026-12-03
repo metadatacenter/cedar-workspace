@@ -1,6 +1,7 @@
 import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Backend } from "./backend.service";
+import { Backend, HttpError, failureText, refusedRead } from "./backend.service";
+import { I18n } from "./i18n";
 import { Config } from "./resource";
 import { ServerText } from "./server-text";
 import { uncertainWrite } from "./write-failure";
@@ -260,4 +261,163 @@ describe("Authorized backend", () => {
       });
       expect(fetcher).toHaveBeenCalledTimes(1);
     });
+});
+
+describe("Backend failure classification", () => {
+  it("counts only an HTTP 403 as a refused read", () => {
+    expect(refusedRead(new HttpError(403, "Forbidden"))).toBe(true);
+    expect(refusedRead(new HttpError(404, "Not found"))).toBe(false);
+    expect(refusedRead({ status: 403 })).toBe(false);
+  });
+  it("tells an editor that keeps edits why a conditional write failed, and anything else what happened", () => {
+    const i18n = TestBed.inject(I18n);
+    const changed = new HttpError(412, "Changed");
+    const deleted = new HttpError(412, "Deleted", undefined, undefined, true);
+    expect(failureText(changed, i18n, true)).toBe(i18n.t("Errors.ChangedEditsKept"));
+    expect(failureText(deleted, i18n, true)).toBe(i18n.t("Errors.DeletedEditsKept"));
+    expect(failureText(changed, i18n)).toBe("Changed");
+    expect(failureText(new HttpError(409, "Conflict"), i18n, true)).toBe("Conflict");
+    expect(failureText(Object.assign(new Error("Plain"), { status: 412 }), i18n, true)).toBe("Plain");
+    expect(failureText("text", i18n, true)).toBe("text");
+  });
+});
+
+describe("Backend identities and requests", () => {
+  let api: Backend;
+  let fetcher: ReturnType<typeof vi.fn>;
+  const login = vi.fn();
+  beforeEach(() => {
+    api = TestBed.runInInjectionContext(() => new Backend());
+    api.config = { ...config, resourceRestAPI: "https://resource.example/", userRestAPI: "https://user.example/" };
+    login.mockReset();
+    Object.assign(api, {
+      auth: {
+        refreshToken: (_seconds: number, ok: () => void) => ok(),
+        getToken: () => "token",
+        getParsedToken: () => ({ sub: "user one", email: "one@example.org" }),
+        doLogin: login,
+      },
+    });
+    fetcher = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetcher);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const sent = (call = 0) => ({ url: fetcher.mock.calls[call][0], ...fetcher.mock.calls[call][1] });
+
+  it("reads the user's identity from the token", () => {
+    expect(api.userId).toBe("user one");
+    expect(api.email).toBe("one@example.org");
+    expect(api.userPath).toBe("https://user.example/users/user%20one");
+    Object.assign(api, { auth: { getParsedToken: () => ({ sub: "two" }) } });
+    expect(api.email).toBe("");
+  });
+  it("signs in through the identity provider", () => {
+    api.signIn();
+    expect(login).toHaveBeenCalledOnce();
+  });
+  it("allows monitoring only with the monitoring permission", () => {
+    expect(api.monitoringAllowed).toBeFalsy();
+    api.profile = { homeFolderId: "home" };
+    expect(api.monitoringAllowed).toBeFalsy();
+    api.profile = { homeFolderId: "home", permissions: ["permission_monitor_read"] };
+    expect(api.monitoringAllowed).toBe(true);
+  });
+  it("sends a read to the resource API with JSON headers and no body headers", async () => {
+    await api.request("/folders/f");
+    expect(sent()).toMatchObject({ url: "https://resource.example/folders/f", method: "GET", body: undefined });
+    expect(sent().headers).toEqual({
+      Authorization: "Bearer token",
+      Accept: "application/json",
+      "CEDAR-Client-Session-Id": expect.any(String),
+    });
+  });
+  it("marks a body as JSON and sends a revision only when there is one", async () => {
+    await api.request("/folders/f", "PUT", { a: 1 });
+    expect(sent().headers["Content-Type"]).toBe("application/json");
+    expect(sent().headers).not.toHaveProperty("If-Match");
+    expect(sent().body).toBe('{"a":1}');
+    await api.request("/folders/f", "PUT", { a: 1 }, null);
+    expect(sent(1).headers).not.toHaveProperty("If-Match");
+  });
+  it("gives up after one refreshed retry is refused", async () => {
+    const refresh = vi.fn((_seconds: number, ok: () => void) => ok());
+    Object.assign((api as unknown as { auth: object }).auth, { refreshToken: refresh });
+    fetcher.mockImplementation(async () => new Response("", { status: 401 }));
+    await expect(api.request("/folders/f")).rejects.toMatchObject({ status: 401 });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(refresh.mock.calls.map(([seconds]) => seconds)).toEqual([30, -1]);
+  });
+  it("reads a refusal's message from its error field and keeps only a text error key", async () => {
+    const serverText = TestBed.inject(ServerText);
+    fetcher.mockResolvedValue(
+      new Response(JSON.stringify({ error: "Bad input", errorKey: 7 }), { status: 400 }),
+    );
+    const error = await api.request("/folders/f").catch((e) => e);
+    expect(error).toMatchObject({ status: 400, message: "Bad input", code: undefined, deleted: false });
+    expect(serverText.wrote("Bad input")).toBe(true);
+  });
+  it("reports a refusal without a message by its status", async () => {
+    for (const body of ["not json", "{}"]) {
+      fetcher.mockResolvedValue(new Response(body, { status: 502 }));
+      await expect(api.request("/folders/f")).rejects.toMatchObject({
+        status: 502,
+        message: "Request failed (502).",
+      });
+    }
+  });
+  it("addresses a resource by its collection and identity", async () => {
+    const id = "https://repo.example/templates/t";
+    expect(api.path({ "@id": id, resourceType: "template" })).toBe("/templates/" + encodeURIComponent(id));
+    await api.report({ "@id": id, resourceType: "template" });
+    await api.report({ "@id": id, resourceType: "folder" });
+    await api.snapshot({ "@id": id, resourceType: "element" });
+    await api.snapshot({ "@id": id, resourceType: "element" }, true);
+    await api.snapshot({ "@id": id, resourceType: "folder" });
+    const enc = encodeURIComponent(id);
+    expect(fetcher.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      [`https://resource.example/templates/${enc}/report`, "GET"],
+      [`https://resource.example/folders/${enc}`, "GET"],
+      [`https://resource.example/template-elements/${enc}/details`, "GET"],
+      [`https://resource.example/template-elements/${enc}`, "GET"],
+      [`https://resource.example/folders/${enc}`, "GET"],
+    ]);
+  });
+});
+
+describe("Backend sign-in", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const keycloak = (authenticated: boolean, login = vi.fn()) =>
+    class {
+      initUserHandler(ok: (value: boolean) => void) {
+        ok(authenticated);
+      }
+      refreshToken(_seconds: number, ok: () => void) {
+        ok();
+      }
+      getToken() {
+        return "token";
+      }
+      getParsedToken() {
+        return { sub: "me" };
+      }
+      doLogin = login;
+    };
+  it("reads the configuration uncached and names its absence", async () => {
+    const fetcher = vi.fn(async () => new Response("", { status: 404 }));
+    vi.stubGlobal("fetch", fetcher);
+    vi.stubGlobal("KeycloakUserHandler", keycloak(true));
+    const api = TestBed.runInInjectionContext(() => new Backend());
+    await expect(api.init()).rejects.toThrow("Unable to load workspace configuration.");
+    expect(fetcher).toHaveBeenCalledWith("/config/url-service.conf.json", { cache: "no-store" });
+  });
+  it("sends a signed-out user to sign in without reading the profile", async () => {
+    const login = vi.fn();
+    const fetcher = vi.fn(async () => Response.json(config));
+    vi.stubGlobal("fetch", fetcher);
+    vi.stubGlobal("KeycloakUserHandler", keycloak(false, login));
+    const api = TestBed.runInInjectionContext(() => new Backend());
+    await expect(api.init()).resolves.toBe(false);
+    expect(login).toHaveBeenCalledOnce();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });

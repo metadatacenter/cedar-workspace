@@ -294,6 +294,8 @@ export class Workspace {
   readonly announcement = signal("");
   readonly rows = signal<Resource[]>([]);
   readonly path = signal<Resource[]>([]);
+  /** The folder whose breadcrumb `path` holds, so another page of that folder keeps it on screen. */
+  private pathFolder: string | null = null;
   readonly currentFolder = signal<Resource | undefined>(undefined);
   readonly grid = signal(true);
   readonly preview = signal<Resource | null>(null);
@@ -533,8 +535,15 @@ export class Workspace {
     this.instances.set([]);
     this.instanceTotal.set(0);
     this.instancesLoaded.set(false);
-    if (!refresh) {
+    // Another page, sort or filter of the same folder keeps its breadcrumb while the page loads,
+    // since the location has not changed. Any other listing clears it.
+    const folder =
+      this.params.has("search") || this.params.has("sharing") || this.params.has("viewMode")
+        ? null
+        : this.folder;
+    if (!refresh && (folder === null || folder !== this.pathFolder)) {
       this.path.set([]);
+      this.pathFolder = null;
     }
     this.titles.name(this.pageName());
     this.menu.set(null);
@@ -556,6 +565,7 @@ export class Workspace {
       if (announce)
         this.announcement.set(data.resources.length ? this.displaying() : this.i18n.t("Dashboard.NoItems"));
       this.path.set(data.pathInfo || []);
+      this.pathFolder = folder;
       this.titles.name(this.pageName());
       void this.loadFolder();
       // Listings omit lifecycle actions. Enrich template links without blocking the table.
@@ -723,6 +733,11 @@ export class Workspace {
       operation.fail(e);
       if (operation.current()) this.fail(e);
     }
+  }
+  @HostListener("window:beforeunload") cancelDepartingTemplateActions() {
+    // WebKit can tear down fetches before pagehide. Retire the background batch
+    // while its network context is still alive, without changing navigation.
+    this.stopTemplateActions();
   }
   @HostListener("window:pagehide") suspendTemplateActions() {
     this.documentActive = false;

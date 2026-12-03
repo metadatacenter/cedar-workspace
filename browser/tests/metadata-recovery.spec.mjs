@@ -17,6 +17,8 @@ for(const outcome of ['saved','unchanged','conflict','read failed','permission l
     const name=page.getByLabel('Instance name',{exact:true}),save=page.getByRole('button',{name:'Save',exact:true});
     await name.fill('Submitted');await save.click();
     const check=page.getByRole('button',{name:'Check save status',exact:true});await expect(check).toBeVisible();
+    // Check save status can unblock Save without a reload, so the toolbar does not ask for one.
+    await expect(page.locator('.metadata-save-status')).toHaveText('Saving blocked');
     checking=true;
     if(outcome==='permission lost')await page.route('**/api/resource/template-instances/instance/report',route=>route.fulfill({json:{currentUserPermissions:{capabilities:[]}}}));
     await name.fill('Newer input');
@@ -48,6 +50,7 @@ test('restored metadata access saves the refused draft without reload',async({pa
   await save.click();
   const check=page.getByRole('button',{name:'Recheck access',exact:true});await expect(check).toBeVisible();
   await expect(page.getByRole('button',{name:'Check save status',exact:true})).toHaveCount(0);
+  await expect(page.locator('.metadata-save-status')).toHaveText('Saving blocked');
   refused=false;await name.fill('Newer name');await check.click();
   await expect(check).toHaveCount(0);await expect(save).toBeEnabled();await expect(name).toHaveValue('Newer name');
   expect(writes).toBe(1);await save.click();await expect(page.locator('.metadata-save-status')).toHaveText('Saved');expect(writes).toBe(2);

@@ -56,3 +56,37 @@ describe("principal paging", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("principal paging rules", () => {
+  const pages = (replies: Record<string, unknown>) =>
+    principalPages<{ users: { "@id": string }[] }>(
+      {
+        request: vi.fn(async (path: string) => ({ data: replies[path] })),
+      } as unknown as Pick<Backend, "request">,
+      "/users",
+      "users",
+      "Invalid response",
+    );
+  it("refuses a later page that leads back to an earlier later page", async () => {
+    await expect(
+      pages({
+        "/users": { users: [], paging: { next: "/b" } },
+        "/b": { users: [], paging: { next: "/c" } },
+        "/c": { users: [], paging: { next: "/b" } },
+      }),
+    ).rejects.toThrow("Invalid response");
+  });
+  it("refuses a later page without a body or without rows", async () => {
+    for (const later of [undefined, { users: "none" }])
+      await expect(
+        pages({ "/users": { users: [], paging: { next: "/b" } }, "/b": later }),
+      ).rejects.toThrow("Invalid response");
+  });
+  it("stops at a later page without paging", async () => {
+    const result = await pages({
+      "/users": { users: [{ "@id": "a" }], paging: { next: "/b" } },
+      "/b": { users: [{ "@id": "b" }] },
+    });
+    expect(result.data.users).toEqual([{ "@id": "a" }, { "@id": "b" }]);
+  });
+});

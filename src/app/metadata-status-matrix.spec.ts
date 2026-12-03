@@ -164,13 +164,18 @@ describe("metadata editor status matrix", () => {
     const reloadRequired = ["refused with 409", "refused with 412", "created without an identifier"].includes(stage);
     const dirty = stage === "saved" ? false : stage === "saved, then edited" ? true : edited;
     const failed = stage === "failed to load" || stage === "refused by the editor as unreadable";
+    // A create whose outcome is unknown cannot be reloaded; Check save status settles it instead.
+    const uncertainCreate =
+      mode === "create" && (stage === "refused with 412" || stage === "created without an identifier");
     const status =
       failed
         ? "Metadata.LoadFailed"
         : stage === "saving"
           ? "Common.Saving"
           : reloadRequired
-            ? "Metadata.ReloadRequired"
+            ? uncertainCreate
+              ? "Metadata.SavingBlocked"
+              : "Metadata.ReloadRequired"
             : !writable
               ? "Metadata.ReadOnly"
               : dirty
