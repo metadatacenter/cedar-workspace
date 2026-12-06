@@ -16,6 +16,7 @@ import { extname, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+const standaloneCeeFile = "cedar-embeddable-editor.js";
 const hostFontFile = "cedar-embeddable-editor.host-fonts.js";
 async function hasHostFonts(base) {
   try {
@@ -171,21 +172,13 @@ export async function copyCee(base = root) {
     "app/third_party_components/cedar-embeddable-editor",
   );
   await mkdir(destination, { recursive: true });
+  const active = (await hasHostFonts(base)) ? hostFontFile : standaloneCeeFile;
+  const inactive = active === hostFontFile ? standaloneCeeFile : hostFontFile;
   await copyFile(
-    resolve(
-      base,
-      "node_modules/cedar-embeddable-editor/cedar-embeddable-editor.js",
-    ),
-    resolve(destination, "cedar-embeddable-editor.js"),
+    resolve(base, "node_modules/cedar-embeddable-editor", active),
+    resolve(destination, active),
   );
-  if (await hasHostFonts(base)) {
-    await copyFile(
-      resolve(base, "node_modules/cedar-embeddable-editor", hostFontFile),
-      resolve(destination, hostFontFile),
-    );
-  } else {
-    await rm(resolve(destination, hostFontFile), { force: true });
-  }
+  await rm(resolve(destination, inactive), { force: true });
 }
 
 const mime = {

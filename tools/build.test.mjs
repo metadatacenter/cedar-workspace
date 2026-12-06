@@ -78,12 +78,14 @@ test("deployment configuration completes writes and preserves explicit split ori
       context,
     );
     assert.equal(context.window.cedarCeeHostFonts, true);
-    const staged = join(
+    const stagedDir = join(
       dir,
       "app/third_party_components/cedar-embeddable-editor",
-      hosted,
     );
+    const staged = join(stagedDir, hosted);
+    const stagedStandalone = join(stagedDir, "cedar-embeddable-editor.js");
     assert.equal(await readFile(staged, "utf8"), "host fonts");
+    await assert.rejects(readFile(stagedStandalone), { code: "ENOENT" });
     await rm(join(installed, hosted));
     await configure(dir, env);
     await copyCee(dir);
@@ -92,6 +94,7 @@ test("deployment configuration completes writes and preserves explicit split ori
       context,
     );
     assert.equal(context.window.cedarCeeHostFonts, false);
+    assert.equal(await readFile(stagedStandalone, "utf8"), "standalone");
     await assert.rejects(readFile(staged), { code: "ENOENT" });
   } finally {
     await rm(dir, { recursive: true, force: true });
