@@ -12,14 +12,14 @@ import {
   TranslationObject,
   provideTranslateService,
 } from "@ngx-translate/core";
-import { Observable, of } from "rxjs";
+import { Observable, from, of } from "rxjs";
 import en from "../assets/i18n/en.json";
-import hu from "../assets/i18n/hu.json";
 
 /** The languages Workspace ships, in the order they are declared. */
 export const languages = ["en", "hu"] as const;
 export type Language = (typeof languages)[number];
 export const fallbackLanguage: Language = "en";
+export type TranslationMap = typeof en;
 
 /**
  * The language to show, chosen from the browser's ordered preferences. The first
@@ -39,18 +39,47 @@ export function detectLanguage(
 }
 
 /**
- * The translation maps are compiled into the bundle, as CEE does with its own,
- * so a language never waits on a request and never fails to load.
+ * English is compiled into the initial bundle as the fallback language; other
+ * locales are code-split into their own chunks and loaded on demand so an
+ * English load never downloads unused translations.
  */
-export const translations: Record<Language, typeof en> = { en, hu };
+const loadedTranslations: Partial<Record<Language, TranslationMap>> = { en };
+
+export function registerWorkspaceTranslations(
+  language: Language,
+  map: TranslationMap,
+): void {
+  loadedTranslations[language] = map;
+}
+
+export async function loadWorkspaceTranslations(
+  language: Language,
+): Promise<TranslationMap> {
+  const existing = loadedTranslations[language];
+  if (existing) return existing;
+  if (language === "hu") {
+    try {
+      const module = await import("../assets/i18n/hu.json");
+      loadedTranslations.hu = module.default;
+      return module.default;
+    } catch {
+      return en;
+    }
+  }
+  return en;
+}
+
+export function startupFailureMessage(language: Language): string {
+  return (loadedTranslations[language] ?? en).Errors.StartupFailed;
+}
 
 class BundledTranslationLoader implements TranslateLoader {
   getTranslation(language: string): Observable<TranslationObject> {
-    return of(
-      Object.hasOwn(translations, language)
-        ? translations[language as Language]
-        : translations[fallbackLanguage],
-    );
+    const target = (languages as readonly string[]).includes(language)
+      ? (language as Language)
+      : fallbackLanguage;
+    const cached = loadedTranslations[target];
+    return cached ? of(cached) : from(loadWorkspaceTranslations(target));
   }
 }
 

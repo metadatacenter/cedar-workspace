@@ -2,8 +2,12 @@ import { TestBed } from "@angular/core/testing";
 import { describe, it, expect, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { FolderDeletionDialog, DeletionPlan } from "./folder-deletion-dialog";
-import { provideWorkspaceTranslations, translations } from "./i18n";
+import { provideWorkspaceTranslations } from "./i18n";
+import en from "../assets/i18n/en.json";
+import hu from "../assets/i18n/hu.json";
 import { Config } from "./resource";
+
+const translations = { en, hu } as const;
 
 const counts = { folder: 0, template: 0, element: 0, field: 0, instance: 0 };
 const plan: DeletionPlan = {
