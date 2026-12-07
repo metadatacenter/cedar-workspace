@@ -458,7 +458,11 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         : item.instancesOutside
           ? "ExternalCount"
           : "Eligible";
-    return this.i18n.counted("FolderDeletion." + key, item.instancesOutside);
+    // Only the check of outside instances states a number. The other checks state one fact,
+    // whatever the count beside them.
+    return key === "ExternalCount"
+      ? this.i18n.counted("FolderDeletion.ExternalCount", item.instancesOutside)
+      : this.i18n.t("FolderDeletion." + key);
   }
   parent(item: DeletionItem) {
     const parent = this.itemsById().get(item.parentId);

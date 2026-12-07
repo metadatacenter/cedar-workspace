@@ -371,3 +371,18 @@ it("closes a completed deletion without rendering a stopped outcome", async () =
   await host.confirm();
   expect(saved).toHaveBeenCalledOnce();
 });
+
+// A row's check states its number of outside instances only when that is what it reports.
+for (const language of ["en", "hu"] as const)
+  it(`states each item's deletion check in words, whatever its outside instances (${language})`, () => {
+    const { host } = setup(language);
+    const words = translations[language].FolderDeletion;
+    const item = { ...plan.items[1], type: "template" as const };
+    for (const outside of [0, 1, 2]) {
+      expect(host.check({ ...item, deletable: false, instancesOutside: outside })).toBe(words.NoPermission);
+      expect(host.check({ ...item, protectedFolder: true, instancesOutside: outside })).toBe(words.ProtectedItem);
+    }
+    expect(host.check(item)).toBe(words.Eligible);
+    expect(host.check({ ...item, instancesOutside: 1 })).toBe(words.ExternalCountOne.replace("{{count}}", "1"));
+    expect(host.check({ ...item, instancesOutside: 2 })).toBe(words.ExternalCount.replace("{{count}}", "2"));
+  });
