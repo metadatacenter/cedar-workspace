@@ -5,7 +5,16 @@ import { validApiKeys, canChangeKey, acknowledgesKeys } from "./api-key-state";
 import { Tooltip } from "./tooltip";
 import { Icon } from "./icon";
 import { Confirmation } from "./confirmation";
-import { Component, OnInit, OnDestroy, inject, signal } from "@angular/core";
+import {
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  OnDestroy,
+  inject,
+  signal,
+} from "@angular/core";
+import { focusTakenFrom } from "./focus-return";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend } from "./backend.service";
@@ -44,6 +53,10 @@ export class Profile implements OnInit, OnDestroy {
   readonly confirmation = inject(Confirmation);
   readonly api = inject(Backend);
   private readonly i18n = inject(I18n);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, {
+    optional: true,
+  });
+  private readonly injector = inject(Injector);
   readonly coordinator = new RevisionCoordinator();
   readonly reloadRequired = this.coordinator.reloadRequired;
   readonly ready = signal(false);
@@ -191,6 +204,8 @@ export class Profile implements OnInit, OnDestroy {
     const operation = this.coordinator.write();
     if (!operation) return;
     const description = this.description;
+    // Changing a key disables the key controls, and deleting one removes the row that had focus.
+    const refocus = focusTakenFrom(this.host?.nativeElement, this.injector);
     this.busy.set(true);
     this.error.set("");
     this.notices.cancel();
@@ -239,7 +254,10 @@ export class Profile implements OnInit, OnDestroy {
       operation.fail(e);
       this.error.set(e instanceof Error ? e.message : String(e));
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
     }
   }
   get examples() {

@@ -27,3 +27,23 @@ for (const action of ["create", "regenerate", "delete"]) {
     });
   }
 }
+
+// Deleting a key removes the row whose Delete button had focus.
+test("deleting a key with the keyboard moves focus to the first control of the API keys", async ({ page, api }) => {
+  let keys = profile.apiKeys;
+  await page.route("**/api/user/users/owner", route => route.fulfill({ json: { ...profile, apiKeys: keys } }));
+  await page.route("**/api/user/users/owner/api-keys**", route => {
+    keys = keys.filter(k => k.id !== "analysis");
+    return route.fulfill({ json: { apiKeys: keys } });
+  });
+  await page.goto("/profile");
+  const article = page.getByRole("article", { name: "analysis", exact: true });
+  await article.getByRole("button", { name: "Delete", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const confirmation = page.locator("dialog.confirmation-dialog");
+  await expect(confirmation.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await confirmation.getByRole("button", { name: "Yes", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(article).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "New key description (optional)", exact: true })).toBeFocused();
+});

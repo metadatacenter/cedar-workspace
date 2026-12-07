@@ -15,6 +15,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  Injector,
   Input,
   OnDestroy,
   OnInit,
@@ -24,6 +25,7 @@ import {
   inject,
   signal,
 } from "@angular/core";
+import { focusTakenFrom } from "./focus-return";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError } from "./backend.service";
@@ -110,6 +112,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   @Output() closed = new EventEmitter<string | undefined>();
   @ViewChild("dialog", { static: true }) dialog!: ElementRef<HTMLDialogElement>;
   readonly api = inject(Backend);
+  private readonly injector = inject(Injector);
   readonly busy = signal(true);
   readonly error = signal("");
   readonly notice = signal("");
@@ -221,6 +224,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     const operation = this.coordinator.read();
     if (!operation) return;
     const resource = this.resource;
+    const refocus = this.focusTaken();
     this.notice.set("");
     this.failedChange.set("");
     this.permissions.set(null);
@@ -287,8 +291,18 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       operation.fail(e);
       this.fail(e);
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
     }
+  }
+  /**
+   * Note focus that loading or a change takes, to return it when they end. Both disable the
+   * dialog's controls, and a change can remove the row whose control had focus.
+   */
+  private focusTaken() {
+    return focusTakenFrom(this.dialog?.nativeElement, this.injector);
   }
   private fail(e: unknown) {
     if (!this.coordinator.active) return;
@@ -474,6 +488,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     const operation = this.coordinator.write();
     if (!operation) return false;
     const resource = this.resource;
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.error.set("");
     this.notice.set("");
@@ -516,7 +531,10 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       if (!saved && e instanceof HttpError && !uncertainWrite(e))
         this.failedChange.set(description);
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
     }
     return saved;
   }

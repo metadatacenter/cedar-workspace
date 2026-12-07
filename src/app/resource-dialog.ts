@@ -19,6 +19,7 @@ import { Confirmation } from "./confirmation";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { Icon } from "./icon";
 import { FolderList, FolderSort } from "./folder-list";
+import { focusTakenFrom } from "./focus-return";
 import {
   FIRST_VERSION,
   Version,
@@ -320,6 +321,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   ) {
     if (!this.alive || this.state.report.some(op => op.scope === "write" && op.status === "pending")) return;
     const operation = this.state.begin("browse");
+    const refocus = this.focusTaken();
     this.error.set("");
     this.busy.set(true);
     try {
@@ -353,11 +355,20 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       operation.fail(e);
       if (operation.current()) this.fail(e);
     } finally {
-      if (operation.current())
+      if (operation.current()) {
         this.busy.set(
           this.state.report.some((entry) => entry.status === "pending"),
         );
+        refocus();
+      }
     }
+  }
+  /**
+   * Note focus that browsing, saving or a check takes, to return it when they end. Each disables
+   * the dialog's controls, and browsing replaces the folder whose button had focus.
+   */
+  private focusTaken() {
+    return focusTakenFrom(this.dialog?.nativeElement, this.injector);
   }
   sortFolders(sort: FolderSort) {
     void this.browse(this.target, 0, sort);
@@ -415,6 +426,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     const collection = this.createdCollection();
     if (collection) this.identity ??= mintResourceId(collection);
     const operation = this.state.begin("write", ["load", "browse"]);
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.error.set("");
     const r = this.resource;
@@ -550,7 +562,10 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         else this.fail(e);
       }
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
     }
   }
   // An action is kept and looked up by what identifies its outcome: the identity it creates, or for
@@ -581,6 +596,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   async settle() {
     if (!this.alive || !this.settles || this.busy()) return;
     const operation = this.state.begin("write", ["load", "browse"]);
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.error.set("");
     try {
@@ -602,7 +618,10 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       operation.fail(e);
       if (operation.current()) this.fail(e);
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
     }
   }
   private async lookup(): Promise<"committed" | "absent" | "unresolved"> {

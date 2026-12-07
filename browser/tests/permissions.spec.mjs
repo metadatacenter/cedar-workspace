@@ -1,5 +1,6 @@
 import { test, expect, dashboard, action, resource } from "./fixtures.mjs";
 import AxeBuilder from "@axe-core/playwright";
+import { focusedControl } from "./focus.mjs";
 import { tokenStyles, menuItemSpacing } from './overlay-spacing.mjs';
 
 const owner = { "@id": "owner", firstName: "Alex", lastName: "Researcher" };
@@ -133,6 +134,23 @@ test("removing a direct role asks first, and a refusal keeps the role and return
   expect(writes().map((r) => r.body)).toEqual([
     { owner: { "@id": "owner" }, userPermissions: [], groupPermissions: [] },
   ]);
+});
+
+// Removing a role removes the row whose Remove button had focus.
+test("removing a direct role with the keyboard keeps focus in the dialog", async ({ page, api }) => {
+  await dashboard(page);
+  await action(page, "Permissions…");
+  const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
+  const remove = dialog.getByRole("button", { name: "Remove direct role for Sam Curator", exact: true });
+  await expect(remove).toBeEnabled();
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  const confirmation = page.locator("dialog.confirmation-dialog");
+  await expect(confirmation.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await confirmation.getByRole("button", { name: "Yes", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(remove).toHaveCount(0);
+  await expect.poll(() => focusedControl(page)).toBe('combobox "User or group"');
 });
 
 for (const failure of [403, 409, 412, 428, 503, "invalid", "no-revision"]) {

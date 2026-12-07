@@ -34,3 +34,52 @@ export function returnFocus(
     { injector },
   );
 }
+
+/**
+ * The first control inside `root` that can take focus. A toast's controls do not count: the toast
+ * leaves after a few seconds, and focus would keep it showing.
+ */
+export function firstUsableControl(root: Element | null | undefined) {
+  return (
+    [
+      ...(root?.querySelectorAll<HTMLElement>(
+        "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href]",
+      ) ?? []),
+    ].find((control) => !control.closest("cedar-toast")) ?? null
+  );
+}
+
+/**
+ * Note the control that has focus inside `root` as an action starts, and return a function that
+ * gives focus back once the action ends, as `returnFocus` does. When the control is gone by then,
+ * or stays disabled, focus goes to the first usable control of the closest element that held it
+ * and is still on the page, and otherwise to the first usable control of `root`. Focus that was
+ * outside `root`, or on `root` itself, is not the action's to return, and the function then does
+ * nothing.
+ */
+export function focusTakenFrom(
+  root: HTMLElement | null | undefined,
+  injector: Injector,
+): () => void {
+  const focused = document.activeElement;
+  if (
+    !(root instanceof HTMLElement) ||
+    !(focused instanceof HTMLElement) ||
+    focused === root ||
+    !root.contains(focused)
+  )
+    return () => undefined;
+  // The elements that hold the control are noted now, as the action can remove it from them.
+  const holders: Element[] = [];
+  for (let e = focused.parentElement; e && e !== root; e = e.parentElement) holders.push(e);
+  return () =>
+    returnFocus(
+      focused,
+      () =>
+        holders
+          .filter((e) => e.isConnected && root.contains(e))
+          .map(firstUsableControl)
+          .find((control) => control) ?? firstUsableControl(root),
+      injector,
+    );
+}

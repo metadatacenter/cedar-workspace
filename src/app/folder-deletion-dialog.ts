@@ -14,6 +14,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  Injector,
   Input,
   OnDestroy,
   Output,
@@ -22,6 +23,7 @@ import {
   inject,
   signal,
 } from "@angular/core";
+import { focusTakenFrom } from "./focus-return";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError } from "./backend.service";
 import { DialogKeyboard } from "./dialog-keyboard";
@@ -176,6 +178,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
   @ViewChild("dialog", { static: true }) dialog!: ElementRef<HTMLDialogElement>;
   private readonly api = inject(Backend);
   protected readonly i18n = inject(I18n);
+  private readonly injector = inject(Injector);
   readonly plan = signal<DeletionPlan | null>(null);
   readonly subfolderCount = computed(() =>
     Math.max(0, (this.plan()?.counts.folder ?? 0) - 1),
@@ -235,6 +238,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       this.outcome.set(null);
     }
     this.preparedContext = "";
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.error.set("");
     this.plan.set(null);
@@ -273,8 +277,15 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         );
       }
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
     }
+  }
+  /** Note focus that checking or deleting takes, to return it when they end. */
+  private focusTaken() {
+    return focusTakenFrom(this.dialog?.nativeElement, this.injector);
   }
   async confirm() {
     const plan = this.plan();
@@ -302,6 +313,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     const operation = this.coordinator.write();
     if (!operation) return;
     this.consumed.add(plan);
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.deleting.set(true);
     this.error.set("");
@@ -340,6 +352,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       if (operation.current()) {
         this.busy.set(false);
         this.deleting.set(false);
+        refocus();
       }
     }
   }
@@ -349,6 +362,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     if (!operation) return;
     const prepared = this.prepared;
     this.prepared = null; // Each confirmation is consumed once, even if the response is lost.
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.deleting.set(true);
     this.error.set("");
@@ -392,6 +406,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       if (operation.current()) {
         this.busy.set(false);
         this.deleting.set(false);
+        refocus();
       }
     }
   }
