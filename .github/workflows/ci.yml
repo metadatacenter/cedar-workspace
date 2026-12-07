@@ -116,7 +116,7 @@ jobs:
           path: .
       - name: Visual, keyboard and accessibility contracts
         run: npm run test:visual -- --project="${{ matrix.project }}" --retries=0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: workspace-${{ matrix.browser }}-diagnostics
