@@ -4,6 +4,8 @@ import { workspaceRig, resource } from "./testing/workspace-fixture";
 it("keeps failed moves selected through refresh outages and reconciles selection after recovery", async () => {
   const m = await workspaceRig();
   const items = [resource("a"), resource("b"), resource("c")];
+  // Each artifact's details are its own.
+  m.api.report.mockImplementation(async (r: unknown) => ({ data: r }));
   m.host.rows.set(items);
   m.host.selectionIds.set(items.map((r) => r["@id"]));
   m.move.mockResolvedValue({
@@ -34,6 +36,8 @@ it("keeps failed moves selected through refresh outages and reconciles selection
   unavailable = false;
   await m.host.load(true);
   expect(m.host.selectionIds()).toEqual(["c"]);
+  // The one item left selected shows its details, as a click on it would.
+  expect(m.host.selected()?.["@id"]).toBe("c");
   expect(m.host.error()).toBe("");
   expect(m.move).toHaveBeenCalledTimes(1);
   m.fixture.destroy();
@@ -54,5 +58,24 @@ it("does not carry a failed move's pending selection into a new listing", async 
   await m.host.load();
   await m.host.load(true);
   expect(m.host.selectionIds()).toEqual([]);
+  m.fixture.destroy();
+});
+
+it("shows the details of the one item whose move failed beside its highlighted row", async () => {
+  const m = await workspaceRig();
+  const items = [resource("a"), resource("b")];
+  m.api.report.mockImplementation(async (r: unknown) => ({ data: r }));
+  m.host.rows.set(items);
+  m.host.selectionIds.set(["a", "b"]);
+  m.move.mockResolvedValue({ moved: ["a"], failed: [{ resource: items[1], message: "Move refused" }] });
+  const original = m.api.request.getMockImplementation()!;
+  m.api.request.mockImplementation(async (path, ...rest) =>
+    path.includes("/contents")
+      ? { data: { resources: [items[1]], totalCount: 1, pathInfo: [] } }
+      : original(path, ...rest));
+  await m.host.moveItems(items, "target");
+  expect(m.host.selectionIds()).toEqual(["b"]);
+  expect(m.host.selected()?.["@id"]).toBe("b");
+  expect(m.host.error()).toContain("Move refused");
   m.fixture.destroy();
 });

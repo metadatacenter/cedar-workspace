@@ -586,7 +586,7 @@ export class Workspace {
       void this.loadTemplateActions(data.resources);
       this.restoreSelection();
       if (refresh && this.pendingMoveSelection.length) {
-        this.selectionIds.set(this.pendingMoveSelection.filter(id => this.rows().some(r => r["@id"] === id)));
+        this.reselectFailedMoves(this.pendingMoveSelection);
         this.pendingMoveSelection = [];
       }
       operation.finish();
@@ -599,7 +599,7 @@ export class Workspace {
           this.listingFailed.set(true);
         }
         else if (this.pendingMoveSelection.length) {
-          this.selectionIds.set(this.pendingMoveSelection.filter(id => this.rows().some(r => r["@id"] === id)));
+          this.reselectFailedMoves(this.pendingMoveSelection);
         }
         this.fail(e);
       }
@@ -881,14 +881,29 @@ export class Workspace {
             buttons.length;
     buttons[next]?.focus();
   }
-  async select(r: Resource, tab?: InfoTab) {
+  /**
+   * Select again the items whose move failed and that the listing shows. One such item is selected
+   * as a click selects it, so its details fill the panel beside its highlighted row. The error that
+   * lists the failed moves stays.
+   */
+  private reselectFailedMoves(ids: string[]) {
+    const shown = ids.filter((id) => this.rows().some((r) => r["@id"] === id));
+    const row = shown.length === 1 ? this.rows().find((r) => r["@id"] === shown[0]) : undefined;
+    if (row) void this.select(row, undefined, true);
+    else this.selectionIds.set(shown);
+  }
+  /**
+   * Select one artifact and show its details. Selecting clears the error on screen, unless
+   * `keepError` asks to keep it, and then a failure to read the details does not replace it.
+   */
+  async select(r: Resource, tab?: InfoTab, keepError = false) {
     if (!this.state.active) return;
     // Selecting the artifact the panel already shows, as the first click of a double-click does, keeps
     // its tab. Another artifact starts on Details unless a return names its tab.
     tab ??= this.selected()?.["@id"] === r["@id"] ? this.tab : "info";
     const operation = this.state.begin("detail", ["instances"]);
     const owner = this.reports.begin(r["@id"]);
-    this.error.set("");
+    if (!keepError) this.error.set("");
     this.selectionIds.set([r["@id"]]);
     this.selected.set(r);
     this.instances.set([]);
@@ -908,7 +923,7 @@ export class Workspace {
       operation.finish();
     } catch (e) {
       operation.fail(e);
-      if (operation.current() && owner.current()) this.fail(e);
+      if (operation.current() && owner.current() && !(keepError && this.error())) this.fail(e);
     }
   }
   setSelection(ids: string[]) {
@@ -1001,11 +1016,7 @@ export class Workspace {
           if (current()) this.movedTarget.set("");
         }, 1600);
       }
-      this.selectionIds.set(
-        result.failed
-          .map((f) => f.resource["@id"])
-          .filter((id) => this.rows().some((r) => r["@id"] === id)),
-      );
+      // The refresh has selected again the items whose move failed.
       this.notify(
         this.i18n.counted("Explorer.Moved", result.moved.length, {
           count: result.moved.length,
