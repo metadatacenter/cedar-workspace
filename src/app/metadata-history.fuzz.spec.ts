@@ -204,12 +204,17 @@ async function replay(mode: "create" | "edit", history: Command[]) {
     const current = entry.epoch === epoch;
     const success = outcome === 0 || outcome === 5;
     if (success) {
-      server = { ...entry.draft, name: entry.draft.name.trim() };
-      serverId = entry.id;
-      version++;
-      updateServer();
+      const written = { ...entry.draft, name: entry.draft.name.trim() };
+      // The reference follows one instance: the one the open page edits. A late create from a closed
+      // page makes an instance of its own, under its own identity, which that page never refers to.
+      if (current || entry.id === serverId) {
+        server = written;
+        serverId = entry.id;
+        version++;
+        updateServer();
+      }
       entry.reply.resolve({
-        data: body(server, serverId),
+        data: body(written, entry.id),
         etag: outcome === 5 ? null : `"v${version}"`,
       });
       if (current) {
@@ -389,4 +394,14 @@ it("an old reload confirmation cannot discard edits made after a save", () =>
     { op: 3, a: 0, b: 0, c: 0 },
     { op: 0, a: 0, b: 2, c: 0 },
     { op: 7, a: 0, b: 1, c: 0 },
+  ]));
+it("create: a late create from a closed page leaves the open page's instance alone", () =>
+  replay("create", [
+    { op: 2, a: 0, b: 0, c: 0 },
+    { op: 8, a: 0, b: 0, c: 0 },
+    { op: 2, a: 0, b: 0, c: 0 },
+    // The open page's create succeeds first, then the closed page's create succeeds with no revision.
+    { op: 3, a: 1, b: 0, c: 0 },
+    { op: 3, a: 0, b: 5, c: 0 },
+    { op: 2, a: 0, b: 0, c: 0 },
   ]));
