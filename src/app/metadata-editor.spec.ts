@@ -223,6 +223,39 @@ describe("Modern metadata host", () => {
     expect(cee.currentMetadata["Element"]).toEqual({"@id": "urn:minted", Answer: {"@value": "Newer"}});
     expect(host.dirty()).toBe(true); expect(host.state.reloadRequired()).toBe(false);
   });
+  // A form restored after the save, and edited since, refuses the identities the save minted.
+  it("adopts a confirmed update whose form refuses its minted element IDs, and stops checking", async () => {
+    const original = api.request.getMockImplementation()! as (path: string, method?: string) => Promise<{data: Record<string, unknown>; etag: string}>;
+    api.request.mockImplementation(async (path, method = "GET") => path === "/templates/template-id"
+      ? {data: {...template, properties: {Element: {"@type": "https://schema.metadatacenter.org/core/TemplateElement", properties: {}}}}}
+      : original(path, method));
+    await edit();
+    cee.currentMetadata["Element"] = {"@id": null, Answer: {"@value": "Submitted"}};
+    const snapshot = structuredClone(cee.currentMetadata);
+    const acknowledge = vi.fn(() => { throw new Error("The form no longer holds the submission"); });
+    Object.assign(cee, {captureSave: () => ({metadata: snapshot, needsElementIds: true, acknowledge})});
+    let submitted: Record<string, unknown> = {};
+    api.request.mockImplementation(async (path, method = "GET", body) => {
+      if (method === "PUT") {submitted = structuredClone(body); throw new Error("Lost reply");}
+      if (path.endsWith("/report")) return original(path, method);
+      return {data: {...submitted, Element: {"@id": "urn:minted", Answer: {"@value": "Submitted"}}}, etag: '\"confirmed\"'};
+    });
+    host.changed(); await host.save();
+    cee.currentMetadata["Element"] = {"@id": null, Answer: {"@value": "Newer"}};
+    await host.checkSaveStatus();
+    expect(acknowledge).toHaveBeenCalledOnce();
+    expect(host.error()).toBe(
+      "Saved, but the stored element identifiers could not be confirmed. Your current edits remain in the editor. Reload metadata before saving again.",
+    );
+    expect(host.notice()).toBe("Saved. You have further unsaved changes.");
+    expect(host.state.reloadRequired()).toBe(true);
+    expect(host.canCheckSave()).toBe(false);
+    expect(cee.currentMetadata["Element"]).toEqual({"@id": null, Answer: {"@value": "Newer"}});
+    const calls = api.request.mock.calls.length;
+    await host.checkSaveStatus();
+    await host.save();
+    expect(api.request).toHaveBeenCalledTimes(calls);
+  });
   // CEE writes the creation provenance of an instance it never saved as null, and the form created
   // on this page keeps writing it so. The server keeps the provenance it stamped at creation.
   it("confirms a lost update to an instance created on this page", async () => {

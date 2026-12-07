@@ -298,8 +298,8 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   readonly checkingSave = signal(false);
   readonly canCheckSave = signal(false);
   readonly canRecheckAccess = signal(false);
-  /** The last check of a create's outcome was refused because the session has ended. */
-  readonly creationCheckRefused = signal(false);
+  /** The last check of a save's or a create's outcome was refused because the session has ended. */
+  readonly checkRefused = signal(false);
   private pendingUpdate?: PendingMetadataUpdate;
   private creation?: PendingMetadataCreation;
   readonly recoveryDraft = signal<MetadataDraft | null>(null);
@@ -398,6 +398,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     this.checkingSave.set(false);
     this.canCheckSave.set(false);
     this.canRecheckAccess.set(false);
+    this.checkRefused.set(false);
     this.pendingUpdate = undefined;
     this.state.loadFailed.set(false);
     this.openingAccessRefused = false;
@@ -717,7 +718,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       (this.state.loadFailed() && this.openingAccessRefused) ||
       this.canRecheckOpeningAccess ||
       this.canRecheckAccess() ||
-      this.creationCheckRefused() ||
+      this.checkRefused() ||
       (this.state.reloadRequired() &&
         !this.saved &&
         !this.state.uncertainCreation())
@@ -821,6 +822,17 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       holder.remove();
     }
   }
+  // A check that finds the instance writable lifts the read-only mode of a form restored without
+  // that knowledge. CEE configuration is immutable, so a fresh editable form receives the live
+  // draft, unfinished input included, rather than silently ignoring a second configuration.
+  private mountWritable() {
+    const draft = this.cee.captureDraft?.();
+    if (!draft) throw new Error();
+    this.editor = new ElementRef(this.mountRecoveryEditor(draft, true));
+    this.cee.addEventListener("change", this.changed);
+    this.cee.addEventListener("validationChange", this.validated);
+    this.writable.set(true);
+  }
 
   async restoreRecovery() {
     const value = this.recoveryDraft();
@@ -889,7 +901,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.unreadable.set(false);
       this.state.clearServer();
       this.pendingUpdate = undefined;
-      this.creationCheckRefused.set(false);
+      this.checkRefused.set(false);
       if (value.pending) {
         const pending = value.pending;
         this.pendingUpdate = {
@@ -1420,7 +1432,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       return;
     const operation = this.state.begin("recovery");
     this.checkingSave.set(true);
-    this.creationCheckRefused.set(false);
+    this.checkRefused.set(false);
     this.error.set(this.i18n.t("Metadata.CheckingSave"));
     // A changed template or lost permission still needs a reload whatever the outcome.
     const blocked = () => this.recoveryTemplateChanged || !this.writable();
@@ -1439,6 +1451,14 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
           stored.reason.status !== 404
         )
           throw stored.reason;
+        // A form restored after a failed opening never learned whether it may create here.
+        if (!this.writable() && !this.recoveryTemplateChanged) {
+          const folder = await this.api.request<Resource>(
+            "/folders/" + encodeURIComponent(resourcePathId(this.folder)),
+          );
+          if (!operation.current()) return;
+          if (can(folder.data, "createInFolder")) this.mountWritable();
+        }
         this.state.uncertainCreation.set(false);
         this.state.reloadRequired.set(blocked());
         this.canCheckSave.set(false);
@@ -1472,6 +1492,8 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         } catch {
           identityRecovery = true;
         }
+      if (!this.writable() && !this.recoveryTemplateChanged && !identityRecovery)
+        this.mountWritable();
       if (result === "saved" && attempt) {
         this.baseline = metadataKey(acknowledged ?? attempt.metadata);
         this.acknowledgeName(attempt.typedName, String(latest.data["schema:name"] ?? attempt.submitted["schema:name"] ?? attempt.typedName));
@@ -1505,9 +1527,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     } catch (error) {
       if (!operation.current()) return;
       operation.fail(error);
-      this.creationCheckRefused.set(
-        error instanceof HttpError && error.status === 401,
-      );
+      this.checkRefused.set(error instanceof HttpError && error.status === 401);
       this.error.set(this.i18n.t("Metadata.RecoveryUnavailable"));
     } finally {
       if (operation.current()) {
@@ -1534,6 +1554,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     }
     const operation = this.state.begin("recovery");
     this.checkingSave.set(true);
+    this.checkRefused.set(false);
     const access = pending.purpose === "access";
     this.error.set(
       this.i18n.t(access ? "Metadata.CheckingAccess" : "Metadata.CheckingSave"),
@@ -1560,35 +1581,41 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         this.error.set(this.i18n.t("Metadata.RecoveryUnresolved"));
         return;
       }
+      // Acknowledge only after the values match. CEE binds minted IDs to the original submitted
+      // objects, retaining later edits, moves and deletions. A form restored after the save that no
+      // longer holds what it submitted refuses them. The save stands, and the form needs a reload.
+      let identityRecovery = false;
+      let acknowledged: CeeJsonObject | undefined;
+      if (result === "saved" && pending.snapshot.needsElementIds)
+        try {
+          acknowledged = pending.snapshot.acknowledge(latest.data);
+        } catch {
+          identityRecovery = true;
+        }
+      if (!this.writable() && !identityRecovery) this.mountWritable();
       if (result === "saved") {
-        // Acknowledge only after the values match. CEE binds minted IDs to the
-        // original submitted objects, retaining later edits, moves and deletions.
-        this.baseline = metadataKey(
-          pending.snapshot.needsElementIds
-            ? pending.snapshot.acknowledge(latest.data)
-            : pending.snapshot.metadata,
-        );
+        this.baseline = metadataKey(acknowledged ?? pending.snapshot.metadata);
         this.acknowledgeName(pending.typedName, String(latest.data["schema:name"] ?? pending.submitted["schema:name"] ?? pending.typedName));
         this.saved = latest.data;
         this.etag = latest.etag;
         this.savedHere = true;
       }
-      if (!this.writable()) {
-        // CEE configuration is immutable. A fresh editable form must receive the live draft,
-        // including unfinished input, rather than silently ignoring a second configuration.
-        const draft = this.cee.captureDraft?.();
-        if (!draft) throw new Error();
-        this.editor = new ElementRef(this.mountRecoveryEditor(draft, true));
-        this.cee.addEventListener("change", this.changed);
-        this.cee.addEventListener("validationChange", this.validated);
-      }
-      this.writable.set(true);
-      this.state.reloadRequired.set(false);
+      this.state.reloadRequired.set(identityRecovery);
       this.state.clearServer();
       this.pendingUpdate = undefined;
       this.canCheckSave.set(false);
       this.canRecheckAccess.set(false);
       this.changed();
+      if (identityRecovery) {
+        this.error.set(this.i18n.t("Metadata.SavedIdentityUnavailable"));
+        this.notice.set(
+          this.i18n.t(
+            this.dirty() ? "Metadata.SavedWithChanges" : "Metadata.SaveConfirmed",
+          ),
+        );
+        operation.finish();
+        return;
+      }
       this.error.set("");
       this.notice.set(
         this.i18n.t(
@@ -1603,6 +1630,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     } catch (error) {
       if (!operation.current()) return;
       operation.fail(error);
+      // An access recheck already offers Sign in again.
+      this.checkRefused.set(
+        !access && error instanceof HttpError && error.status === 401,
+      );
       this.error.set(
         this.i18n.t(
           access

@@ -610,6 +610,68 @@ it("retains an unknown create through Sign in again after the check is refused f
   next.ngOnDestroy();
 });
 
+it("retains an unconfirmed update through Sign in again after the check is refused for the session", async () => {
+  const m = await metadataRig("edit", true);
+  m.edit();
+  m.request.mockRejectedValueOnce(new HttpError(0, "No reply"));
+  await m.host.save();
+  expect(m.host.canCheckSave()).toBe(true);
+  expect(m.host.canSignInAgain).toBe(false);
+  m.request.mockRejectedValueOnce(new HttpError(401, "Session expired"));
+  await m.host.checkSaveStatus();
+  expect(m.host.canSignInAgain).toBe(true);
+  expect(m.host.canCheckSave()).toBe(true);
+  m.host.signInAgain();
+  expect(m.signIn).toHaveBeenCalledOnce();
+  const scope = metadataDraftScope(
+    "https://resource.example",
+    "owner",
+    "edit",
+    "instance",
+    "home",
+  );
+  expect(new MetadataDraftStore(scope, sessionStorage).read()?.pending?.purpose).toBe("save");
+  // A check the server answers withdraws the offer.
+  await m.host.checkSaveStatus();
+  expect(m.host.canCheckSave()).toBe(false);
+  expect(m.host.canSignInAgain).toBe(false);
+  m.host.ngOnDestroy();
+});
+
+// A draft restored while its opening failed cannot know whether it may be saved, so CEE shows it
+// read-only. The check of the create's outcome reads that permission, and lifts the read-only mode.
+for (const committed of [true, false])
+  it(`makes a create restored after a failed opening editable once the check settles it (${committed ? "created" : "not created"})`, async () => {
+    const m = await metadataCreateRig();
+    m.edit();
+    m.world.commit = committed;
+    await m.host.save();
+    expect(m.host.state.uncertainCreation()).toBe(true);
+    const request = m.request.getMockImplementation()!;
+    let failed = true;
+    m.request.mockImplementation(async (...args) => {
+      if (failed && args[0] === "/templates/template")
+        throw new HttpError(503, "Unavailable");
+      return request(...args);
+    });
+    const next = await m.recreate();
+    expect(next.state.loadFailed()).toBe(true);
+    failed = false;
+    await next.restoreRecovery();
+    expect(next.writable()).toBe(false);
+    expect(next.editor.nativeElement.config?.readOnlyMode).toBe(true);
+    await next.checkSaveStatus();
+    expect(next.state.uncertainCreation()).toBe(false);
+    expect(next.writable()).toBe(true);
+    expect(next.editor.nativeElement.config?.readOnlyMode).toBe(false);
+    expect(next.state.reloadRequired()).toBe(false);
+    expect(next.name).toBe("Unsaved");
+    expect(next.error()).toBe(
+      committed ? "" : "The record was not created. Your edits remain in the editor. Save to create it.",
+    );
+    next.ngOnDestroy();
+  });
+
 it("keeps today's guard for a journal written before creates carried an identity", async () => {
   const m = await metadataRig("create", true);
   m.edit();
