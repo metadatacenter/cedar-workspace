@@ -7,6 +7,8 @@ import { Backend } from "./backend.service";
 import { Config, Resource } from "./resource";
 import { useDeploymentApi, useDeploymentDomain } from "./resource-address";
 import { statusRegionDelay } from "./status-region";
+import { By } from "@angular/platform-browser";
+import { ResourceDialog } from "./resource-dialog";
 const folder: Resource = {
   "@id": "home",
   resourceType: "folder",
@@ -313,6 +315,37 @@ describe("Angular Workspace", () => {
     expect(f.componentInstance.rows()).toEqual([template]);
     expect(f.componentInstance.error()).toBe("");
   });
+  // Back and Forward can show another folder while a dialog is open, as they still work beside a
+  // modal dialog. A new folder goes where its dialog was opened.
+  it("creates a new folder in the folder shown when its dialog opened", async () => {
+    const f = await render();
+    const workspace = f.componentInstance;
+    const menu = f.nativeElement.querySelector(".new-menu") as HTMLDetailsElement;
+    menu.open = true;
+    const item = menu.querySelector("nav button") as HTMLButtonElement;
+    item.focus();
+    workspace.openNew("new-folder");
+    // Closing the menu hides the item, so New holds focus for the dialog to return it to.
+    expect(document.activeElement).toBe(menu.querySelector("summary"));
+    expect(menu.open).toBe(false);
+    // This environment has no modal dialogs.
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = true;
+      },
+    });
+    try {
+      f.detectChanges();
+      workspace.folder = "elsewhere";
+      f.detectChanges();
+      const dialog = f.debugElement.query(By.directive(ResourceDialog));
+      expect(dialog.componentInstance.folder).toBe("home");
+    } finally {
+      f.destroy();
+      Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    }
+  });
   it("opens Permissions without changing the workspace route or its selected listing", async () => {
     const f = await render();
     const before = window.location.href;
@@ -321,6 +354,7 @@ describe("Angular Workspace", () => {
     expect(f.componentInstance.dialog()).toEqual({
       action: "permissions",
       resource: template,
+      folder: f.componentInstance.folder,
     });
     expect(window.location.href).toBe(before);
     expect(f.componentInstance.rows()).toBe(rows);

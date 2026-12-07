@@ -1001,3 +1001,19 @@ test("a pointer press lands focus where the keyboard does, for groups and descri
   ).toHaveCount(0);
   await expect.poll(() => focusedControl(page)).toBe('textbox "Description"');
 });
+
+test("New, then Folder, opens its dialog, and closing it returns focus to New", async ({
+  page,
+  api,
+}) => {
+  await loaded(page, "/dashboard");
+  await page.getByRole("button", { name: "New", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  expect(await tabSequence(page, 1)).toEqual(['button "Folder"']);
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "New folder", exact: true });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => focusedControl(page)).toBe('button "New"');
+});

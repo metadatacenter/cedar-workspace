@@ -404,9 +404,15 @@ export class Workspace {
       target?.scrollIntoView({ block: "start" });
     }, { injector: this.injector });
   }
-  readonly dialog = signal<{ action: string; resource?: Resource } | null>(
-    null,
-  );
+  /**
+   * The dialog open over the listing. `folder` is the folder shown when it opened, which a new folder
+   * is created in, whatever the listing shows by the time it is saved.
+   */
+  readonly dialog = signal<{
+    action: string;
+    resource?: Resource;
+    folder: string;
+  } | null>(null);
   readonly menu = signal<string | null>(null);
   tab: InfoTab = "info";
   search = "";
@@ -1354,17 +1360,19 @@ export class Workspace {
         window.open(this.openView(r), "_blank", "noopener");
         return;
       }
-      this.dialog.set({ action: id, resource: r });
+      this.dialog.set({ action: id, resource: r, folder: this.folder });
     } catch (e) {
       this.fail(e);
     }
   }
   openNew(action: string) {
     if (!can(this.currentFolder(), "createInFolder")) return;
-    document
-      .querySelector<HTMLDetailsElement>(".new-menu")
-      ?.removeAttribute("open");
-    this.dialog.set({ action });
+    const menu = document.querySelector<HTMLDetailsElement>(".new-menu");
+    // Closing the menu hides the item that has focus. The menu's own button, New, takes it first,
+    // so the dialog hands focus back there when it closes.
+    menu?.querySelector<HTMLElement>("summary")?.focus();
+    menu?.removeAttribute("open");
+    this.dialog.set({ action, folder: this.folder });
   }
   permissionsClosed(message?: string) {
     if (message) this.notify(message);

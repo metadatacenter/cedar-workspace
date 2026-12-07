@@ -1020,7 +1020,7 @@ d.resource) {
 } @else {<cedar-resource-dialog
   [action]="d.action"
   [resource]="d.resource"
-  [folder]="folder"
+  [folder]="d.folder"
   (closed)="dialog.set(null)"
   (saved)="saved()"
 />} } } @if(preview();as item){<cedar-artifact-preview
