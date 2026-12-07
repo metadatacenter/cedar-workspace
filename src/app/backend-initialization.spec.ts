@@ -52,6 +52,13 @@ describe("Backend initialization recovery", () => {
     expect(error.message).toBe("Sign-in failed. Please reload.");
     expect(error.cause).toBe(cause);
   });
+  it("reports a configuration whose body cannot be read as unavailable", async () => {
+    vi.stubGlobal("KeycloakUserHandler", class {});
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"resourceRestAPI": "https://res', { status: 200 })));
+    const api = TestBed.runInInjectionContext(() => new Backend());
+    const error = await api.init().catch(error => error);
+    expect(error.message).toBe("Unable to load workspace configuration.");
+  });
   // The configured resource API names the base; a home folder minted under an earlier domain does not.
   it("learns the base to shorten against from the configured resource API, not the home folder", async () => {
     const uuid = "7f0a0f3e-f0e5-4c29-85fa-e646e0fbee22";

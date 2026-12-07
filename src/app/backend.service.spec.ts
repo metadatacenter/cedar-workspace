@@ -52,6 +52,13 @@ describe("Authorized backend", () => {
     fetcher.mockRejectedValue(new TypeError("CORS failure"));
     await expect(api.report({ "@id": "id", resourceType: "template" })).rejects.toMatchObject({ status: 0 });
   });
+  it("fails as unreachable when the connection drops before the body arrives", async () => {
+    const body = new ReadableStream({ start: (controller) => controller.error(new TypeError("network error")) });
+    fetcher.mockResolvedValue(new Response(body, { status: 200 }));
+    const failure = await api.request("/templates/id").catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(HttpError);
+    expect(failure).toMatchObject({ status: 0, message: api["i18n"].t("Errors.Unreachable") });
+  });
   it("preserves source numbers from the HTTP response through the next write", async () => {
     const source = '{"N":9007199254740993,"D":0.10000000000000001}';
     fetcher.mockImplementation(() => Promise.resolve(new Response(source)));

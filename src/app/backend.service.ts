@@ -106,9 +106,10 @@ export class Backend {
     const response = await fetch("/config/url-service.conf.json", {
       cache: "no-store",
     });
-    if (!response.ok)
-      throw new Error(this.i18n.t("Errors.ConfigurationUnavailable"));
-    this.config = await response.json();
+    const unavailable = () => new Error(this.i18n.t("Errors.ConfigurationUnavailable"));
+    if (!response.ok) throw unavailable();
+    // A body cut short or unreadable is as unavailable as a refused one.
+    this.config = await response.json().catch(() => { throw unavailable(); });
     useDeploymentApi(this.config.resourceRestAPI);
     this.auth = new window.KeycloakUserHandler();
     const authenticated = await new Promise<boolean>((resolve, reject) =>
@@ -248,7 +249,14 @@ export class Backend {
     signal?: AbortSignal,
   ): Promise<Reply<T>> {
     const response = await this.raw(path, method, body, etag, "application/json", signal);
-    const text = await response.text();
+    let text: string;
+    try {
+      text = await response.text();
+    } catch {
+      // The connection dropped, or the request was cancelled, after the status arrived and before
+      // the body did. Neither answer arrived whole, so this fails as a request that got none.
+      throw new HttpError(0, this.i18n.t("Errors.Unreachable"));
+    }
     let data: T;
     try {
       data = text ? parseJson<T>(text) : (undefined as T);

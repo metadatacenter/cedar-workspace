@@ -446,9 +446,11 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         "/config/embeddable-editor-config.json",
         { cache: "no-store" },
       );
-      if (!configResponse.ok)
-        throw new Error(this.i18n.t("Metadata.ConfigurationUnavailable"));
-      const config: CeeConfig = { ...(await configResponse.json()), wrapFieldNames: true, showTemplateDescription: true };
+      const unavailable = () => new Error(this.i18n.t("Metadata.ConfigurationUnavailable"));
+      if (!configResponse.ok) throw unavailable();
+      // A body cut short or unreadable is as unavailable as a refused one.
+      const served = await configResponse.json().catch(() => { throw unavailable(); });
+      const config: CeeConfig = { ...served, wrapFieldNames: true, showTemplateDescription: true };
       this.editorConfig = config;
       if (!operation.current()) return;
       let saved: CeeJsonObject | undefined,
