@@ -4,12 +4,13 @@ import { Backend } from "./backend.service";
 import { PermissionsDialog } from "./permissions-dialog";
 import { Confirmation } from "./confirmation";
 import { deferred } from "./testing/workspace-fixture";
+import { userDirectory } from "./principal-pages";
 import type { Resource } from "./resource";
 const owner = {"@id": "owner"}, user = {"@id": "user"};
 const acl = {owner, userPermissions: [{user, role: "viewer"}], groupPermissions: []};
 const r = (id: string, writable = true): Resource => ({"@id": id, resourceType: "template", currentUserPermissions: {capabilities: writable ? ["manageGrants", "transferOwnership"] : []}});
 async function rig() {
-  const api = {path: (r: Resource) => "/templates/" + r["@id"], config: {groupRestAPI: "https://groups.example"}, report: vi.fn(async (r: Resource) => ({data: r})), request: vi.fn(async (path: string) => ({data: path.endsWith("/groups") ? {groups: []} : path === "/users" ? {users: [owner, user]} : acl, etag: path.includes("/b/") ? '"b"' : '"a"'}))};
+  const api = {path: (r: Resource) => "/templates/" + r["@id"], config: {groupRestAPI: "https://groups.example"}, report: vi.fn(async (r: Resource) => ({data: r})), request: vi.fn(async (path: string) => ({data: path.endsWith("/groups") ? {groups: []} : path === userDirectory ? {users: [owner, user]} : acl, etag: path.includes("/b/") ? '"b"' : '"a"'}))};
   TestBed.configureTestingModule({providers: [{provide: Backend, useValue: api}]});
   const host = TestBed.runInInjectionContext(() => new PermissionsDialog());
   host.resource = r("a"); host.ngOnInit();

@@ -1,4 +1,4 @@
-import { principalPages } from "./principal-pages";
+import { principalPages, userDirectory } from "./principal-pages";
 import { RevisionCoordinator } from "./revision-coordinator";
 import {
   samePermissions,
@@ -20,6 +20,7 @@ import {
   OnInit,
   Output,
   ViewChild,
+  computed,
   inject,
   signal,
 } from "@angular/core";
@@ -151,36 +152,37 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       ? "Permissions.CanManage"
       : "Permissions.CannotManage";
   }
-  get grants(): Grant[] {
+  // The grants and the people who can be added follow the permissions and the directory, and are
+  // computed again only when those change. A manager's directory holds every user of the
+  // deployment, and the template reads both on every check of the page.
+  private readonly grantList = computed((): Grant[] => {
     const p = this.permissions();
-    return p
-      ? [
-          ...p.userPermissions.map((g) => ({
-            node: g.user,
-            role: g.role,
-            kind: "user" as const,
-          })),
-          ...p.groupPermissions.map((g) => ({
-            // Permission extracts omit specialGroup; the directory owns that identity.
-            node: {
-              ...g.group,
-              ...this.people().find(
-                (p) => p.kind === "group" && p["@id"] === g.group["@id"],
-              ),
-            },
-            role: g.role,
-            kind: "group" as const,
-          })),
-        ]
-      : [];
-  }
-  get options() {
+    if (!p) return [];
+    const groups = new Map(
+      this.people()
+        .filter((person) => person.kind === "group")
+        .map((group) => [group["@id"], group]),
+    );
+    return [
+      ...p.userPermissions.map((g) => ({
+        node: g.user,
+        role: g.role,
+        kind: "user" as const,
+      })),
+      ...p.groupPermissions.map((g) => ({
+        // Permission extracts omit specialGroup; the directory owns that identity.
+        node: { ...g.group, ...groups.get(g.group["@id"]) },
+        role: g.role,
+        kind: "group" as const,
+      })),
+    ];
+  });
+  private readonly optionList = computed(() => {
+    const excluded = new Set(this.grantList().map((g) => g.node["@id"]));
+    const owner = this.permissions()?.owner["@id"];
+    if (owner !== undefined) excluded.add(owner);
     return this.people()
-      .filter(
-        (p) =>
-          p["@id"] !== this.permissions()?.owner["@id"] &&
-          !this.grants.some((g) => g.node["@id"] === p["@id"]),
-      )
+      .filter((p) => !excluded.has(p["@id"]))
       .map((p) => ({
         id: p["@id"],
         label:
@@ -191,6 +193,12 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
             : this.principalName(p),
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
+  });
+  get grants(): Grant[] {
+    return this.grantList();
+  }
+  get options() {
+    return this.optionList();
   }
   get selectedPerson() {
     return this.people().find((p) => p["@id"] === this.personId);
@@ -246,7 +254,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       if (can(report.data, "manageGrants")) {
         const users = await principalPages<{ users: Principal[] }>(
           this.api,
-          "/users",
+          userDirectory,
           "users",
           this.i18n.t("Permissions.InvalidResponse"),
         );

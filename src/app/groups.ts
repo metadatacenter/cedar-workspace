@@ -1,4 +1,4 @@
-import { principalPages } from "./principal-pages";
+import { principalPages, userDirectory } from "./principal-pages";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { uncertainWrite } from "./write-failure";
 import { Operation } from "./operation-coordinator";
@@ -248,7 +248,7 @@ export class Groups implements OnInit, OnDestroy {
         ),
         principalPages<{ users: GroupUser[] }>(
           this.api,
-          "/users",
+          userDirectory,
           "users",
           this.i18n.t("Groups.InvalidResponse"),
         ),

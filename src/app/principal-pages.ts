@@ -1,5 +1,11 @@
 import type { Backend } from "./backend.service";
 
+/**
+ * The users every principal selector offers. The resource server pages its user list, 100 users a
+ * page unless asked for up to 500, and the selectors read it all, one page after another.
+ */
+export const userDirectory = "/users?limit=500";
+
 /** Keep the existing complete principal selectors while the REST collections are paged. */
 export async function principalPages<T>(
   api: Pick<Backend, "request">,

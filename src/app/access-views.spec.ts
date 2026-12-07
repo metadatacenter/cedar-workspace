@@ -7,6 +7,7 @@ import { Groups } from "./groups";
 import { PermissionsDialog } from "./permissions-dialog";
 import { Resource } from "./resource";
 import { Backend } from "./backend.service";
+import { userDirectory } from "./principal-pages";
 
 const owner = {
   "@id": "owner",
@@ -56,7 +57,7 @@ afterEach(() => {
 describe("Groups legacy view contracts", () => {
   async function render() {
     const request = vi.fn(async (path: string) => {
-      if (path === "/users") return { data: { users: [owner, user] } };
+      if (path === userDirectory) return { data: { users: [owner, user] } };
       if (path === "https://groups.example/groups")
         return { data: { groups: [group, special] } };
       if (path.endsWith("/users"))
@@ -250,7 +251,7 @@ describe("Permissions legacy view contracts", () => {
       currentUserPermissions: { capabilities, ...access },
     };
     const request = vi.fn(async (path: string) => {
-      if (path === "/users") return { data: { users: [owner, user] } };
+      if (path === userDirectory) return { data: { users: [owner, user] } };
       if (path.endsWith("/groups"))
         return { data: { groups: [group, special] } };
       return {

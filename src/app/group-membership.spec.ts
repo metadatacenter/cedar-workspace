@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { Confirmation } from "./confirmation";
 import { Groups, CallerMembership } from "./groups";
+import { userDirectory } from "./principal-pages";
 
 const group = { "@id": "team", "schema:name": "Team" };
 const otherGroup = { "@id": "other", "schema:name": "Other" };
@@ -17,7 +18,7 @@ async function render(
     async (path: string): Promise<{ data: unknown; etag?: string }> => {
       if (path.endsWith("/membership/me"))
         return { data: await readMembership() };
-      if (path === "/users") return { data: { users: [] } };
+      if (path === userDirectory) return { data: { users: [] } };
       if (path.endsWith("/users")) throw new HttpError(403, "Forbidden");
       if (path.endsWith("/groups"))
         return { data: { groups: [group, otherGroup] } };

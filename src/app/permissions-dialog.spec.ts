@@ -8,6 +8,7 @@ import {
 } from "./permissions-dialog";
 import { Backend, HttpError } from "./backend.service";
 import { Resource } from "./resource";
+import { userDirectory } from "./principal-pages";
 const owner: Principal = { "@id": "owner", firstName: "Owner" };
 const user: Principal = { "@id": "user", firstName: "Other" };
 const everyone: Principal = {
@@ -43,7 +44,7 @@ describe("Permissions dialog", () => {
       path: () => "/templates/artifact",
       config: { groupRestAPI: "https://groups.example" },
       request: vi.fn(async (path: string) => {
-        if (path === "/users") return { data: { users: [owner, user] } };
+        if (path === userDirectory) return { data: { users: [owner, user] } };
         if (path.endsWith("/groups")) return { data: { groups: [everyone] } };
         return { data: structuredClone(initial), etag: '"revision-1"' };
       }),
@@ -285,7 +286,7 @@ describe("Permissions dialog", () => {
     });
     await host.load();
     expect(api.request).toHaveBeenCalledTimes(2);
-    expect(api.request).not.toHaveBeenCalledWith("/users");
+    expect(api.request).not.toHaveBeenCalledWith(userDirectory);
     expect(host.canManage).toBe(false);
     host.permissions.set({
       ...initial,
@@ -631,7 +632,7 @@ describe("Permissions dialog", () => {
           [400, 422].includes(status) ? 2 : 1,
         );
         api.request.mockImplementation(async (path: string) =>
-          path === "/users"
+          path === userDirectory
             ? { data: { users: [owner, user] } }
             : path.endsWith("/groups")
               ? { data: { groups: [everyone] } }
@@ -657,7 +658,7 @@ describe("Permissions dialog", () => {
           api.request.mockImplementation(async (path: string) => {
             if (
               (boundary === "groups" && path.endsWith("/groups")) ||
-              (boundary === "users" && path === "/users") ||
+              (boundary === "users" && path === userDirectory) ||
               (boundary === "permissions" && path.endsWith("/permissions"))
             )
               return { data: bad };
