@@ -12,6 +12,7 @@ import {
 import { metadataRoute, leaveMetadata } from "./app/metadata-route";
 import { PageTitles } from "./app/page-title";
 import { loadAnalytics } from "./app/analytics";
+import { focusPressedControls } from "./app/focus-return";
 @Component({
   selector: "cedar-workspace",
   imports: [RouterOutlet, ConfirmationOutlet],
@@ -21,6 +22,7 @@ class App {}
 const language = detectLanguage();
 document.documentElement.lang = language;
 loadAnalytics();
+focusPressedControls(document);
 void loadWorkspaceTranslations(language)
   .then(() =>
     bootstrapApplication(App, {
