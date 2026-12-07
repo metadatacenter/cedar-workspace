@@ -1,4 +1,5 @@
 import { defined } from "../testing/defined";
+import { instance } from "../testing/instance";
 import { TestBed } from "@angular/core/testing";
 import { describe, expect, it } from "vitest";
 import {
@@ -35,7 +36,7 @@ describe("Version picker", () => {
     fixture.componentRef.setInput("value", value);
     fixture.componentRef.setInput("labelledBy", "version-label");
     await fixture.whenStable();
-    const host: HTMLElement = fixture.nativeElement;
+    const host = instance(fixture.nativeElement, HTMLElement, "version picker");
     const boxes = [...host.querySelectorAll("input")];
     const current = () => fixture.componentInstance.value();
     const key = async (box: HTMLInputElement, key: string) => {

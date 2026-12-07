@@ -40,7 +40,7 @@ describe("Group draft recovery", () => {
         await host.save();
         expect(host.stale()).toBe(true);
         request.mockRejectedValue(new HttpError(503, "Read failed"));
-        await host.select(host.recoveryGroup()!);
+        await host.select(defined(host.recoveryGroup(), "recovery group"));
         expect(host.selected()).toBe(group);
         expect(host.stale()).toBe(true);
         const fresh = {
@@ -55,7 +55,7 @@ describe("Group draft recovery", () => {
               : fresh,
           etag: '"fresh"',
         }));
-        await host.select(host.recoveryGroup()!);
+        await host.select(defined(host.recoveryGroup(), "recovery group"));
         expect(host.editName).toBe(
           edited === "description" ? "Server name" : "My name",
         );

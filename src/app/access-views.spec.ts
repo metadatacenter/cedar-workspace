@@ -10,6 +10,7 @@ import { Resource } from "./resource";
 import { Backend } from "./backend.service";
 import { userDirectory } from "./principal-pages";
 import { defined } from "../testing/defined";
+import { instance } from "../testing/instance";
 
 const owner = {
   "@id": "owner",
@@ -90,7 +91,7 @@ describe("Groups legacy view contracts", () => {
     return {
       fixture,
       host: fixture.componentInstance,
-      el: fixture.nativeElement as HTMLElement,
+      el: instance(fixture.nativeElement, HTMLElement, "fixture root"),
       request,
     };
   }
@@ -107,11 +108,11 @@ describe("Groups legacy view contracts", () => {
       el.querySelector("#manage-groups-tab")?.getAttribute("aria-selected"),
     ).toBe("true");
     expect(el.querySelector("#new-group-name")).toBeNull();
-    (el.querySelector("#create-group-tab") as HTMLButtonElement).click();
+    instance(el.querySelector("#create-group-tab"), HTMLButtonElement, "Create tab").click();
     await fixture.whenStable();
     expect(el.querySelector("#new-group-name")).not.toBeNull();
     expect(el.querySelector("#manage-groups-panel")).toBeNull();
-    (el.querySelector("#delete-group-tab") as HTMLButtonElement).click();
+    instance(el.querySelector("#delete-group-tab"), HTMLButtonElement, "Delete tab").click();
     await fixture.whenStable();
     expect(el.querySelector("#delete-group-panel")).not.toBeNull();
     expect(el.querySelector("#create-group-panel")).toBeNull();
@@ -128,7 +129,9 @@ describe("Groups legacy view contracts", () => {
     expect(el.querySelector("#group-description")).not.toBeNull();
     // An administrator edits the details.
     for (const id of ["#group-name", "#group-description"]) {
-      const field = el.querySelector(id) as HTMLInputElement | HTMLTextAreaElement;
+      const field = el.querySelector(id);
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement))
+        throw new Error(`Expected a text field at ${id}`);
       expect(field.readOnly).toBe(false);
       expect(field.classList.contains("is-read-only")).toBe(false);
     }
@@ -169,16 +172,18 @@ describe("Groups legacy view contracts", () => {
   });
   it("keeps search independent from the selected editor and never claims an unreadable roster is empty", async () => {
     const { fixture, host, el } = await render();
-    const search = el.querySelector(
-      'input[role="combobox"]',
-    ) as HTMLInputElement;
+    const search = instance(
+      el.querySelector('input[role="combobox"]'),
+      HTMLInputElement,
+      "group search",
+    );
     search.value = "Researchers";
     search.dispatchEvent(new Event("input"));
     await fixture.whenStable();
-    (el.querySelector('[role="option"]') as HTMLButtonElement).click();
+    instance(el.querySelector('[role="option"]'), HTMLButtonElement, "group option").click();
     await fixture.whenStable();
     expect(search.value).toBe("");
-    expect((el.querySelector("#group-name") as HTMLInputElement).value).toBe(
+    expect(instance(el.querySelector("#group-name"), HTMLInputElement, "group name field").value).toBe(
       "Researchers",
     );
     host.members.set(null);
@@ -200,7 +205,7 @@ describe("Groups legacy view contracts", () => {
     const { fixture, host, el } = await render();
     await host.select(group);
     await fixture.whenStable();
-    const roster = el.querySelector(".groups-member-list")!;
+    const roster = defined(el.querySelector(".groups-member-list"), "member list");
     expect(roster.getAttribute("role")).toBe("list");
     expect(roster.getAttribute("aria-label")).toBeTruthy();
     expect(roster.querySelectorAll('[role="listitem"]').length).toBe(members.length);
@@ -231,9 +236,11 @@ describe("Groups legacy view contracts", () => {
     await fixture.whenStable();
     vi.spyOn(window, "confirm").mockReturnValue(false);
     request.mockClear();
-    const checkbox = el.querySelector(
-      'input[aria-label="Grace Hopper is a Group Administrator"]',
-    ) as HTMLInputElement;
+    const checkbox = instance(
+      el.querySelector('input[aria-label="Grace Hopper is a Group Administrator"]'),
+      HTMLInputElement,
+      "administrator checkbox",
+    );
     checkbox.click();
     await fixture.whenStable();
     expect(checkbox.checked).toBe(false);
@@ -296,7 +303,7 @@ describe("Permissions legacy view contracts", () => {
     return {
       fixture,
       host: fixture.componentInstance,
-      el: fixture.nativeElement as HTMLElement,
+      el: instance(fixture.nativeElement, HTMLElement, "fixture root"),
       request,
     };
   }
@@ -318,17 +325,20 @@ describe("Permissions legacy view contracts", () => {
     ).toEqual(["Viewer", "Editor", "Manager"]);
     expect(el.textContent).not.toContain("@example.org");
     const closed = vi.spyOn(host.closed, "emit");
-    [...el.querySelectorAll("button")]
-      .find((b) => b.textContent?.trim() === "Done")!
-      .click();
+    defined(
+      [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Done"),
+      "Done button",
+    ).click();
     expect(closed).toHaveBeenCalledOnce();
   });
   it("displays the saved role on initial render and after reloading permissions", async () => {
     const { host, el, fixture } = await render();
     const role = () =>
-      el.querySelector(
-        'select[aria-label="Role for Grace Hopper"]',
-      ) as HTMLSelectElement;
+      instance(
+        el.querySelector('select[aria-label="Role for Grace Hopper"]'),
+        HTMLSelectElement,
+        "role menu",
+      );
     expect(role().value).toBe("editor");
     await host.load();
     await fixture.whenStable();
@@ -337,14 +347,15 @@ describe("Permissions legacy view contracts", () => {
   it("keeps ownership separate, protects the owner and groups, and uses compact bin actions", async () => {
     const { el } = await render();
     // The owner's and a group's checkboxes refuse while keeping focus, so focus reaches their help.
-    const ownerCheck = el.querySelector(
-      '[role="checkbox"][aria-label="Ada Lovelace is the owner"]',
-    )!;
+    const ownerCheck = defined(
+      el.querySelector('[role="checkbox"][aria-label="Ada Lovelace is the owner"]'),
+      "owner checkbox",
+    );
     expect(ownerCheck.getAttribute("aria-checked")).toBe("true");
     expect(ownerCheck.getAttribute("aria-disabled")).toBe("true");
     expect(ownerCheck.getAttribute("tabindex")).toBe("0");
     expect(
-      (ownerCheck.querySelector("input") as HTMLInputElement).disabled,
+      instance(ownerCheck.querySelector("input"), HTMLInputElement, "owner checkbox input").disabled,
     ).toBe(true);
     expect(
       el.querySelector(`[id="${ownerCheck.getAttribute("aria-describedby")}"]`)
@@ -354,29 +365,30 @@ describe("Permissions legacy view contracts", () => {
       el.querySelector('[aria-label="Ownership is separate from roles"]'),
     ).not.toBeNull();
     expect(
-      (
-        el.querySelector(
-          '[aria-label="The owner cannot be removed"]',
-        ) as HTMLButtonElement
+      instance(
+        el.querySelector('[aria-label="The owner cannot be removed"]'),
+        HTMLButtonElement,
+        "owner removal button",
       ).disabled,
     ).toBe(true);
-    const groupCheck = el.querySelector(
-      '[role="checkbox"][aria-label="Make Researchers the owner"]',
-    )!;
+    const groupCheck = defined(
+      el.querySelector('[role="checkbox"][aria-label="Make Researchers the owner"]'),
+      "group ownership checkbox",
+    );
     expect(groupCheck.getAttribute("aria-checked")).toBe("false");
     expect(groupCheck.getAttribute("aria-disabled")).toBe("true");
     expect(
-      (groupCheck.querySelector("input") as HTMLInputElement).disabled,
+      instance(groupCheck.querySelector("input"), HTMLInputElement, "group ownership input").disabled,
     ).toBe(true);
     expect(
       el.querySelector(`[id="${groupCheck.getAttribute("aria-describedby")}"]`)
         ?.textContent,
     ).toBe("A group cannot own a resource.");
     expect(
-      (
-        el.querySelector(
-          '[aria-label="Make Grace Hopper the owner"]',
-        ) as HTMLInputElement
+      instance(
+        el.querySelector('[aria-label="Make Grace Hopper the owner"]'),
+        HTMLInputElement,
+        "ownership checkbox",
       ).disabled,
     ).toBe(false);
     expect(el.querySelector('option[value="owner"]')).toBeNull();
@@ -407,17 +419,17 @@ describe("Permissions legacy view contracts", () => {
     );
     expect(el.querySelector("cedar-group-picker")).toBeNull();
     expect(
-      (
-        el.querySelector(
-          'select[aria-label="Role for Grace Hopper"]',
-        ) as HTMLSelectElement
+      instance(
+        el.querySelector('select[aria-label="Role for Grace Hopper"]'),
+        HTMLSelectElement,
+        "role menu",
       ).disabled,
     ).toBe(true);
     expect(
-      (
-        el.querySelector(
-          '[aria-label="Make Grace Hopper the owner"]',
-        ) as HTMLInputElement
+      instance(
+        el.querySelector('[aria-label="Make Grace Hopper the owner"]'),
+        HTMLInputElement,
+        "ownership checkbox",
       ).disabled,
     ).toBe(true);
     expect(
@@ -428,7 +440,7 @@ describe("Permissions legacy view contracts", () => {
     ["viewer", false], ["editor", false], ["manager", true],
   ] as const)("explains the caller's %s role independently of the direct assignments", async (role, manages) => {
     const { el } = await render(manages ? ["readResource", "manageGrants"] : ["readResource"], "template", { role, owner: false });
-    const summary = el.querySelector(".caller-access")!.textContent;
+    const summary = defined(el.querySelector(".caller-access"), "caller access summary").textContent;
     expect(summary).toContain(`Your role: ${defined(role[0], "role initial").toUpperCase() + role.slice(1)}.`);
     expect(summary).toContain(manages ? "You can change roles" : "You cannot change roles");
     expect(el.querySelector(".role-help")?.textContent).toContain("can view, edit and delete.");
@@ -454,7 +466,7 @@ describe("Permissions legacy view contracts", () => {
     const { host, el } = await render();
     host.busy.set(true);
     const closed = vi.spyOn(host.closed, "emit");
-    const dialog = el.querySelector("dialog")!;
+    const dialog = instance(el.querySelector("dialog"), HTMLDialogElement, "Permissions dialog");
     dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
     expect(closed).not.toHaveBeenCalled();
     expect(dialog.open).toBe(true);

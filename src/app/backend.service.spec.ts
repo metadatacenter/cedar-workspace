@@ -1,16 +1,16 @@
 import { defined } from "../testing/defined";
+import { testConfig } from "../testing/config";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Backend, HttpError, failureText, refusedRead } from "./backend.service";
 import { I18n } from "./i18n";
-import { Config } from "./resource";
 import { ServerText } from "./server-text";
 import { uncertainWrite } from "./write-failure";
-const config = {
+const config = testConfig({
   resourceRestAPI: "https://resource.example",
   userRestAPI: "https://user.example",
   groupRestAPI: "https://group.example",
-} as Config;
+});
 describe("Authorized backend", () => {
   let api: Backend;
   let fetcher: ReturnType<typeof vi.fn>;
@@ -349,7 +349,7 @@ describe("Backend identities and requests", () => {
   });
   it("gives up after one refreshed retry is refused", async () => {
     const refresh = vi.fn((_seconds: number, ok: () => void) => ok());
-    Object.assign((api as unknown as { auth: object }).auth, { refreshToken: refresh });
+    api["auth"].refreshToken = refresh;
     fetcher.mockImplementation(async () => new Response("", { status: 401 }));
     await expect(api.request("/folders/f")).rejects.toMatchObject({ status: 401 });
     expect(fetcher).toHaveBeenCalledTimes(2);

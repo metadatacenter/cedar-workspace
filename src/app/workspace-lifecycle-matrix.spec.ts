@@ -4,6 +4,7 @@ import { Resource } from "./resource";
 import { Workspace } from "./workspace";
 import { resource, workspaceRig, deferred } from "./testing/workspace-fixture";
 import { defined } from "../testing/defined";
+import { clickOn } from "../testing/click";
 
 // The same resource is published by different scopes, including callbacks belonging
 // to a destroyed component while its replacement uses the same backend service.
@@ -29,9 +30,7 @@ for (const scopes of [
             const m = await workspaceRig(report);
             let fixture = m.fixture;
             let host = m.host;
-            const event = {
-              currentTarget: document.createElement("button"),
-            } as unknown as MouseEvent;
+            const event = clickOn(document.createElement("button"));
             let oldWork: Promise<void> | undefined;
             if (scopes[0] !== "enrichment") {
               report.mockReturnValueOnce(old.promise);

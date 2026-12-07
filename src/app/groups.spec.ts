@@ -295,12 +295,9 @@ describe("Groups", () => {
     expect(defined(host.groupOptions[0], "first group option").label).toBe("Team");
   });
   it("does not expose email addresses as member names", () => {
-    expect(
-      host.userName({
-        "@id": "id",
-        email: "private@example.org",
-      } as Member["user"]),
-    ).toBe("Unnamed user");
+    // A user record from the server can carry an email address that a member's type does not name.
+    const user = { "@id": "id", email: "private@example.org" };
+    expect(host.userName(user)).toBe("Unnamed user");
   });
   it("serializes creation, retains failed input, and requires reading back an uncertain outcome", async () => {
     let reject!: (e: Error) => void;

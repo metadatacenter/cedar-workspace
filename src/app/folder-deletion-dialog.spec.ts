@@ -5,8 +5,9 @@ import { FolderDeletionDialog, DeletionPlan } from "./folder-deletion-dialog";
 import { provideWorkspaceTranslations } from "./i18n";
 import en from "../assets/i18n/en.json";
 import hu from "../assets/i18n/hu.json";
-import { Config } from "./resource";
 import { defined } from "../testing/defined";
+import { testConfig } from "../testing/config";
+import { dialogRef } from "../testing/dialog";
 
 const translations = { en, hu } as const;
 
@@ -98,11 +99,11 @@ const refusedOutcome = (status: "changed" | "blocked") => {
 /** The error a real Backend raises for an answer, so each case reads the body the server sends. */
 async function answer(status: number, body: unknown): Promise<HttpError> {
   const api = TestBed.runInInjectionContext(() => new Backend());
-  api.config = {
+  api.config = testConfig({
     resourceRestAPI: "https://resource.example",
     userRestAPI: "https://user.example",
     groupRestAPI: "https://group.example",
-  } as Config;
+  });
   Object.assign(api, {
     auth: {
       refreshToken: (_seconds: number, ok: () => void) => ok(),
@@ -344,12 +345,13 @@ for (const language of ["en", "hu"] as const) {
         },
       });
       await host.confirm();
-      expect(host.outcome()!.deleted.instance).toBe(2);
-      expect(host.outcomeMessage(host.outcome()!)).toBe(
+      const outcome = defined(host.outcome(), "deletion outcome");
+      expect(outcome.deleted.instance).toBe(2);
+      expect(host.outcomeMessage(outcome)).toBe(
         translations[language].FolderDeletion.CleanupPending,
       );
       expect(
-        host.outcomeMessage({ ...host.outcome()!, code: "constructor" }),
+        host.outcomeMessage({ ...outcome, code: "constructor" }),
       ).toBe(translations[language].FolderDeletion.Stopped);
     });
   });
@@ -358,7 +360,7 @@ for (const language of ["en", "hu"] as const) {
 it("closes a completed deletion without rendering a stopped outcome", async () => {
   const { host, request } = setup("en");
   const close = vi.fn();
-  host.dialog = { nativeElement: { close } } as unknown as typeof host.dialog;
+  host.dialog = dialogRef(close);
   host.plan.set(plan);
   request.mockResolvedValue({
     data: { status: "completed", deleted: plan.counts, remaining: 0 },

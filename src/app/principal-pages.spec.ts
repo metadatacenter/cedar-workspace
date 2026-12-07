@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { principalPages } from "./principal-pages";
-import type { Backend } from "./backend.service";
 
 describe("principal paging", () => {
   it("keeps users from every page in order", async () => {
@@ -14,7 +13,7 @@ describe("principal paging", () => {
       })
       .mockResolvedValueOnce({ data: { users: [{ "@id": "b" }], paging: {} } });
     const result = await principalPages<{ users: { "@id": string }[] }>(
-      { request } as Pick<Backend, "request">,
+      { request },
       "/users",
       "users",
       "Invalid response",
@@ -34,7 +33,7 @@ describe("principal paging", () => {
       .mockRejectedValueOnce(new Error("unavailable"));
     await expect(
       principalPages<{ groups: unknown[] }>(
-        { request } as Pick<Backend, "request">,
+        { request },
         "/groups",
         "groups",
         "Invalid pagination",
@@ -47,7 +46,7 @@ describe("principal paging", () => {
       .mockResolvedValue({ data: { groups: [], paging: { next: "/groups" } } });
     await expect(
       principalPages<{ groups: unknown[] }>(
-        { request } as Pick<Backend, "request">,
+        { request },
         "/groups",
         "groups",
         "Invalid pagination",
@@ -61,8 +60,8 @@ describe("principal paging rules", () => {
   const pages = (replies: Record<string, unknown>) =>
     principalPages<{ users: { "@id": string }[] }>(
       {
-        request: vi.fn(async (path: string) => ({ data: replies[path] })),
-      } as unknown as Pick<Backend, "request">,
+        request: vi.fn().mockImplementation(async (path: string) => ({ data: replies[path] })),
+      },
       "/users",
       "users",
       "Invalid response",

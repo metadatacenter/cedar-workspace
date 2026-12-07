@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { loadAnalytics } from "./analytics";
 import { defined } from "../testing/defined";
+import { instances } from "../testing/instance";
 
-const gtagScripts = () => [
-  ...document.querySelectorAll<HTMLScriptElement>(
-    'script[src^="https://www.googletagmanager.com/"]',
-  ),
-];
+/** Whether a queued command is the arguments object of a call. */
+const isArguments = (value: unknown): value is IArguments =>
+  Object.prototype.toString.call(value) === "[object Arguments]";
+
+const gtagScripts = () =>
+  instances(
+    document.querySelectorAll('script[src^="https://www.googletagmanager.com/"]'),
+    HTMLScriptElement,
+    "analytics script",
+  );
 
 describe("Google Analytics loading", () => {
   afterEach(() => {
@@ -32,12 +38,12 @@ describe("Google Analytics loading", () => {
     expect(script.async).toBe(true);
     expect(window.dataLayer).toEqual([]);
     script.dispatchEvent(new Event("load"));
-    const queue = window.dataLayer!;
+    const queue = defined(window.dataLayer, "data layer");
     // gtag.js reads each command from an arguments object, as Google's snippet queues it.
     expect(
       queue.map((command) => Object.prototype.toString.call(command)),
     ).toEqual(["[object Arguments]", "[object Arguments]"]);
-    expect(queue.map((command) => Array.from(command as IArguments))).toEqual([
+    expect(queue.map((command) => (isArguments(command) ? Array.from(command) : command))).toEqual([
       ["js", expect.any(Date)],
       ["config", "G-TEST123"],
     ]);

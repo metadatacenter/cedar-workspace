@@ -4,6 +4,30 @@ import { ArtifactPreview } from "./artifact-preview";
 import { Backend } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
 import { ExactDecimal, JsonSourcePolicy } from "./json-policy";
+import type {
+  CedarEmbeddableEditorElement,
+  CedarEmbeddableFieldElement,
+} from "cedar-embeddable-editor";
+import { defined } from "../testing/defined";
+import { jsonObject } from "../testing/json-object";
+
+/** The viewer a preview draws: CEE's editor, or its field for a field. */
+type Viewer = CedarEmbeddableEditorElement | CedarEmbeddableFieldElement;
+/** The viewer a preview shows, which is the only element in its mount. */
+function shownViewer(preview: ArtifactPreview): Viewer {
+  const mount = preview.mount.nativeElement;
+  const viewer =
+    mount.querySelector("cedar-embeddable-editor") ??
+    mount.querySelector("cedar-embeddable-field");
+  if (!viewer || viewer !== mount.firstElementChild)
+    throw new Error("Expected a viewer, found none");
+  return viewer;
+}
+/** CEE's report that the viewer drew its form. */
+const ready = (viewer: Viewer) => defined(viewer.eventHandler.ready, "ready handler")();
+/** CEE's report of a failure, which concerns no particular object. */
+const failure = (viewer: Viewer, message: string) =>
+  defined(viewer.eventHandler.error, "error handler")(message, null);
 
 afterEach(() => vi.unstubAllGlobals());
 for (const type of ["template", "element", "field", "instance"]) {
@@ -49,31 +73,28 @@ for (const type of ["template", "element", "field", "instance"]) {
       await vi.waitFor(() =>
         expect(preview.mount.nativeElement.firstElementChild).not.toBeNull(),
       );
-      const viewer = () =>
-        preview.mount.nativeElement.firstElementChild as HTMLElement & {
-          eventHandler: { ready(): void; error(message: string): void };
-        };
+      const viewer = () => shownViewer(preview);
       const first = viewer();
-      first.eventHandler.ready();
+      ready(first);
       preview.toggleTryOut();
       const second = viewer();
       expect(second).not.toBe(first);
       expect(preview.loading()).toBe(true);
-      if (staleEvent === "error") first.eventHandler.error("obsolete error");
-      else first.eventHandler.ready();
+      if (staleEvent === "error") failure(first, "obsolete error");
+      else ready(first);
       expect(viewer()).toBe(second);
       expect(preview.error()).toBeNull();
       expect(preview.loading()).toBe(true);
-      second.eventHandler.ready();
+      ready(second);
       expect(preview.loading()).toBe(false);
       preview.toggleTryOut();
       const third = viewer();
-      second.eventHandler.error("old trial error");
-      third.eventHandler.ready();
+      failure(second, "old trial error");
+      ready(third);
       expect(preview.error()).toBeNull();
       expect(preview.trying()).toBe(false);
       fixture.destroy();
-      third.eventHandler.error("disposed error");
+      failure(third, "disposed error");
       expect(preview.error()).toBeNull();
     });
   }
@@ -111,12 +132,7 @@ async function previewOf(type: string, artifact: Record<string, unknown>) {
   await vi.waitFor(() =>
     expect(preview.mount.nativeElement.firstElementChild).not.toBeNull(),
   );
-  const viewer = () =>
-    preview.mount.nativeElement.firstElementChild as HTMLElement & {
-      eventHandler: { ready(): void; error(message: string): void };
-      templateObject?: Record<string, unknown>;
-      fieldObject?: Record<string, unknown>;
-    };
+  const viewer = () => shownViewer(preview);
   return { fixture, preview, viewer };
 }
 
@@ -127,12 +143,12 @@ for (const trying of [false, true])
       "schema:name": "Preview",
     });
     if (trying) {
-      viewer().eventHandler.ready();
+      ready(viewer());
       preview.toggleTryOut();
     }
     const shown = viewer();
-    shown.eventHandler.ready();
-    shown.eventHandler.error("Terminology search failed");
+    ready(shown);
+    failure(shown, "Terminology search failed");
     expect(preview.error()).toBeNull();
     expect(viewer()).toBe(shown);
     fixture.destroy();
@@ -143,7 +159,7 @@ it("cannot preview an artifact CEE refuses before drawing it", async () => {
     "@id": "artifact",
     "schema:name": "Preview",
   });
-  viewer().eventHandler.error("Unreadable template");
+  failure(viewer(), "Unreadable template");
   expect(preview.error()).toBe("Preview.Unavailable");
   expect(preview.mount.nativeElement.firstElementChild).toBeNull();
   fixture.destroy();
@@ -158,9 +174,12 @@ for (const type of ["template", "field"])
     );
     const { fixture, preview, viewer } = await previewOf(type, artifact);
     const exact = () => {
-      const shown = viewer();
-      const input = type === "field" ? shown.fieldObject : shown.templateObject;
-      const bounds = input?.["_valueConstraints"] as Record<string, unknown>;
+      const mount = preview.mount.nativeElement;
+      const input =
+        type === "field"
+          ? defined(mount.querySelector("cedar-embeddable-field"), "field viewer").fieldObject
+          : defined(mount.querySelector("cedar-embeddable-editor"), "template viewer").templateObject;
+      const bounds = jsonObject(input?.["_valueConstraints"], "value constraints");
       return [bounds["minValue"], bounds["maxValue"]].map((value) => [
         ExactDecimal.isExact(value),
         JsonSourcePolicy.stringify(value),
@@ -171,7 +190,7 @@ for (const type of ["template", "field"])
       [true, "0.10000000000000001"],
     ];
     expect(exact()).toEqual(expected);
-    viewer().eventHandler.ready();
+    ready(viewer());
     preview.toggleTryOut();
     expect(exact()).toEqual(expected);
     fixture.destroy();

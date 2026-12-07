@@ -61,13 +61,20 @@ function actionRig(action: string) {
     "pav:version": "1.0.0",
     "bibo:status": action === "draft" ? "bibo:published" : "bibo:draft",
   };
-  const world = {
-    stored: null as Record<string, unknown> | null,
+  const world: {
+    stored: Record<string, unknown> | null;
+    published: boolean;
+    lookup: number | null;
+    lost: boolean;
+    commit: boolean;
+    refuse: number | null;
+  } = {
+    stored: null,
     published: false,
-    lookup: null as number | null,
+    lookup: null,
     lost: true,
     commit: true,
-    refuse: null as number | null,
+    refuse: null,
   };
   const home = {
     ...resource("home", "folder"),
@@ -80,15 +87,21 @@ function actionRig(action: string) {
     return { data: record };
   };
   const request = vi.fn(async (path: string, method = "GET", body?: Record<string, unknown>) => {
-    if (method === "PUT" && path.startsWith("/folders/"))
+    if (method === "PUT" && path.startsWith("/folders/")) {
+      const folder = defined(body, "new folder");
       return write({
-        "@id": body!["@id"],
-        pathInfo: [{ "@id": "root" }, { "@id": body!["folderId"] }, { "@id": body!["@id"] }],
+        "@id": folder["@id"],
+        pathInfo: [{ "@id": "root" }, { "@id": folder["folderId"] }, { "@id": folder["@id"] }],
       });
-    if (path === "/command/copy-artifact-to-folder")
-      return write({ "@id": body!["copyId"], "pav:derivedFrom": body!["@id"] });
-    if (path === "/command/create-draft-artifact")
-      return write({ "@id": body!["draftId"], "pav:previousVersion": body!["@id"] });
+    }
+    if (path === "/command/copy-artifact-to-folder") {
+      const copy = defined(body, "copy command");
+      return write({ "@id": copy["copyId"], "pav:derivedFrom": copy["@id"] });
+    }
+    if (path === "/command/create-draft-artifact") {
+      const draft = defined(body, "draft command");
+      return write({ "@id": draft["draftId"], "pav:previousVersion": draft["@id"] });
+    }
     if (method === "PATCH" && path.endsWith("/publication")) {
       if (world.published) throw new HttpError(400, "Already published");
       if (world.commit) world.published = true;
@@ -107,7 +120,10 @@ function actionRig(action: string) {
           "pav:version": world.published ? "1.0.0" : source["pav:version"],
         },
       };
-    if (!world.stored || !path.endsWith(String(world.stored["@id"]).split("/").at(-1)!))
+    if (
+      !world.stored ||
+      !path.endsWith(defined(String(world.stored["@id"]).split("/").at(-1), "stored identity key"))
+    )
       throw new HttpError(404, "Not found");
     return { data: structuredClone(world.stored) };
   });
@@ -146,11 +162,11 @@ function actionRig(action: string) {
 }
 
 const creating = ["new-folder", "copy", "draft"];
-const minted = {
+const minted: Record<string, RegExp> = {
   "new-folder": /^https:\/\/repo\.example\/folders\/[0-9a-f-]{36}$/,
   copy: /^https:\/\/repo\.example\/templates\/[0-9a-f-]{36}$/,
   draft: /^https:\/\/repo\.example\/templates\/[0-9a-f-]{36}$/,
-} as Record<string, RegExp>;
+};
 
 describe("dialog actions settled by a lookup", () => {
   afterEach(() => sessionStorage.clear());
@@ -310,7 +326,7 @@ describe("dialog actions settled by a lookup", () => {
       const m = actionRig(action);
       const first = await m.open();
       m.world.commit = false;
-      const server = m.request.getMockImplementation()!;
+      const server = defined(m.request.getMockImplementation(), "server");
       m.request.mockImplementation((path, method, body) =>
         method === "PUT" || method === "PATCH" && String(path).endsWith("/publication") || String(path).startsWith("/command/")
           ? new Promise(() => {})
@@ -344,7 +360,9 @@ describe("dialog actions settled by a lookup", () => {
     draft: "Only the owner of this artifact can create a draft of it.",
   };
   const retained = () =>
-    Object.keys(sessionStorage).map((key) => JSON.parse(sessionStorage.getItem(key)!));
+    Object.keys(sessionStorage).map((key) =>
+      JSON.parse(defined(sessionStorage.getItem(key), "retained entry")),
+    );
   for (const action of ["publish", "draft"]) {
     it(`${action}: a refusal to anyone but the owner keeps nothing and offers no Retry`, async () => {
       const m = actionRig(action);

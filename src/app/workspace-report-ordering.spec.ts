@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { deferred, resource, workspaceRig } from "./testing/workspace-fixture";
 import { Resource } from "./resource";
 import { defined } from "../testing/defined";
+import { clickOn } from "../testing/click";
 
 for (const older of ["enrichment", "detail", "menu"])
   for (const newer of ["detail", "menu", "description"])
@@ -14,9 +15,7 @@ for (const older of ["enrichment", "detail", "menu"])
         const report = vi.fn().mockResolvedValue({ data: r });
         if (older === "enrichment") report.mockReturnValueOnce(old.promise);
         const m = await workspaceRig(report);
-        const event = {
-          currentTarget: document.createElement("button"),
-        } as unknown as MouseEvent;
+        const event = clickOn(document.createElement("button"));
         let previous: Promise<void> | undefined;
         if (older !== "enrichment") {
           report.mockReturnValueOnce(old.promise);
@@ -55,7 +54,7 @@ for (const older of ["enrichment", "detail", "menu"])
           "readResource",
         ]);
         if (m.host.selected())
-          expect(m.host.selected()!["schema:description"]).toBe("fresh");
+          expect(defined(m.host.selected(), "selected resource")["schema:description"]).toBe("fresh");
         expect(m.host.error()).toBe("");
         m.fixture.destroy();
       });

@@ -2,6 +2,7 @@ import { TestBed } from "@angular/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyFilters } from "./listing-filters";
 import { ResourceFilters } from "./resource-filters";
+import { instance } from "../testing/instance";
 
 describe("Workspace filter popover", () => {
   afterEach(() => vi.useRealTimers());
@@ -16,9 +17,11 @@ describe("Workspace filter popover", () => {
       vi.useFakeTimers();
       fixture.componentInstance.toggle(kind);
       fixture.detectChanges();
-      const popup = (
-        fixture.nativeElement as HTMLElement
-      ).querySelector<HTMLElement>('[role="dialog"]')!;
+      const popup = instance(
+        instance(fixture.nativeElement, HTMLElement, "fixture root").querySelector('[role="dialog"]'),
+        HTMLElement,
+        "filter popover",
+      );
       expect(popup.style.getPropertyValue("--filter-available-height")).toMatch(
         /^\d+(\.\d+)?px$/,
       );

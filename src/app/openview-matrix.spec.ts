@@ -1,10 +1,13 @@
 import { TestBed } from "@angular/core/testing";
 import { provideRouter } from "@angular/router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { Workspace, actions } from "./workspace";
 import { I18n } from "./i18n";
 import { Backend } from "./backend.service";
-import { Config, Resource } from "./resource";
+import { Resource } from "./resource";
+import { defined } from "../testing/defined";
+import { instance } from "../testing/instance";
+import { testConfig } from "../testing/config";
 
 /**
  * Whether a resource has an OpenView link, asked by the row, the actions menu and the Info panel. The
@@ -12,12 +15,12 @@ import { Config, Resource } from "./resource";
  * listing says of the folders above it, and what its path says once read. All three surfaces must give
  * the same answer and the same address.
  */
-const config = {
+const config = testConfig({
   resourceRestAPI: "https://api.example",
   templateDesignerFrontend: "https://designer.example",
   workspaceFrontend: "https://workspace.example",
   openViewBase: "https://openview.example",
-} as Config;
+});
 const home: Resource = {
   "@id": "home",
   resourceType: "folder",
@@ -42,17 +45,18 @@ for (const deployment of [true, false, undefined])
 
 describe("OpenView across the row, the menu and the Info panel", () => {
   afterEach(() => vi.unstubAllGlobals());
-  let api: Record<string, unknown>;
+  let report: Mock<(r: Resource) => Promise<{ data: Resource }>>;
   let row: Resource;
   beforeEach(() => {
-    api = {
+    report = vi.fn();
+    const api = {
       init: vi.fn().mockResolvedValue(true),
       request: vi.fn(async (path: string) => ({
         data: path.includes("/contents") || path.includes("/search")
           ? { resources: [row], totalCount: 1, pathInfo: [home] }
           : home,
       })),
-      report: vi.fn(),
+      report,
       profile: { homeFolderId: "home" },
       config,
     };
@@ -75,7 +79,7 @@ describe("OpenView across the row, the menu and the Info panel", () => {
         currentUserPermissions: { capabilities: ["readResource"] },
       };
       const folders = PATHS[path];
-      (api.report as ReturnType<typeof vi.fn>).mockResolvedValue({
+      report.mockResolvedValue({
         data: { ...row, ...(folders ? { pathInfo: [home, ...folders, row] } : {}) },
       });
       const f = TestBed.createComponent(Workspace);
@@ -88,19 +92,20 @@ describe("OpenView across the row, the menu and the Info panel", () => {
       const expected =
         deployment !== false && (isOpen || (folders ? folders.some((p) => p.isOpen) : isOpenImplicitly));
       const address = `https://openview.example/${kind === "folder" ? "folders" : "templates"}/subject`;
-      const el = f.nativeElement as HTMLElement;
-      const rowLink = el.querySelector<HTMLAnchorElement>(`[data-resource-id="subject"] a[href^="https://openview.example/"]`);
-      const panelLink = el.querySelector<HTMLAnchorElement>(".information .open-view a");
-      const menu = actions(f.componentInstance.selected()!, TestBed.inject(I18n)).find((a) => a.id === "openview");
+      const el = instance(f.nativeElement, HTMLElement, "fixture root");
+      const rowLink = el.querySelector(`[data-resource-id="subject"] a[href^="https://openview.example/"]`);
+      const panelLink = el.querySelector(".information .open-view a");
+      const selected = defined(f.componentInstance.selected(), "selected resource");
+      const menu = actions(selected, TestBed.inject(I18n)).find((a) => a.id === "openview");
       expect({ row: !!rowLink, panel: !!panelLink, menu: !!menu?.enabled }).toEqual({
         row: expected,
         panel: expected,
         menu: expected,
       });
       if (expected) {
-        expect(rowLink!.getAttribute("href")).toBe(address);
-        expect(panelLink!.getAttribute("href")).toBe(address);
-        expect(f.componentInstance.publicLink(f.componentInstance.selected()!)).toBe(address);
+        expect(defined(rowLink, "row link").getAttribute("href")).toBe(address);
+        expect(defined(panelLink, "panel link").getAttribute("href")).toBe(address);
+        expect(f.componentInstance.publicLink(selected)).toBe(address);
       }
     },
   );

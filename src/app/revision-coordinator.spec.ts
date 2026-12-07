@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HttpError } from "./backend.service";
 import { RevisionCoordinator } from "./revision-coordinator";
+import { defined } from "../testing/defined";
 
 const uncertain = new HttpError(503, "Unavailable");
 
@@ -12,7 +13,7 @@ describe("Revision coordinator", () => {
       reloadRequired: false,
       operations: [],
     });
-    const read = c.read()!;
+    const read = defined(c.read(), "read");
     expect(c.report).toEqual({
       phase: "read",
       reloadRequired: false,
@@ -22,7 +23,7 @@ describe("Revision coordinator", () => {
     expect(c.report.operations).toEqual([
       { scope: "read", status: "ready", message: "" },
     ]);
-    c.write()!.fail(new Error("Refused"));
+    defined(c.write(), "write").fail(new Error("Refused"));
     expect(c.report.operations).toEqual([
       { scope: "write", status: "error", message: "Refused" },
     ]);
@@ -31,16 +32,16 @@ describe("Revision coordinator", () => {
     const c = new RevisionCoordinator();
     const decision = c.checkpoint();
     expect(decision()).toBe(true);
-    c.read()!.finish();
+    defined(c.read(), "read").finish();
     expect(decision()).toBe(false);
 
     const afterRead = c.checkpoint();
     c.invalidateDecisions();
-    c.read()!.finish();
+    defined(c.read(), "read").finish();
     expect(afterRead()).toBe(false);
 
     const beforeInvalidation = c.checkpoint();
-    c.read()!.finish();
+    defined(c.read(), "read").finish();
     c.invalidateDecisions();
     expect(beforeInvalidation()).toBe(false);
 
@@ -62,20 +63,20 @@ describe("Revision coordinator", () => {
   });
   it("requires a read after an uncertain write, unless the next write is independent", () => {
     const c = new RevisionCoordinator();
-    c.write()!.fail(uncertain);
+    defined(c.write(), "write").fail(uncertain);
     expect(c.reloadRequired()).toBe(true);
     expect(c.write()).toBeNull();
-    const independent = c.write(true)!;
+    const independent = defined(c.write(true), "independent write");
     independent.finish();
     expect(c.reloadRequired()).toBe(true);
-    c.read()!.finish();
+    defined(c.read(), "read").finish();
     expect(c.reloadRequired()).toBe(false);
     expect(c.write()).not.toBeNull();
   });
   it("ignores the outcome of a superseded operation", () => {
     const c = new RevisionCoordinator();
-    const first = c.read()!;
-    const second = c.read()!;
+    const first = defined(c.read(), "read");
+    const second = defined(c.read(), "read");
     first.finish();
     expect(c.phase()).toBe("read");
     first.fail(new Error("Late"));
@@ -85,7 +86,7 @@ describe("Revision coordinator", () => {
   });
   it("forgets a finished read when a write starts", () => {
     const c = new RevisionCoordinator();
-    c.read()!.finish();
+    defined(c.read(), "read").finish();
     c.write();
     expect(c.report.operations).toEqual([
       { scope: "write", status: "pending", message: "" },
@@ -93,7 +94,7 @@ describe("Revision coordinator", () => {
   });
   it("forgets a finished write when a read starts", () => {
     const c = new RevisionCoordinator();
-    c.write()!.finish();
+    defined(c.write(), "write").finish();
     c.read();
     expect(c.report.operations).toEqual([
       { scope: "read", status: "pending", message: "" },
@@ -101,13 +102,13 @@ describe("Revision coordinator", () => {
   });
   it("cancels the current operation and recovery on reset", () => {
     const c = new RevisionCoordinator();
-    c.write()!.fail(uncertain);
-    const read = c.read()!;
+    defined(c.write(), "write").fail(uncertain);
+    const read = defined(c.read(), "read");
     c.reset();
     expect(read.current()).toBe(false);
     expect(c.phase()).toBe("idle");
     expect(c.reloadRequired()).toBe(false);
-    const write = c.write()!;
+    const write = defined(c.write(), "write");
     c.reset();
     expect(write.current()).toBe(false);
   });

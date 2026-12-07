@@ -1,6 +1,7 @@
 import { TestBed } from "@angular/core/testing";
 import { describe, it, expect, vi } from "vitest";
 import { GroupPicker } from "./group-picker";
+import { instance } from "../testing/instance";
 
 describe("Group picker", () => {
   for (const clearOnPick of [false, true]) {
@@ -15,8 +16,7 @@ describe("Group picker", () => {
       fixture.componentInstance.picked.subscribe(selected);
       fixture.componentInstance.valueChange.subscribe(changed);
       await fixture.whenStable();
-      const input: HTMLInputElement =
-        fixture.nativeElement.querySelector("input");
+      const input = instance(fixture.nativeElement.querySelector("input"), HTMLInputElement, "group input");
       input.value = "Research";
       input.dispatchEvent(new Event("input"));
       input.dispatchEvent(
@@ -40,8 +40,7 @@ describe("Group picker", () => {
     const selected = vi.fn();
     fixture.componentInstance.valueChange.subscribe(selected);
     await fixture.whenStable();
-    const input: HTMLInputElement =
-      fixture.nativeElement.querySelector("input");
+    const input = instance(fixture.nativeElement.querySelector("input"), HTMLInputElement, "group input");
     expect(fixture.nativeElement.querySelector("label").htmlFor).toBe(input.id);
     input.value = "User 2";
     input.dispatchEvent(new Event("input"));

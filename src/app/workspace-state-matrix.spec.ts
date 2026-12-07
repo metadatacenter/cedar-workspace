@@ -7,6 +7,7 @@ import { DescriptionEditor } from "./description-editor";
 import { Workspace } from "./workspace";
 import { Resource } from "./resource";
 import { defined } from "../testing/defined";
+import { clickOn } from "../testing/click";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -303,7 +304,7 @@ describe("listing, menu and selection ownership", () => {
         const workspace = fixture.componentInstance;
         api.report.mockReturnValue(pending.promise);
         const button = document.createElement("button");
-        const event = { currentTarget: button } as unknown as MouseEvent;
+        const event = clickOn(button);
         const opening = workspace.toggleMenu(resource("same"), event);
         if (transition === "refresh") await workspace.load(true);
         if (transition === "close")

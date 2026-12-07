@@ -2,6 +2,7 @@ import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, expect, it, vi } from "vitest";
 import { PinBelow } from "./pin-below";
+import { instance } from "../testing/instance";
 
 @Component({
   imports: [PinBelow],
@@ -43,12 +44,8 @@ async function fixture(top = 90, modal = false) {
   const section = f.nativeElement.querySelector("section");
   const shadow = section.attachShadow({ mode: "open" });
   shadow.innerHTML = modal ? '<div role="dialog"><input></div>' : "<input>";
-  const input = shadow.querySelector("input") as HTMLInputElement;
-  vi.spyOn(input, "getBoundingClientRect").mockReturnValue({
-    top,
-    width: 200,
-    height: 21,
-  } as DOMRect);
+  const input = instance(shadow.querySelector("input"), HTMLInputElement, "shadow input");
+  vi.spyOn(input, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 200, 21));
   document.documentElement.scrollTop = 200;
   return { f, input };
 }
@@ -57,7 +54,7 @@ it("reveals the obscured edge of a focused shadow input below both sticky bars",
   const { input } = await fixture();
   input.focus();
   expect(document.documentElement.scrollTop).toBe(183);
-  expect((input.getRootNode() as ShadowRoot).activeElement).toBe(input);
+  expect(instance(input.getRootNode(), ShadowRoot, "shadow root").activeElement).toBe(input);
 });
 it("does not scroll an already visible field", async () => {
   const { input } = await fixture(180);
@@ -73,11 +70,7 @@ it("does not scroll the sticky issue controls themselves", async () => {
   const { f } = await fixture();
   const button = document.createElement("button");
   f.nativeElement.querySelector("main > div").append(button);
-  vi.spyOn(button, "getBoundingClientRect").mockReturnValue({
-    top: 68,
-    width: 200,
-    height: 38,
-  } as DOMRect);
+  vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 68, 200, 38));
   button.focus();
   expect(document.documentElement.scrollTop).toBe(200);
 });
@@ -95,14 +88,10 @@ it("does not scroll identity controls before the issues and removes its listener
 
 it("reveals focus moving between controls within the same shadow root", async () => {
   const { input } = await fixture();
-  const shadow = input.getRootNode() as ShadowRoot;
+  const shadow = instance(input.getRootNode(), ShadowRoot, "shadow root");
   const next = document.createElement("input");
   shadow.append(next);
-  vi.spyOn(next, "getBoundingClientRect").mockReturnValue({
-    top: 90,
-    width: 200,
-    height: 21,
-  } as DOMRect);
+  vi.spyOn(next, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 90, 200, 21));
   input.focus();
   document.documentElement.scrollTop = 200;
   next.focus();

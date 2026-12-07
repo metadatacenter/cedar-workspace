@@ -5,6 +5,7 @@ import { DeletionPlan, FolderDeletionDialog } from "./folder-deletion-dialog";
 import { validDeletionPlan, validDeletionOutcome } from "./deletion-validation";
 import { emptyCounts } from "./selection-deletion";
 import { defined } from "../testing/defined";
+import { dialogRef } from "../testing/dialog";
 
 function inventory(depth = 1): DeletionPlan {
   const items = Array.from({ length: depth + 1 }, (_, i) => ({
@@ -40,9 +41,7 @@ function setup(bulk = false) {
   const host = TestBed.runInInjectionContext(() => new FolderDeletionDialog());
   host.resource = { "@id": "folder-0", resourceType: "folder" };
   if (bulk) host.resources = [host.resource];
-  host.dialog = {
-    nativeElement: { close: vi.fn() },
-  } as unknown as typeof host.dialog;
+  host.dialog = dialogRef();
   return { host, request };
 }
 const corruptions: [string, (plan: DeletionPlan) => unknown][] = [

@@ -7,6 +7,7 @@ import { Resource, ResourceType } from "./resource";
 import { I18n, provideWorkspaceTranslations } from "./i18n";
 import hu from "../assets/i18n/hu.json";
 import { defined } from "../testing/defined";
+import { dialogRef } from "../testing/dialog";
 const resource = (id: string, type: ResourceType = "instance"): Resource => ({
   "@id": id,
   resourceType: type,
@@ -43,13 +44,19 @@ function plan(resources: Resource[], allowed = true): DeletionPlan {
     instancesOutside: 0,
   };
 }
+/** A server's answer, whose body these specs vary beyond what a valid answer holds. */
+interface Reply<T> {
+  data: T;
+  etag?: string | null;
+}
 function setup(plans: Record<string, DeletionPlan> = {}, language: "en" | "hu" = "en") {
-  const request = vi.fn(async (path: string) => ({ data: plans[path] }));
+  const request = vi.fn<
+    (path: string, method?: string, body?: unknown, etag?: string) => Promise<Reply<unknown>>
+  >(async (path) => ({ data: plans[path] }));
   const report = vi.fn(async (r: Resource) => ({ data: r }));
-  const snapshot = vi.fn(async (r: Resource) => ({
-    data: r,
-    etag: '"content-7"',
-  }));
+  const snapshot = vi.fn<(r: Resource, content?: boolean) => Promise<Reply<Resource | undefined>>>(
+    async (r) => ({ data: r, etag: '"content-7"' }),
+  );
   TestBed.configureTestingModule({
     providers: [
       ...provideWorkspaceTranslations(language),
@@ -89,10 +96,10 @@ describe("selection deletion preparation", () => {
     request.mockResolvedValue({
       data: {
         status: "completed",
-        deleted: defined(result.roots[0], "first root").plan!.counts,
+        deleted: defined(result.roots[0]?.plan, "deletion plan").counts,
         remaining: 0,
       },
-    } as never);
+    });
     await service.execute(defined(result.roots[0], "first root"));
     expect(request).toHaveBeenLastCalledWith("/folder/deletion", "POST", {
       token: "token",
@@ -150,7 +157,7 @@ describe("selection deletion preparation", () => {
   });
   it("requires a content ETag and known template reference count", async () => {
     const { service, snapshot } = setup();
-    snapshot.mockResolvedValueOnce({ data: a, etag: null } as never);
+    snapshot.mockResolvedValueOnce({ data: a, etag: null });
     await expect(service.prepare([a])).rejects.toThrow();
     await expect(
       service.prepare([
@@ -167,7 +174,7 @@ describe("selection confirmation", () => {
         "/folder/deletion": plan([folder, nested, a]),
       });
       host.resources = [folder, b, resource("c")];
-      host.dialog = { nativeElement: { close: vi.fn() } } as never;
+      host.dialog = dialogRef();
       await host.load();
       request.mockClear();
       request
@@ -177,7 +184,7 @@ describe("selection confirmation", () => {
             deleted: plan([folder, nested, a]).counts,
             remaining: 0,
           },
-        } as never)
+        })
         .mockRejectedValueOnce(new Error("Lost reply"));
       await host.confirm();
       const confirmed = { ...emptyCounts(), folder: 2, instance: 1 };
@@ -250,7 +257,7 @@ describe("selection confirmation", () => {
     host.resources = [a, b, resource("c")];
     await host.load();
     request
-      .mockResolvedValueOnce({ data: undefined } as never)
+      .mockResolvedValueOnce({ data: undefined })
       .mockRejectedValueOnce(new Error("timeout"));
     await host.confirm();
     expect(request).toHaveBeenCalledTimes(2);
@@ -274,7 +281,7 @@ describe("selection confirmation", () => {
         remaining: 1,
         code: "FOLDER_DELETE_ITEM_CHANGED",
       },
-    } as never);
+    });
     await host.confirm();
     expect(host.outcome()?.deleted.instance).toBe(1);
     expect(request).toHaveBeenCalledTimes(1);
@@ -298,10 +305,10 @@ describe("selection confirmation", () => {
     request.mockImplementation(
       () =>
         new Promise((resolve) => {
-          finish = () => resolve({ data: undefined } as never);
+          finish = () => resolve({ data: undefined });
         }),
     );
-    host.dialog = { nativeElement: { close: vi.fn() } } as never;
+    host.dialog = dialogRef();
     const closed = vi.fn(),
       saved = vi.fn();
     host.closed.subscribe(closed);
@@ -347,11 +354,11 @@ describe("selection deletion rules", () => {
       etag: '"7"',
     });
     await expect(service.prepare([a])).rejects.toThrow(unavailable());
-    snapshot.mockResolvedValueOnce({ data: undefined, etag: '"7"' } as never);
+    snapshot.mockResolvedValueOnce({ data: undefined, etag: '"7"' });
     await expect(service.prepare([a])).rejects.toThrow(unavailable());
     snapshot.mockResolvedValueOnce({ data: a, etag: "  " });
     await expect(service.prepare([a])).rejects.toThrow(unavailable());
-    snapshot.mockResolvedValueOnce({ data: a, etag: null } as never);
+    snapshot.mockResolvedValueOnce({ data: a, etag: null });
     await expect(service.prepare([a])).rejects.toThrow(unavailable());
   });
   it.each([1.5, -1])(

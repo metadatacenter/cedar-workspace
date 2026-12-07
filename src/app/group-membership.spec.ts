@@ -5,6 +5,7 @@ import { Backend, HttpError } from "./backend.service";
 import { Confirmation } from "./confirmation";
 import { Groups, CallerMembership } from "./groups";
 import { userDirectory } from "./principal-pages";
+import { instance } from "../testing/instance";
 
 const group = { "@id": "team", "schema:name": "Team" };
 const otherGroup = { "@id": "other", "schema:name": "Other" };
@@ -54,7 +55,7 @@ async function render(
     host,
     request,
     readMembership,
-    el: fixture.nativeElement as HTMLElement,
+    el: instance(fixture.nativeElement, HTMLElement, "fixture root"),
   };
 }
 
@@ -81,7 +82,9 @@ describe("the caller's group membership", () => {
       // The details are read-only rather than disabled, so a long name can still be focused,
       // scrolled and selected.
       for (const id of ["#group-name", "#group-description"]) {
-        const field = el.querySelector(id) as HTMLInputElement | HTMLTextAreaElement;
+        const field = el.querySelector(id);
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement))
+          throw new Error(`Expected a text field at ${id}`);
         expect(field.readOnly).toBe(true);
         expect(field.disabled).toBe(false);
         expect(field.classList.contains("is-read-only")).toBe(true);
@@ -89,7 +92,7 @@ describe("the caller's group membership", () => {
       expect(el.querySelector(".groups-member-count")).toBeNull();
       expect(el.querySelector(".groups-add-member")).toBeNull();
       expect(host.canAdmin).toBe(false);
-      (el.querySelector("#delete-group-tab") as HTMLButtonElement).click();
+      instance(el.querySelector("#delete-group-tab"), HTMLButtonElement, "Delete tab").click();
       await fixture.whenStable();
       expect(el.textContent).toContain(message);
       expect(el.textContent).toContain(

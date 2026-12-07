@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { validDeletionOutcome, validDeletionPlan } from "./deletion-validation";
 import type { DeletionItem, DeletionPlan } from "./folder-deletion-dialog";
 import { emptyCounts } from "./selection-deletion";
+import type { ResourceType } from "./resource";
 
 const item = (
   overrides: Partial<DeletionItem> & Pick<DeletionItem, "id">,
@@ -18,16 +19,22 @@ const item = (
 });
 const root = item({ id: "root", parentId: null, depth: 0 });
 
+/** An item as the server sends it, before validation, when any field can hold a value of the wrong type. */
+type SentItem = Record<keyof DeletionItem, unknown>;
+const counted = (
+  type: unknown,
+  counts: Record<ResourceType, number>,
+): type is ResourceType => typeof type === "string" && Object.hasOwn(counts, type);
+const number = (value: unknown) => (typeof value === "number" ? value : 0);
+
 /** A plan whose counts and summaries agree with its items, as the server reports them. */
-function plan(
-  items: DeletionItem[],
-  overrides: Record<string, unknown> = {},
-): DeletionPlan {
+function plan<Item extends SentItem>(
+  items: Item[],
+  overrides: Partial<Omit<DeletionPlan, "items">> = {},
+): Omit<DeletionPlan, "items"> & { items: Item[] } {
   const counts = emptyCounts();
-  for (const i of items)
-    if (typeof i.type === "string" && Object.hasOwn(counts, i.type))
-      counts[i.type]++;
-  const instancesOutside = items.reduce((n, i) => n + i.instancesOutside, 0);
+  for (const i of items) if (counted(i.type, counts)) counts[i.type]++;
+  const instancesOutside = items.reduce((n, i) => n + number(i.instancesOutside), 0);
   const restrictedItems = items.filter((i) => !i.deletable).length;
   const protectedFolders = items.filter((i) => i.protectedFolder).length;
   return {
@@ -39,29 +46,29 @@ function plan(
     restrictedItems,
     protectedFolders,
     templatesWithInstances: items.filter(
-      (i) => i.instancesInside + i.instancesOutside > 0,
+      (i) => number(i.instancesInside) + number(i.instancesOutside) > 0,
     ).length,
-    templatesWithOutsideInstances: items.filter((i) => i.instancesOutside > 0)
+    templatesWithOutsideInstances: items.filter((i) => number(i.instancesOutside) > 0)
       .length,
     instancesOutside,
     ...overrides,
-  } as DeletionPlan;
+  };
 }
-const valid = (p: DeletionPlan) => validDeletionPlan(p, "root");
+const valid = (p: unknown) => validDeletionPlan(p, "root");
 
 describe("Deletion plan validation", () => {
   it("accepts a consistent inventory", () => {
     expect(valid(plan([root, item({ id: "a", type: "element" })]))).toBe(true);
   });
 
-  it.each<[string, Partial<DeletionItem>]>([
+  it.each<[string, Partial<SentItem>]>([
     ["a blank identity", { id: " " }],
-    ["a name that is not text", { name: 5 as never }],
+    ["a name that is not text", { name: 5 }],
     ["a blank parent", { parentId: "" }],
-    ["a protection flag that is not a flag", { protectedFolder: 1 as never }],
-    ["a type that is not text", { type: ["element"] as never }],
+    ["a protection flag that is not a flag", { protectedFolder: 1 }],
+    ["a type that is not text", { type: ["element"] }],
   ])("refuses an item with %s", (_name, overrides) => {
-    const child = item({ id: "a", type: "element", ...overrides });
+    const child: SentItem = { ...item({ id: "a", type: "element" }), ...overrides };
     expect(valid(plan([root, child]))).toBe(false);
   });
 

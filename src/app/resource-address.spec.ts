@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { defined } from "../testing/defined";
-import { mintResourceId, mintedResourceId, resourceIri, resourcePathId, resourceSelector, useDeploymentApi, useDeploymentDomain } from "./resource-address";
+import { type Collection, mintResourceId, mintedResourceId, resourceIri, resourcePathId, resourceSelector, useDeploymentApi, useDeploymentDomain } from "./resource-address";
 
 /**
  * The compact address of a folder or artifact, across the deployment's base, the form an identifier
@@ -8,7 +8,7 @@ import { mintResourceId, mintedResourceId, resourceIri, resourcePathId, resource
  * browser may shorten an identity on that base and nothing else, and shortening must round-trip.
  */
 const UUID = "0f1e2d3c-4b5a-4968-8776-655443322110";
-const COLLECTIONS = ["folders", "templates", "template-elements", "template-fields", "template-instances"];
+const COLLECTIONS: Collection[] = ["folders", "templates", "template-elements", "template-fields", "template-instances"];
 const BASES: Record<string, string | null> = {
   "a development deployment": "https://repo.metadatacenter.orgx/",
   "the production deployment": "https://repo.metadatacenter.org/",
@@ -115,21 +115,20 @@ describe("minted identities", () => {
 
   it("mints nothing while the deployment's base is unknown", () => {
     for (const collection of COLLECTIONS)
-      expect(mintResourceId(collection as Parameters<typeof mintResourceId>[0])).toBeNull();
+      expect(mintResourceId(collection)).toBeNull();
   });
 
   it.each(COLLECTIONS)("mints a new %s identity on the deployment's base that shortens like any other", (collection) => {
     useDeploymentApi("https://resource.metadatacenter.orgx");
-    const kind = collection as Parameters<typeof mintResourceId>[0];
-    const first = mintResourceId(kind)!;
-    const second = mintResourceId(kind)!;
+    const first = defined(mintResourceId(collection), "first identity");
+    const second = defined(mintResourceId(collection), "second identity");
     expect(first).toMatch(new RegExp(`^https://repo\\.metadatacenter\\.orgx/${collection}/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`));
     expect(second).not.toBe(first);
     expect(resourceSelector(first)).toBe(`${collection}/${first.split("/").at(-1)}`);
     expect(resourcePathId(first)).toBe(first.split("/").at(-1));
-    expect(mintedResourceId(first, kind)).toBe(true);
+    expect(mintedResourceId(first, collection)).toBe(true);
     for (const other of COLLECTIONS.filter((c) => c !== collection))
-      expect(mintedResourceId(first, other as typeof kind)).toBe(false);
+      expect(mintedResourceId(first, other)).toBe(false);
   });
 
   it.each([

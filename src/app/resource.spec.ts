@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   listingPath,
   resourceLink,
-  Config,
   Resource,
   can,
   openFoldersAbove,
@@ -11,10 +10,11 @@ import {
   title,
   validListing,
 } from "./resource";
-const config = {
+import { testConfig } from "../testing/config";
+const config = testConfig({
   workspaceFrontend: "https://workspace.example",
   templateDesignerFrontend: "https://designer.example",
-} as Config;
+});
 const resource: Resource = {
   "@id": "https://repo.example/templates/a?x=1&y=2",
   resourceType: "template",
@@ -155,8 +155,11 @@ describe("A version's status", () => {
     known: (key: string, fallback: string) =>
       ({ "Status.draft": "Vázlat", "Status.published": "Közzétett" })[key] ?? fallback,
   };
-  const version = (status?: string) =>
-    ({ "@id": "v", resourceType: "template", "bibo:status": status }) as Resource;
+  const version = (status?: string): Resource => ({
+    "@id": "v",
+    resourceType: "template",
+    "bibo:status": status,
+  });
   it("is translated when Workspace knows it, and takes the page's language", () => {
     expect(statusText(version("bibo:draft"), hungarian)).toBe("Vázlat");
     expect(statusLanguage(version("bibo:draft"), hungarian)).toBeNull();
@@ -256,10 +259,10 @@ describe("Listing requests by mode", () => {
 });
 
 describe("Editor links", () => {
-  const hosts = {
+  const hosts = testConfig({
     workspaceFrontend: "https://workspace.example/",
     templateDesignerFrontend: "https://designer.example/",
-  } as Config;
+  });
   const id = "https://repo.example/templates/a";
   const enc = encodeURIComponent(id);
   const link = (resourceType: Resource["resourceType"], populate = false) =>

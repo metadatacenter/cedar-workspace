@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CeeJsonObject } from "cedar-embeddable-editor";
 import { MetadataState, metadataLocation } from "./metadata-state";
+import { defined } from "../testing/defined";
 
 const template: CeeJsonObject = {
   properties: {
@@ -81,7 +82,7 @@ describe("Metadata problem locations", () => {
   });
   it("refuses a pointer into properties that are not an object", () => {
     expect(
-      metadataLocation({ properties: "Title" } as never, "/0"),
+      metadataLocation({ properties: "Title" }, "/0"),
     ).toBeUndefined();
   });
 });
@@ -190,7 +191,7 @@ describe("Server validation findings", () => {
     return s;
   };
   const server = (s: MetadataState) =>
-    s.quality()!.problems.filter((p) => p.origin === "server");
+    defined(s.quality(), "quality report").problems.filter((p) => p.origin === "server");
 
   it("classifies each finding and places it on its field", () => {
     const s = observed();

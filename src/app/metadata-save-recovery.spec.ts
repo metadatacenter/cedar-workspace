@@ -1,6 +1,7 @@
 import {describe, expect, it} from "vitest";
 import type {CeeJsonObject} from "cedar-embeddable-editor";
 import {metadataCreateOutcome, metadataUpdateOutcome, sameStoredRevision} from "./metadata-save-recovery";
+import {parseJson} from "./json-policy";
 const template: CeeJsonObject = {properties: {Visits: {type: "array", items: {
   "@type": "https://schema.metadatacenter.org/core/TemplateElement", properties: {Term: {}},
 }}, Term: {}}};
@@ -135,11 +136,13 @@ describe("Element identity binding", () => {
     ).toBe("unresolved");
   });
   it("skips a declaration that is not an object", () => {
-    expect(outcome({ Broken: null } as never, { Note: "a" }, { Note: "a" })).toBe("saved");
+    expect(outcome({ Broken: null }, { Note: "a" }, { Note: "a" })).toBe("saved");
   });
   it("leaves a stored document that is not an object, or an instance without identity, unresolved", () => {
     const pending = { opened: { "@id": "urn:item" }, submitted: { "@id": "urn:item" }, etag: '"1"' };
-    expect(metadataUpdateOutcome(pending, { data: null as never, etag: '"2"' }, {})).toBe("unresolved");
+    // Workspace reads a stored document as it reads every body, and the server can send null.
+    const stored = parseJson<CeeJsonObject>("null");
+    expect(metadataUpdateOutcome(pending, { data: stored, etag: '"2"' }, {})).toBe("unresolved");
     expect(
       metadataUpdateOutcome({ opened: {}, submitted: {}, etag: '"1"' }, { data: {}, etag: '"2"' }, {}),
     ).toBe("unresolved");

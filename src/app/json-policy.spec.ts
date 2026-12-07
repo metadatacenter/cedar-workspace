@@ -19,7 +19,7 @@ it("stores a recovery draft with numeric JSON tokens intact", () => {
   const store = new MetadataDraftStore(scope, sessionStorage);
   const data = parseJson<CeeJsonObject>(source);
   const value: MetadataDraft = {format: "cedar-workspace-draft", version: 1, scope,
-    draft: {format: "cedar-cee-draft", version: 1} as MetadataDraft["draft"],
+    draft: {format: "cedar-cee-draft", version: 1, template: {}, metadata: {}, drafts: []},
     name: "name", baseline: source, baselineName: "name", saved: data,
     etag: '"1"', reloadRequired: false, uncertainCreation: false};
   store.write(value);

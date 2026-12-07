@@ -7,6 +7,7 @@ import { Resource } from "./resource";
 import { useDeploymentDomain } from "./resource-address";
 import { provideWorkspaceTranslations } from "./i18n";
 import { defined } from "../testing/defined";
+import { instance } from "../testing/instance";
 const minted = (collection: string) =>
   expect.stringMatching(
     new RegExp(`^https://repo\\.example/${collection}/[0-9a-f-]{36}$`),
@@ -51,7 +52,7 @@ describe("Conditional action dialogs", () => {
     d.description = "   ";
     await d.submit();
     // The folder is created under an identity minted for it, so a lost reply can be looked up.
-    const [path, method, body] = api.request.mock.lastCall!;
+    const [path, method, body] = defined(api.request.mock.lastCall, "create");
     expect(body).toEqual({
       "@id": minted("folders"),
       folderId: "parent",
@@ -353,13 +354,13 @@ describe("the Retry control of an action whose outcome is unknown", () => {
       expect(fixture.componentInstance.preparing()).toBe(false),
     );
     fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
+    const page = instance(fixture.nativeElement, HTMLElement, "fixture root");
     const retry = () =>
       [...page.querySelectorAll("button")].filter(
         (button) => button.textContent?.trim() === "Retry",
       );
     const submit = () =>
-      page.querySelector<HTMLButtonElement>("button[type=submit]")!;
+      instance(page.querySelector("button[type=submit]"), HTMLButtonElement, "submit button");
     expect(retry()).toHaveLength(0);
     expect(page.textContent).not.toContain("Use Retry");
     fixture.componentInstance.name = "Results";
@@ -371,7 +372,7 @@ describe("the Retry control of an action whose outcome is unknown", () => {
       "This operation may already have completed. Use Retry to check its result before trying again.",
     );
     expect(submit().disabled).toBe(true);
-    const [, , body] = request.mock.lastCall!;
+    const [, , body] = defined(request.mock.lastCall, "create");
     request.mockRejectedValueOnce(new HttpError(404, "Not found"));
     defined(retry()[0], "Retry control").click();
     await vi.waitFor(() => {
@@ -468,7 +469,7 @@ describe("a dialog action while the deployment's base is unknown", () => {
       name: "Results",
       description: "Results",
     });
-    const page = fixture.nativeElement as HTMLElement;
+    const page = instance(fixture.nativeElement, HTMLElement, "fixture root");
     expect(fixture.componentInstance.inspectionRequired()).toBe(true);
     expect(fixture.componentInstance.settles).toBe(false);
     expect(
@@ -573,7 +574,7 @@ describe("Publish and Create Draft refused by the server", () => {
       expect(fixture.componentInstance.preparing()).toBe(false),
     );
     fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
+    const page = instance(fixture.nativeElement, HTMLElement, "fixture root");
     return {
       fixture,
       request,
@@ -582,7 +583,7 @@ describe("Publish and Create Draft refused by the server", () => {
         [...page.querySelectorAll("button")].filter(
           (button) => button.textContent?.trim() === "Retry",
         ),
-      submit: () => page.querySelector<HTMLButtonElement>("button[type=submit]")!,
+      submit: () => instance(page.querySelector("button[type=submit]"), HTMLButtonElement, "submit button"),
       text: () => page.textContent ?? "",
     };
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { resource, workspaceRig } from "./testing/workspace-fixture";
 import { validResourceReport } from "./resource-report";
+import { clickOn } from "../testing/click";
 const r = resource("item", "template");
 const malformed: unknown[] = [
   null,
@@ -33,9 +34,7 @@ for (const bad of malformed) {
       report.mockResolvedValue({ data: bad });
       if (scope === "detail") await m.host.select(r);
       if (scope === "menu")
-        await m.host.toggleMenu(r, {
-          currentTarget: document.createElement("button"),
-        } as unknown as MouseEvent);
+        await m.host.toggleMenu(r, clickOn(document.createElement("button")));
       await vi.waitFor(() =>
         expect(m.host.error()).toContain("resource details"),
       );
@@ -68,7 +67,7 @@ describe("Resource report fields", () => {
     let node: Record<string, unknown> = { "@id": "leaf" };
     for (let i = 0; i < levels; i++)
       node = { "@id": "level-" + i, [key]: key === "pathInfo" ? [node] : node };
-    return { ...r, [key]: (node as Record<string, unknown>)[key] };
+    return { ...r, [key]: node[key] };
   };
   it("accepts reduced resources sixteen levels deep and refuses one more", () => {
     for (const key of ["pathInfo", "derivedFrom"] as const) {

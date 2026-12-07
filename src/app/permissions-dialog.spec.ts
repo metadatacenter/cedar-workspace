@@ -1,7 +1,7 @@
 import { defined } from "../testing/defined";
 import { Confirmation } from "./confirmation";
 import { TestBed } from "@angular/core/testing";
-import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
   PermissionsDialog,
   Permissions,
@@ -31,20 +31,25 @@ const initial: Permissions = {
   groupPermissions: [],
 };
 
+/** What the server answers a request with. */
+type Reply = { data: unknown; etag?: string };
+type Request = (path: string, method?: string, body?: unknown, etag?: string | null) => Promise<Reply>;
+type Report = (r: Resource) => Promise<{ data: unknown }>;
+
 describe("Permissions dialog", () => {
   let host: PermissionsDialog;
   let api: {
-    request: ReturnType<typeof vi.fn>;
-    report: ReturnType<typeof vi.fn>;
+    request: Mock<Request>;
+    report: Mock<Report>;
     path: () => string;
     config: { groupRestAPI: string };
   };
   beforeEach(async () => {
     api = {
-      report: vi.fn().mockResolvedValue({ data: resource }),
+      report: vi.fn<Report>().mockResolvedValue({ data: resource }),
       path: () => "/templates/artifact",
       config: { groupRestAPI: "https://groups.example" },
-      request: vi.fn(async (path: string) => {
+      request: vi.fn<Request>(async (path) => {
         if (path === userDirectory) return { data: { users: [owner, user] } };
         if (path.endsWith("/groups")) return { data: { groups: [everyone] } };
         return { data: structuredClone(initial), etag: '"revision-1"' };
@@ -172,7 +177,7 @@ describe("Permissions dialog", () => {
       data: { ...initial, userPermissions: [{ user, role: "viewer" }] },
       etag: '"revision-2"',
     });
-    let refresh!: (value: unknown) => void;
+    let refresh!: (value: Reply) => void;
     api.report.mockImplementationOnce(
       () => new Promise((resolve) => (refresh = resolve)),
     );
@@ -348,7 +353,7 @@ describe("Permissions dialog", () => {
     expect(host.title(host.resource)).toBe("Next");
   });
   it("ignores old report responses after a subsequent load", async () => {
-    let resolve!: (value: unknown) => void;
+    let resolve!: (value: Reply) => void;
     api.report.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
     const previous = host.load();
     const next = { ...resource, "@id": "next" };
@@ -360,7 +365,7 @@ describe("Permissions dialog", () => {
     expect(host.current()?.["@id"]).toBe("next");
   });
   it("ignores an old user-directory response after a new load", async () => {
-    let resolve!: (value: unknown) => void;
+    let resolve!: (value: Reply) => void;
     api.request
       .mockImplementationOnce(async () => ({ data: initial, etag: '"old"' }))
       .mockImplementationOnce(async () => ({ data: { groups: [] } }))
@@ -378,7 +383,7 @@ describe("Permissions dialog", () => {
     expect(host.etag).toBe('"next"');
   });
   it("does not update a destroyed dialog when a late read completes", async () => {
-    let resolve!: (value: unknown) => void;
+    let resolve!: (value: Reply) => void;
     api.report.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
     const loading = host.load();
     host.ngOnDestroy();
@@ -416,7 +421,7 @@ describe("Permissions dialog", () => {
     });
     const u = defined(host.grants[0], "grant 0");
     const g = defined(host.grants[1], "grant 1");
-    let resolve!: (value: unknown) => void;
+    let resolve!: (value: Reply) => void;
     api.request.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
     const pending = host.remove(g);
     await vi.waitFor(() => expect(api.request).toHaveBeenCalledTimes(1));
@@ -531,7 +536,7 @@ describe("Permissions dialog", () => {
     await host.remove(grant);
     await host.changeRole(grant, "editor");
     expect(api.request).toHaveBeenCalledTimes(1);
-    let resolve!: (value: unknown) => void;
+    let resolve!: (value: Reply) => void;
     api.report.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
     api.request
       .mockResolvedValueOnce({
@@ -552,9 +557,10 @@ describe("Permissions dialog", () => {
   it("narrows whole user and group extracts and keeps the next ACL revision", async () => {
     const richUser = { ...user, email: "private@example.org" };
     const richGroup = { ...everyone, "schema:description": "All users" };
+    const richOwner = { ...owner, email: "owner@example.org" };
     host.permissions.set({
       ...initial,
-      owner: { ...owner, email: "owner@example.org" } as Principal,
+      owner: richOwner,
       userPermissions: [{ user: richUser, role: "viewer" }],
       groupPermissions: [{ group: richGroup, role: "viewer" }],
     });
@@ -653,9 +659,7 @@ describe("Permissions dialog", () => {
   for (const boundary of ["permissions", "groups", "users", "report"]) {
     for (const bad of [null, {}, [], { "@id": "wrong" }]) {
       it(`rejects malformed ${boundary}: ${JSON.stringify(bad)} atomically and recovers`, async () => {
-        const original = api.request.getMockImplementation()! as (
-          path: string,
-        ) => Promise<unknown>;
+        const original = defined(api.request.getMockImplementation(), "server");
         if (boundary === "report")
           api.report.mockResolvedValueOnce({ data: bad });
         else
@@ -746,7 +750,7 @@ describe("Permissions dialog", () => {
   }
   it("does not let a reload overlap a pending grant write", async () => {
     host.selectPerson("user");
-    let finish!: (value: unknown) => void;
+    let finish!: (value: Reply) => void;
     api.request.mockImplementationOnce(
       () => new Promise((resolve) => (finish = resolve)),
     );

@@ -1,5 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { focusPressedControls } from "./focus-return";
+import { defined } from "../testing/defined";
+import { instance } from "../testing/instance";
 
 // jsdom, like Safari on macOS, focuses nothing that a pointer presses.
 describe("focus of a pressed control", () => {
@@ -10,7 +12,7 @@ describe("focus of a pressed control", () => {
   function page() {
     document.body.innerHTML =
       '<input id="name"><button id="create"><span>Create</span></button><button id="off" disabled>Off</button>';
-    const name = document.getElementById("name") as HTMLInputElement;
+    const name = instance(document.getElementById("name"), HTMLInputElement, "name field");
     name.focus();
     return name;
   }
@@ -23,28 +25,28 @@ describe("focus of a pressed control", () => {
 
   it("focuses a button pressed on its content, before the button's own click handler runs", () => {
     page();
-    const create = document.getElementById("create")!;
+    const create = instance(document.getElementById("create"), HTMLButtonElement, "Create button");
     let seen: Element | null = null;
     create.addEventListener("click", () => (seen = document.activeElement));
-    press(create.querySelector("span")!);
+    press(defined(create.querySelector("span"), "Create button's label"));
     expect(document.activeElement).toBe(create);
     expect(seen).toBe(create);
   });
 
   it("leaves focus where it was for a cancelled press, a drag onto the button and a disabled one", () => {
     const name = page();
-    const create = document.getElementById("create")!;
+    const create = instance(document.getElementById("create"), HTMLButtonElement, "Create button");
     press(create, create, true);
     expect(document.activeElement).toBe(name);
     press(name, create);
     expect(document.activeElement).toBe(name);
-    press(document.getElementById("off")!);
+    press(instance(document.getElementById("off"), HTMLButtonElement, "disabled button"));
     expect(document.activeElement).toBe(name);
   });
 
   it("leaves focus where it was for a click the keyboard or a script made", () => {
     const name = page();
-    const create = document.getElementById("create")!;
+    const create = instance(document.getElementById("create"), HTMLButtonElement, "Create button");
     create.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     expect(document.activeElement).toBe(name);
     create.click();

@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { workspaceRig, resource, deferred } from "./testing/workspace-fixture";
 import { defined } from "../testing/defined";
+import { instance } from "../testing/instance";
 
 for (const transition of ["destroy", "navigate", "none"])
   for (const failure of [true, false])
@@ -61,13 +62,15 @@ it("dims cut items and names them to a screen reader until the cut ends", async 
   const m = await workspaceRig();
   await vi.waitFor(() => expect(m.host.rows()).toHaveLength(1));
   const row = () =>
-    m.fixture.nativeElement.querySelector('[data-resource-id="item"]') as HTMLElement;
+    instance(m.fixture.nativeElement.querySelector('[data-resource-id="item"]'), HTMLElement, "item row");
   m.fixture.detectChanges();
   expect(row().classList).not.toContain("explorer-cut");
   m.host.cutItems.set([resource("item", "template")]);
   m.fixture.detectChanges();
   expect(row().classList).toContain("explorer-cut");
-  expect(row().querySelector("td")!.textContent!.replace(/\s+/g, " ")).toMatch(/item \(\S+\)/);
+  expect(defined(row().querySelector("td")?.textContent, "name cell text").replace(/\s+/g, " ")).toMatch(
+    /item \(\S+\)/,
+  );
   m.host.cutItems.set([]);
   m.fixture.detectChanges();
   expect(row().classList).not.toContain("explorer-cut");
@@ -84,7 +87,7 @@ it("cancels a cut on Escape, unless Escape closes something first", async () => 
   const menu = document.createElement("details");
   menu.append(document.createElement("summary"));
   m.host.cutItems.set([resource("item")]);
-  escape(menu.firstElementChild!);
+  escape(defined(menu.firstElementChild, "menu summary"));
   escape(document.createElement("input"));
   expect(m.host.cutItems()).toHaveLength(1);
   const tooltip = document.body.appendChild(document.createElement("div"));

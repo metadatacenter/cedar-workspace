@@ -6,8 +6,9 @@ import {
   Router,
   convertToParamMap,
   UrlSegment,
+  UrlSegmentGroup,
 } from "@angular/router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
   MetadataEditor,
   metadataKey,
@@ -23,12 +24,20 @@ import { CeeLoader } from "./cee-loader";
 import { provideWorkspaceTranslations } from "./i18n";
 import { useDeploymentDomain } from "./resource-address";
 import { defined } from "../testing/defined";
-import type { CedarEmbeddableEditorElement, CeeJsonObject } from "cedar-embeddable-editor";
+import { isJsonObject, jsonObject } from "../testing/json-object";
+import type { CedarEmbeddableEditorElement } from "cedar-embeddable-editor";
+
+/** What the resource server answers a request with, as the page reads it. */
+interface Reply {
+  data: Record<string, unknown>;
+  etag?: string | null;
+}
+type Request = (path: string, method?: string, body?: unknown, etag?: string | null) => Promise<Reply>;
 
 describe("Modern metadata host", () => {
   let api: {
-    init: ReturnType<typeof vi.fn>;
-    request: ReturnType<typeof vi.fn>;
+    init: Mock<() => Promise<boolean>>;
+    request: Mock<Request>;
     profile: { homeFolderId: string };
   };
   let cee: CedarEmbeddableEditorElement;
@@ -47,17 +56,17 @@ describe("Modern metadata host", () => {
     "schema:description": "Study description",
   };
   // A create is sent under an identity minted on the deployment's base and answered with it.
-  const created = (body: unknown) => String((body as { "@id": string })["@id"]);
+  const created = (body: unknown) => String(jsonObject(body, "created instance")["@id"]);
   const createdPath = /^\/template-instances\/([0-9a-f-]{36})\?folder_id=folder$/;
   beforeEach(() => {
     useDeploymentDomain("example");
     api = {
       init: vi.fn().mockResolvedValue(true),
       profile: { homeFolderId: "home" },
-      request: vi.fn(async (path: string, method = "GET", body?: unknown) => {
+      request: vi.fn<Request>(async (path, method = "GET", body) => {
         if (method !== "GET")
           return {
-            data: { "@id": (body as { "@id"?: string })?.["@id"] ?? "instance-id" },
+            data: { "@id": (isJsonObject(body) ? body["@id"] : undefined) ?? "instance-id" },
             etag: '"i2"',
           };
         if (path === "/templates/template-id")
@@ -101,9 +110,7 @@ describe("Modern metadata host", () => {
       },
     ];
     TestBed.configureTestingModule({ providers });
-    cee = document.createElement(
-      "cedar-embeddable-editor",
-    ) as CedarEmbeddableEditorElement;
+    cee = document.createElement("cedar-embeddable-editor");
     Object.defineProperty(cee, "currentMetadata", {
       value: { Notes: { "@value": "initial" } },
       writable: true,
@@ -139,11 +146,11 @@ describe("Modern metadata host", () => {
   it.each(["saved", "unchanged", "conflict", "read failed", "permission lost", "missing revision", "wrong identity"])(
     "checks an unconfirmed update (%s) without replacing the current form", async outcome => {
       await edit();
-      const original = api.request.getMockImplementation()! as (path: string, method?: string) => Promise<{data: Record<string, unknown>; etag: string}>;
+      const original = defined(api.request.getMockImplementation(), "server");
       let submitted: Record<string, unknown> = {};
       let recovery = false;
       api.request.mockImplementation(async (path, method = "GET", body) => {
-        if (method === "PUT") { submitted = structuredClone(body); throw new Error("Lost reply"); }
+        if (method === "PUT") { submitted = structuredClone(jsonObject(body, "written instance")); throw new Error("Lost reply"); }
         if (!recovery || path.endsWith("/report")) {
           if (recovery && outcome === "permission lost") return {data: {currentUserPermissions: {capabilities: []}}};
           return original(path, method);
@@ -180,14 +187,14 @@ describe("Modern metadata host", () => {
   );
   it("keeps edits made during a recovery read and rejects results after disposal", async () => {
     await edit();
-    const original = api.request.getMockImplementation()! as (path: string, method?: string) => Promise<{data: Record<string, unknown>; etag: string}>;
+    const original = defined(api.request.getMockImplementation(), "server");
     let submitted: Record<string, unknown> = {};
     api.request.mockImplementation(async (path, method = "GET", body) => {
-      if (method === "PUT") {submitted = structuredClone(body); throw new Error("Lost reply");}
+      if (method === "PUT") {submitted = structuredClone(jsonObject(body, "written instance")); throw new Error("Lost reply");}
       return original(path, method);
     });
     await host.save();
-    let release!: (value: unknown) => void;
+    let release!: (value: Reply) => void;
     api.request.mockImplementation((path) => path.endsWith("/report") ? original(path) : new Promise(resolve => {release = resolve;}));
     const checking = host.checkSaveStatus();
     expect(host.checkingSave()).toBe(true);
@@ -200,7 +207,7 @@ describe("Modern metadata host", () => {
     expect(host.state.reloadRequired()).toBe(true);
   });
   it("acknowledges newly minted element IDs only after the recovered values match", async () => {
-    const original = api.request.getMockImplementation()! as (path: string, method?: string) => Promise<{data: Record<string, unknown>; etag: string}>;
+    const original = defined(api.request.getMockImplementation(), "server");
     api.request.mockImplementation(async (path, method = "GET") => path === "/templates/template-id"
       ? {data: {...template, properties: {Element: {"@type": "https://schema.metadatacenter.org/core/TemplateElement", properties: {}}}}}
       : original(path, method));
@@ -208,13 +215,13 @@ describe("Modern metadata host", () => {
     cee.currentMetadata["Element"] = {"@id": null, Answer: {"@value": "Submitted"}};
     const snapshot = structuredClone(cee.currentMetadata);
     const acknowledge = vi.fn((stored) => {
-      (cee.currentMetadata["Element"] as Record<string, unknown>)["@id"] = stored.Element["@id"];
+      jsonObject(cee.currentMetadata["Element"], "element instance")["@id"] = stored.Element["@id"];
       return {...snapshot, Element: stored.Element};
     });
     Object.assign(cee, {captureSave: () => ({metadata: snapshot, needsElementIds: true, acknowledge})});
     let submitted: Record<string, unknown> = {};
     api.request.mockImplementation(async (path, method = "GET", body) => {
-      if (method === "PUT") {submitted = structuredClone(body); throw new Error("Lost reply");}
+      if (method === "PUT") {submitted = structuredClone(jsonObject(body, "written instance")); throw new Error("Lost reply");}
       if (path.endsWith("/report")) return original(path, method);
       return {data: {...submitted, Element: {"@id": "urn:minted", Answer: {"@value": "Submitted"}}}, etag: '\"confirmed\"'};
     });
@@ -227,7 +234,7 @@ describe("Modern metadata host", () => {
   });
   // A form restored after the save, and edited since, refuses the identities the save minted.
   it("adopts a confirmed update whose form refuses its minted element IDs, and stops checking", async () => {
-    const original = api.request.getMockImplementation()! as (path: string, method?: string) => Promise<{data: Record<string, unknown>; etag: string}>;
+    const original = defined(api.request.getMockImplementation(), "server");
     api.request.mockImplementation(async (path, method = "GET") => path === "/templates/template-id"
       ? {data: {...template, properties: {Element: {"@type": "https://schema.metadatacenter.org/core/TemplateElement", properties: {}}}}}
       : original(path, method));
@@ -238,7 +245,7 @@ describe("Modern metadata host", () => {
     Object.assign(cee, {captureSave: () => ({metadata: snapshot, needsElementIds: true, acknowledge})});
     let submitted: Record<string, unknown> = {};
     api.request.mockImplementation(async (path, method = "GET", body) => {
-      if (method === "PUT") {submitted = structuredClone(body); throw new Error("Lost reply");}
+      if (method === "PUT") {submitted = structuredClone(jsonObject(body, "written instance")); throw new Error("Lost reply");}
       if (path.endsWith("/report")) return original(path, method);
       return {data: {...submitted, Element: {"@id": "urn:minted", Answer: {"@value": "Submitted"}}}, etag: '\"confirmed\"'};
     });
@@ -264,13 +271,13 @@ describe("Modern metadata host", () => {
     Object.assign(cee.currentMetadata, {"pav:createdOn": null, "pav:createdBy": null});
     await host.ngAfterViewInit();
     await host.save();
-    const id = created(api.request.mock.lastCall![2]);
+    const id = created(defined(api.request.mock.lastCall, "create")[2]);
     const path = `/template-instances/${id.split("/").at(-1)}`;
-    const original = api.request.getMockImplementation()! as (path: string, method?: string) => Promise<{data: Record<string, unknown>; etag: string}>;
+    const original = defined(api.request.getMockImplementation(), "server");
     let stored: Record<string, unknown> = {};
     api.request.mockImplementation(async (requested, method = "GET", body) => {
       if (method === "PUT") {
-        stored = {...structuredClone(body), "pav:createdOn": "2026-12-06T10:00:00-08:00",
+        stored = {...structuredClone(jsonObject(body, "written instance")), "pav:createdOn": "2026-12-06T10:00:00-08:00",
           "pav:createdBy": "https://metadatacenter.org/users/owner", "pav:lastUpdatedOn": "2026-12-06T10:05:00-08:00"};
         throw new HttpError(0, "Lost reply");
       }
@@ -291,7 +298,7 @@ describe("Modern metadata host", () => {
   });
   it.each([401,403])("rechecks access after %s without replacing the refused metadata draft", async status => {
     await edit();
-    const original = api.request.getMockImplementation()! as (path: string, method?: string) => Promise<{data: Record<string, unknown>; etag: string}>;
+    const original = defined(api.request.getMockImplementation(), "server");
     let allowed = false;
     api.request.mockImplementation(async (path, method = "GET") => {
       if (method === "PUT") throw new HttpError(status, "Access refused");
@@ -384,9 +391,7 @@ describe("Modern metadata host", () => {
     expect(host.name).toBe("Study – metaadatok");
   });
   it("loads an instance and its template into a read-only editor for viewers", async () => {
-    const original = api.request.getMockImplementation()! as (
-      path: string,
-    ) => Promise<unknown>;
+    const original = defined(api.request.getMockImplementation(), "server");
     api.request.mockImplementation(async (path) =>
       path.endsWith("/report")
         ? {
@@ -425,13 +430,11 @@ describe("Modern metadata host", () => {
     expect(host.dirty()).toBe(false);
   });
   it("preserves the description through creation, subsequent saves and reopening", async () => {
-    let stored: CeeJsonObject = {};
-    const original = api.request.getMockImplementation()! as (
-      path: string, method?: string, body?: unknown,
-    ) => Promise<{ data: CeeJsonObject; etag: string }>;
+    let stored: Record<string, unknown> = {};
+    const original = defined(api.request.getMockImplementation(), "server");
     api.request.mockImplementation(async (path, method = "GET", body) => {
       if (method === "PUT") {
-        stored = structuredClone(body);
+        stored = structuredClone(jsonObject(body, "written instance"));
         return { data: { "@id": stored["@id"] }, etag: '"saved"' };
       }
       if (path.startsWith("/template-instances/") && !path.endsWith("/report"))
@@ -461,7 +464,7 @@ describe("Modern metadata host", () => {
     host.ngOnDestroy();
     Object.assign(cee, { currentMetadata: structuredClone(stored) });
     route.snapshot.paramMap = convertToParamMap({
-      mode: "edit", id: String(stored["@id"]).split("/").pop()!,
+      mode: "edit", id: defined(String(stored["@id"]).split("/").pop(), "instance key"),
     });
     host = TestBed.runInInjectionContext(() => new MetadataEditor());
     host.editorHost = new ElementRef(document.createElement("div"));
@@ -473,9 +476,7 @@ describe("Modern metadata host", () => {
   });
   it.each(["", "Imported instance description"])(
     "preserves the stored description %j when saving", async description => {
-      const original = api.request.getMockImplementation()! as (
-        path: string, method?: string, body?: unknown,
-      ) => Promise<{ data: CeeJsonObject; etag: string }>;
+      const original = defined(api.request.getMockImplementation(), "server");
       api.request.mockImplementation(async (path, method = "GET", body) => {
         const reply = await original(path, method, body);
         if (path === "/template-instances/instance-id" && method === "GET")
@@ -491,7 +492,7 @@ describe("Modern metadata host", () => {
       });
       await edit();
       await host.save();
-      const submitted = api.request.mock.lastCall![2];
+      const submitted = jsonObject(defined(api.request.mock.lastCall, "save")[2], "submitted instance");
       expect(submitted["schema:description"]).toBe(description);
       expect(Object.hasOwn(submitted, "schema:description")).toBe(true);
     },
@@ -501,7 +502,7 @@ describe("Modern metadata host", () => {
     cee.currentMetadata["schema:description"] = "";
     const input = cee.templateObject;
     await host.save();
-    const [path, method, body, etag] = api.request.mock.lastCall!;
+    const [path, method, body, etag] = defined(api.request.mock.lastCall, "create");
     const uuid = createdPath.exec(path)?.[1];
     expect(uuid).toBeDefined();
     expect([method, etag]).toEqual(["PUT", null]);
@@ -525,7 +526,7 @@ describe("Modern metadata host", () => {
     );
     await host.save();
     expect(api.request.mock.lastCall?.[3]).toBe('"i3"');
-    expect(api.request.mock.lastCall?.[2]["schema:description"]).toBe("Study description");
+    expect(jsonObject(api.request.mock.lastCall?.[2], "submitted instance")["schema:description"]).toBe("Study description");
     expect(cee.templateObject).toBe(input);
     expect(cee.templateAndInstanceObject).toBeUndefined();
   });
@@ -574,12 +575,12 @@ describe("Modern metadata host", () => {
       let stored: Record<string, unknown> | undefined;
       api.request.mockImplementation(async (path, method = "GET", body) => {
         if (method === "PUT") {
-          stored = {...structuredClone(body), Element: {"@id": "urn:element"}};
+          stored = {...structuredClone(jsonObject(body, "written instance")), Element: {"@id": "urn:element"}};
           throw new HttpError(503, "No reply");
         }
         if (path.endsWith("/report"))
           return {data: {currentUserPermissions: {capabilities: ["updateResource"]}}, etag: '"g1"'};
-        if (path.startsWith("/template-instances/")) return {data: stored, etag: '"1"'};
+        if (path.startsWith("/template-instances/")) return {data: defined(stored, "stored instance"), etag: '"1"'};
         return {data: template, etag: '"t1"'};
       });
       await host.save();
@@ -593,7 +594,7 @@ describe("Modern metadata host", () => {
       expect(cee.currentMetadata["Notes"]).toEqual({"@value": "newer edit"});
       expect(host.dirty()).toBe(true);
       expect(address).toHaveBeenLastCalledWith(
-        expect.stringContaining("/instances/edit/" + String(stored!["@id"]).split("/").at(-1) + "?"),
+        expect.stringContaining("/instances/edit/" + String(defined(stored, "stored instance")["@id"]).split("/").at(-1) + "?"),
         {replaceUrl: true},
       );
       // Identities that cannot be bound leave a reload to do before the next save.
@@ -642,7 +643,7 @@ describe("Modern metadata host", () => {
       Object.assign(host, {template: {...template, properties: {Element: {
         "@type": "https://schema.metadatacenter.org/core/TemplateElement", properties: {},
       }}}});
-      const original = api.request.getMockImplementation()! as (path: string) => Promise<unknown>;
+      const original = defined(api.request.getMockImplementation(), "server");
       cee.currentMetadata["Element"] = {"@id": null};
       const snapshot = structuredClone(cee.currentMetadata);
       const acknowledge = vi.fn(stored => {
@@ -656,7 +657,7 @@ describe("Modern metadata host", () => {
       api.request.mockImplementation(async (path, method = "GET", body) => {
         if (method === "PUT") {
           writes++;
-          stored = {...structuredClone(body), Element: {"@id": "urn:minted"}};
+          stored = {...structuredClone(jsonObject(body, "written instance")), Element: {"@id": "urn:minted"}};
           return {data: {"@id": "instance-id"}, etag: '"saved"'};
         }
         if (path.endsWith("/report")) return outcome === "permission lost"
@@ -688,7 +689,7 @@ describe("Modern metadata host", () => {
     let stored: Record<string, unknown> = {};
     api.request.mockImplementation(async (path, method = "GET", body) => {
       if (method === "PUT") {
-        stored = structuredClone(body);
+        stored = structuredClone(jsonObject(body, "written instance"));
         return {data: {"@id": "instance-id"}, etag: null};
       }
       return path.endsWith("/report")
@@ -707,9 +708,7 @@ describe("Modern metadata host", () => {
   it.each(["", "Imported instance description"])(
     "preserves the loaded description %j across field edits and sparse acknowledgements",
     async (description) => {
-      const original = api.request.getMockImplementation()! as (
-        path: string, method?: string,
-      ) => Promise<{data: Record<string, unknown>; etag: string}>;
+      const original = defined(api.request.getMockImplementation(), "server");
       api.request.mockImplementation(async (path, method = "GET") => {
         const reply = await original(path, method);
         if (method === "GET" && path === "/template-instances/instance-id")
@@ -769,7 +768,7 @@ describe("Modern metadata host", () => {
       etag: '"i2"',
     });
     await host.save();
-    expect(api.request.mock.lastCall?.[2]?.["schema:name"]).toBe(`${typed} renamed`);
+    expect(jsonObject(api.request.mock.lastCall?.[2], "submitted instance")["schema:name"]).toBe(`${typed} renamed`);
     expect(host.dirty()).toBe(false);
     host.name = `${typed} renamed`;
     host.changed();
@@ -777,7 +776,7 @@ describe("Modern metadata host", () => {
   });
   it("keeps edits made while a save is pending dirty and prevents double submission", async () => {
     await edit();
-    let resolve!: (value: { data: object; etag: string }) => void;
+    let resolve!: (value: Reply) => void;
     api.request.mockImplementation(
       () => new Promise((done) => (resolve = done)),
     );
@@ -804,7 +803,7 @@ describe("Modern metadata host", () => {
           let settle!: () => void;
           api.request.mockImplementation((path, method = "GET", body) => {
             if (method === "PUT" || method === "POST") {
-              stored = structuredClone(body);
+              stored = structuredClone(jsonObject(body, "written instance"));
               return new Promise((resolve, reject) => {
                 settle = () => lostReply
                   ? reject(new HttpError(503, "Lost reply"))
@@ -1008,7 +1007,7 @@ describe("Modern metadata host", () => {
     vi.spyOn(TestBed.inject(Confirmation), "confirm").mockResolvedValue(false);
     expect(await host.mayLeave()).toBe(false);
     const event = new Event("beforeunload", { cancelable: true });
-    host.beforeUnload(event as BeforeUnloadEvent);
+    host.beforeUnload(event);
     expect(event.defaultPrevented).toBe(true);
     vi.mocked(TestBed.inject(Confirmation).confirm).mockResolvedValue(true);
     expect(await host.mayLeave()).toBe(true);
@@ -1046,10 +1045,10 @@ describe("Modern metadata host", () => {
       "id",
     ].map((s) => new UrlSegment(s, {}));
     expect(
-      metadataRoute(segments, {} as never, {} as never)?.posParams?.["id"]?.path,
+      metadataRoute(segments, new UrlSegmentGroup([], {}), {})?.posParams?.["id"]?.path,
     ).toBe("https://repo.example/instances/id");
     expect(
-      metadataRoute([new UrlSegment("groups", {})], {} as never, {} as never),
+      metadataRoute([new UrlSegment("groups", {})], new UrlSegmentGroup([], {}), {}),
     ).toBeNull();
   });
 });

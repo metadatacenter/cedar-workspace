@@ -6,6 +6,7 @@ import { HttpError } from "./backend.service";
 import { metadataRig } from "./testing/metadata-fixture";
 import { deferred } from "./testing/workspace-fixture";
 import { defined } from "../testing/defined";
+import { jsonObject } from "../testing/json-object";
 import {
   Command,
   commands,
@@ -89,13 +90,14 @@ async function replay(mode: "create" | "edit", history: Command[]) {
   rig.revision('"v1"');
   // The initial edit fixture was read before its revision was changed above.
   if (mode === "edit") revision = '"revision"';
-  const originalRequest = rig.request.getMockImplementation()!;
+  const originalRequest = defined(rig.request.getMockImplementation(), "server");
   rig.request.mockImplementation((path, method = "GET", payload, etag) => {
     if (method === "GET") return originalRequest(path, method, payload, etag);
     const reply = deferred<Reply>();
     expect(method, "creates and updates both write to an identity").toBe("PUT");
     expect(etag, "write uses last acknowledged/read revision").toBe(revision);
-    const id = String((payload as Record<string, unknown>)?.["@id"]);
+    const body = jsonObject(payload, "written instance");
+    const id = String(body["@id"]);
     if (saved)
       expect(path, "an update writes to the acknowledged identity").toBe(
         "/template-instances/" + serverId.split("/").at(-1),
@@ -111,11 +113,11 @@ async function replay(mode: "create" | "edit", history: Command[]) {
       );
     }
     expect(
-      (payload as Record<string, unknown>)?.["schema:name"],
+      body["schema:name"],
       "write snapshots the current name",
     ).toBe(draft.name.trim());
     expect(
-      (payload as Record<string, unknown>)?.["Value"],
+      body["Value"],
       "write snapshots the current field value",
     ).toEqual({ "@value": draft.value });
     writes.push({
@@ -134,7 +136,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
       Object.assign(TestBed.inject(ActivatedRoute).snapshot, {
         paramMap: convertToParamMap({
           mode: "edit",
-          id: serverId.split("/").at(-1)!,
+          id: defined(serverId.split("/").at(-1), "instance key"),
         }),
       });
       return true;
@@ -260,7 +262,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
         if (accepted) {
           saving = true;
           generation++;
-          writes.at(-1)!.task = task;
+          defined(writes.at(-1), "write").task = task;
         } else await task;
       } else if (command.op === 3 && writes.length) {
         await finishWrite(command.a % writes.length, command.b % 7);
@@ -285,7 +287,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
           "only a discardable dirty draft asks confirmation",
         ).toBe(Number(eligible && dirty));
         if (decisions.length > before)
-          Object.assign(decisions.at(-1)!, { action, task });
+          Object.assign(defined(decisions.at(-1), "decision"), { action, task });
         else {
           await vi.runAllTimersAsync();
           const result = await task;

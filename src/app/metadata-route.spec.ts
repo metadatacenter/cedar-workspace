@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { Route, UrlSegment, UrlSegmentGroup } from "@angular/router";
+import { UrlSegment, UrlSegmentGroup } from "@angular/router";
 import { metadataRoute } from "./metadata-route";
 
 const match = (...paths: string[]) =>
   metadataRoute(
     paths.map((path) => new UrlSegment(path, {})),
     new UrlSegmentGroup([], {}),
-    {} as Route,
+    {},
   );
 
 describe("Metadata editor route", () => {

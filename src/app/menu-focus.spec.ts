@@ -2,6 +2,8 @@ import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { describe, expect, it } from "vitest";
 import { CloseOnFocusOut, focusLeaves } from "./menu-focus";
+import { defined } from "../testing/defined";
+import { instance } from "../testing/instance";
 
 @Component({
   imports: [CloseOnFocusOut],
@@ -24,13 +26,13 @@ describe("closing a menu when focus leaves it", () => {
   function render() {
     const fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
+    const el = instance(fixture.nativeElement, HTMLElement, "fixture root");
     return {
-      menu: el.querySelector("details")!,
-      first: el.querySelector('a[href="/one"]')!,
-      second: el.querySelector('a[href="/two"]')!,
-      before: el.querySelector<HTMLElement>("#before")!,
-      after: el.querySelector<HTMLElement>("#after")!,
+      menu: defined(el.querySelector("details"), "menu"),
+      first: defined(el.querySelector('a[href="/one"]'), "first link"),
+      second: defined(el.querySelector('a[href="/two"]'), "second link"),
+      before: instance(el.querySelector("#before"), HTMLButtonElement, "button before the menu"),
+      after: instance(el.querySelector("#after"), HTMLButtonElement, "button after the menu"),
     };
   }
   it("closes when focus moves past either end of the menu", () => {
@@ -38,7 +40,7 @@ describe("closing a menu when focus leaves it", () => {
     leave(first, after);
     expect(menu.open).toBe(false);
     menu.open = true;
-    leave(menu.querySelector("summary")!, before);
+    leave(defined(menu.querySelector("summary"), "menu summary"), before);
     expect(menu.open).toBe(false);
   });
   it("stays open while focus moves within the menu", () => {
