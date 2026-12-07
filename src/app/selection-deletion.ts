@@ -137,7 +137,7 @@ export class SelectionDeletion {
       });
       items.push({
         id: resource["@id"],
-        name: title({ ...resource, ...snapshot.data }),
+        name: title({ ...resource, ...snapshot.data }, this.i18n.t("Common.Untitled")),
         type: resource.resourceType,
         parentId: null,
         depth: 0,

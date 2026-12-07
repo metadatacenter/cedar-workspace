@@ -7,6 +7,9 @@ import {
   validMoveTarget,
 } from "./resource-moves";
 import { Resource } from "./resource";
+import { provideWorkspaceTranslations } from "./i18n";
+import en from "../assets/i18n/en.json";
+import hu from "../assets/i18n/hu.json";
 const item = (id: string): Resource => ({
   "@id": id,
   resourceType: "instance",
@@ -257,3 +260,30 @@ describe("move destinations", () => {
     expect(validMoveTarget([item("a")], folder("target"))).toBe(false);
   });
 });
+
+// A message about an item with no name calls it Untitled in the person's language.
+for (const [language, words] of [["en", en], ["hu", hu]] as const)
+  describe(`move refusals name an untitled item (${language})`, () => {
+    it.each(["permission", "location"])("when the refusal concerns its %s", async (reason) => {
+      const report = vi.fn(async (r: Resource) => ({
+        data:
+          reason === "permission"
+            ? { ...r, currentUserPermissions: { capabilities: [] } }
+            : { ...r, pathInfo: [] },
+      }));
+      TestBed.configureTestingModule({
+        providers: [
+          ...provideWorkspaceTranslations(language),
+          {
+            provide: Backend,
+            useValue: { request: vi.fn().mockResolvedValue({ data: target }), report, snapshot: vi.fn() },
+          },
+        ],
+      });
+      await expect(TestBed.inject(ResourceMoves).move([item("a")], "target")).rejects.toThrow(
+        words.Common.Untitled +
+          ": " +
+          (reason === "permission" ? words.Explorer.MoveDenied : words.Explorer.MoveLocationUnavailable),
+      );
+    });
+  });

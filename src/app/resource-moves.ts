@@ -21,6 +21,10 @@ export function validMoveTarget(resources: Resource[], target: Resource) {
 export class ResourceMoves {
   private api = inject(Backend);
   private i18n = inject(I18n);
+  /** The name a message gives an item, which says Untitled in the person's language for none. */
+  private name(resource: Resource) {
+    return title(resource, this.i18n.t("Common.Untitled"));
+  }
   async move(resources: Resource[], targetId: string) {
     const moved: string[] = [],
       failed: { resource: Resource; message: string }[] = [];
@@ -37,7 +41,7 @@ export class ResourceMoves {
         const report = (await this.api.report(resource)).data;
         if (!can(report, "moveResource"))
           throw new Error(
-            title(resource) + ": " + this.i18n.t("Explorer.MoveDenied"),
+            this.name(resource) + ": " + this.i18n.t("Explorer.MoveDenied"),
           );
         const path = report.pathInfo;
         const parent =
@@ -49,7 +53,7 @@ export class ResourceMoves {
             : undefined;
         if (!parent)
           throw new Error(
-            title(resource) +
+            this.name(resource) +
               ": " +
               this.i18n.t("Explorer.MoveLocationUnavailable"),
           );

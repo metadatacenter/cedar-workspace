@@ -5,6 +5,7 @@ import { SelectionDeletion, emptyCounts } from "./selection-deletion";
 import { FolderDeletionDialog, DeletionPlan } from "./folder-deletion-dialog";
 import { Resource, ResourceType } from "./resource";
 import { I18n, provideWorkspaceTranslations } from "./i18n";
+import hu from "../assets/i18n/hu.json";
 const resource = (id: string, type: ResourceType = "instance"): Resource => ({
   "@id": id,
   resourceType: type,
@@ -41,7 +42,7 @@ function plan(resources: Resource[], allowed = true): DeletionPlan {
     instancesOutside: 0,
   };
 }
-function setup(plans: Record<string, DeletionPlan> = {}) {
+function setup(plans: Record<string, DeletionPlan> = {}, language: "en" | "hu" = "en") {
   const request = vi.fn(async (path: string) => ({ data: plans[path] }));
   const report = vi.fn(async (r: Resource) => ({ data: r }));
   const snapshot = vi.fn(async (r: Resource) => ({
@@ -50,7 +51,7 @@ function setup(plans: Record<string, DeletionPlan> = {}) {
   }));
   TestBed.configureTestingModule({
     providers: [
-      ...provideWorkspaceTranslations("en"),
+      ...provideWorkspaceTranslations(language),
       {
         provide: Backend,
         useValue: {
@@ -389,6 +390,11 @@ describe("selection deletion rules", () => {
     ]);
     // The inventory combines separate plans; only each folder's own plan carries a token.
     expect(prepared.inventory.token).toBe("");
+  });
+  it("lists an item with no name as Untitled in the person's language", async () => {
+    const { service } = setup({}, "hu");
+    const prepared = await service.prepare([{ ...a, "schema:name": "" }]);
+    expect(prepared.inventory.items[0].name).toBe(hu.Common.Untitled);
   });
   it("summarizes protected folders and templates with instances across the selection", async () => {
     const p = plan(
