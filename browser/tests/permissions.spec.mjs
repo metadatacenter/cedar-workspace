@@ -234,6 +234,26 @@ for (const width of [1440, 375]) {
   }
 }
 
+// A narrow layout hides the column headings, so each owner checkbox is labelled Owner, in the
+// person's language. A screen reader has the heading, so the label is not read again.
+for (const [language, label, menu, actions, title] of [
+  ["en-US", "Owner", "Permissions…", "Actions for Study metadata", "Permissions"],
+  ["hu-HU", "Tulajdonos", "Jogosultságok…", "Műveletek: Study metadata", "Jogosultságok"],
+])
+  test(`the narrow layout labels each owner checkbox once (${language})`, async ({ page, api }) => {
+    await page.addInitScript((language) => Object.defineProperty(navigator, "languages", { get: () => [language] }), language);
+    await page.setViewportSize({ width: 375, height: 950 });
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: actions, exact: true }).click();
+    await page.locator(".resource-menu").getByRole("button", { name: menu, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: title, exact: true });
+    const cell = dialog.locator('.owner-cell[role="cell"]').first();
+    await expect(cell).toBeVisible();
+    expect(await cell.evaluate((c) => getComputedStyle(c, "::before").content)).toBe(`"${label}" / ""`);
+    const snapshot = await cell.ariaSnapshot();
+    expect(snapshot.split("\n")[0]).not.toContain(label);
+  });
+
 test("caller summary follows a saved self-demotion and clears after a failed access refresh", async ({ page, api }) => {
   let access = { role: "manager", owner: false, capabilities: ["readResource", "manageGrants"] };
   let failed = false;

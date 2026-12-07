@@ -267,8 +267,10 @@ footer button {
   .owner-cell {
     gap: var(--cedar-space-2);
   }
+  // The column's heading, which a narrow layout hides, shown beside each owner checkbox. The empty
+  // alternative text keeps a screen reader, which has the heading, from reading it again.
   .owner-cell::before {
-    content: "Owner";
+    content: attr(data-label) / "";
     color: var(--cedar-text-muted);
     font-size: var(--cedar-font-size);
   }
