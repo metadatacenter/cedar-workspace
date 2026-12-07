@@ -212,3 +212,15 @@ for (const rootDepth of [3, 12]) {
     await expect(dialog).not.toBeVisible(); expect(attempts).toBe(1);
   });
 }
+test('a window resize leaves the open inventory open and focus where it was', async ({page, api}) => {
+  const dialog = await openFolderDeletion(page, deletionPlan);
+  await dialog.getByText('View complete inventory', {exact: true}).click();
+  const inventory = dialog.locator('.deletion-inventory');
+  await inventory.focus();
+  const size = page.viewportSize();
+  await page.setViewportSize({width: size.width - 120, height: size.height});
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(dialog.locator('details')).toHaveJSProperty('open', true);
+  await expect(inventory).toBeFocused();
+  await expect(dialog.getByRole('row', {name: /Record two/})).toBeVisible();
+});

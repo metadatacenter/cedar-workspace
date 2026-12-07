@@ -835,17 +835,31 @@ export class Workspace {
     )
       this.menu.set(null);
   }
-  @HostListener("window:resize")
-  @HostListener("document:keydown.escape")
-  escapeMenu() {
+  @HostListener("window:resize") resized() {
     this.viewportWidth.set(window.innerWidth);
-    if (this.menu()) this.menuTrigger?.focus();
+    this.closeMenus(false);
+  }
+  @HostListener("document:keydown.escape") escapeMenu() {
+    this.closeMenus(true);
+  }
+  /**
+   * Close the artifact menu and the New menu, whose places were measured for the window as it was.
+   * Escape returns focus to the button that opened a menu. A resize does so only when focus was
+   * inside the menu, which would otherwise leave it on the page, and leaves it anywhere else alone.
+   * Other disclosures, such as a deletion dialog's inventory, stay as the person left them, and the
+   * header closes its own menus.
+   */
+  private closeMenus(escape: boolean) {
+    const active = document.activeElement;
+    const rowMenu = this.host.nativeElement.querySelector(".resource-menu");
+    if (this.menu() && (escape || rowMenu?.contains(active))) this.menuTrigger?.focus();
     this.menu.set(null);
     this.host.nativeElement
-      .querySelectorAll<HTMLDetailsElement>("details[open]")
+      .querySelectorAll<HTMLDetailsElement>(".new-menu[open]")
       .forEach((menu) => {
+        const inside = menu.contains(active);
         menu.open = false;
-        menu.querySelector<HTMLElement>("summary")?.focus();
+        if (escape || inside) menu.querySelector<HTMLElement>("summary")?.focus();
       });
   }
   menuKey(event: KeyboardEvent) {
