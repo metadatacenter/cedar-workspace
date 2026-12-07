@@ -369,7 +369,14 @@ it("closes a completed deletion without rendering a stopped outcome", async () =
   });
   host.saved.subscribe(saved);
   await host.confirm();
-  expect(saved).toHaveBeenCalledOnce();
+  expect(saved).toHaveBeenCalledExactlyOnceWith([
+    "folder",
+    "folder",
+    "instance-1",
+    "instance-2",
+    "instance-3",
+    "instance-4",
+  ]);
 });
 
 // A row's check states its number of outside instances only when that is what it reports.

@@ -55,3 +55,59 @@ for (const [listing, value] of [
     expect(paste.defaultPrevented).toBe(listing === "folderId");
     m.fixture.destroy();
   });
+
+it("dims cut items and names them to a screen reader until the cut ends", async () => {
+  const m = await workspaceRig();
+  await vi.waitFor(() => expect(m.host.rows()).toHaveLength(1));
+  const row = () =>
+    m.fixture.nativeElement.querySelector('[data-resource-id="item"]') as HTMLElement;
+  m.fixture.detectChanges();
+  expect(row().classList).not.toContain("explorer-cut");
+  m.host.cutItems.set([resource("item", "template")]);
+  m.fixture.detectChanges();
+  expect(row().classList).toContain("explorer-cut");
+  expect(row().querySelector("td")!.textContent!.replace(/\s+/g, " ")).toMatch(/item \(\S+\)/);
+  m.host.cutItems.set([]);
+  m.fixture.detectChanges();
+  expect(row().classList).not.toContain("explorer-cut");
+  m.fixture.destroy();
+});
+
+it("cancels a cut on Escape, unless Escape closes something first", async () => {
+  const m = await workspaceRig();
+  const escape = (target: Element) => {
+    const event = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    Object.defineProperty(event, "target", { value: target });
+    m.host.explorerKeys(event);
+  };
+  const menu = document.createElement("details");
+  menu.append(document.createElement("summary"));
+  m.host.cutItems.set([resource("item")]);
+  escape(menu.firstElementChild!);
+  escape(document.createElement("input"));
+  expect(m.host.cutItems()).toHaveLength(1);
+  const tooltip = document.body.appendChild(document.createElement("div"));
+  tooltip.setAttribute("role", "tooltip");
+  escape(document.createElement("div"));
+  expect(m.host.cutItems()).toHaveLength(1);
+  tooltip.remove();
+  escape(document.createElement("div"));
+  expect(m.host.cutItems()).toEqual([]);
+  m.fixture.destroy();
+});
+
+it("takes deleted items out of the cut", async () => {
+  const m = await workspaceRig();
+  const cut = () => m.host.cutItems().map((r) => r["@id"]);
+  m.host.cutItems.set([resource("a"), resource("b"), resource("c")]);
+  m.host.dialog.set({ action: "delete", resource: resource("a"), folder: "home" });
+  m.host.saved();
+  expect(cut()).toEqual(["b", "c"]);
+  m.host.dialog.set({ action: "rename", resource: resource("b"), folder: "home" });
+  m.host.saved();
+  expect(cut()).toEqual(["b", "c"]);
+  // A deleted folder takes its contents with it.
+  m.host.forgetCut(["folder", "c"]);
+  expect(cut()).toEqual(["b"]);
+  m.fixture.destroy();
+});

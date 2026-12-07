@@ -65,6 +65,11 @@
   outline-offset: -(tokens.$focus-ring-offset);
   background: var(--cedar-status-success-surface) !important;
 }
+/* A cut item's icon fades until a paste moves the item, as a file manager shows a cut. The name
+   keeps its contrast. */
+.explorer-cut .resource-icon {
+  opacity: var(--cedar-control-disabled-opacity);
+}
 body.explorer-dragging,
 body.explorer-dragging * {
   cursor: not-allowed !important;

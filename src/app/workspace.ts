@@ -331,7 +331,15 @@ export class Workspace {
     this.changeDetector.detectChanges();
   }
   readonly moving = signal(false);
+  /** The items Ctrl+X cut, which the next paste moves. The listing dims them until then. */
   readonly cutItems = signal<Resource[]>([]);
+  readonly cutIds = computed(() => new Set(this.cutItems().map((r) => r["@id"])));
+  /** Takes deleted items out of the cut, so a later paste does not try to move them. */
+  forgetCut(ids: Iterable<string>) {
+    const deleted = new Set(ids);
+    if (this.cutItems().some((r) => deleted.has(r["@id"])))
+      this.cutItems.update((items) => items.filter((r) => !deleted.has(r["@id"])));
+  }
   openSelectionDeletion(event: Event) {
     this.reviewDeletion(this.selection(), event.currentTarget as HTMLElement);
   }
@@ -1018,11 +1026,19 @@ export class Workspace {
     return !this.params.has("search") && !this.params.has("sharing") && !this.params.has("viewMode");
   }
   explorerKeys(event: KeyboardEvent) {
-    if (
-      (event.target as Element).closest("input,textarea,select") ||
-      !(event.metaKey || event.ctrlKey)
-    )
+    const target = event.target as Element;
+    if (target.closest("input,textarea,select")) return;
+    // Escape cancels a cut, unless it closes a menu, a dialog or a help first.
+    if (event.key === "Escape") {
+      if (
+        this.cutItems().length &&
+        !target.closest("details,dialog") &&
+        !document.querySelector('[role="tooltip"], .resource-menu')
+      )
+        this.cutItems.set([]);
       return;
+    }
+    if (!(event.metaKey || event.ctrlKey)) return;
     if (event.key.toLowerCase() === "x") {
       event.preventDefault();
       this.cutSelection();
@@ -1386,7 +1402,9 @@ export class Workspace {
    * when the selection bin deleted them, and the dialog's resource otherwise.
    */
   saved(resources?: Resource[]) {
-    const resource = this.dialog()?.resource;
+    const dialog = this.dialog(),
+      resource = dialog?.resource;
+    if (dialog?.action === "delete" && resource) this.forgetCut([resource["@id"]]);
     this.refocusInPlaceOf(resources ?? (resource ? [resource] : []));
     this.dialog.set(null);
     this.notify(this.i18n.t("Common.Saved"));

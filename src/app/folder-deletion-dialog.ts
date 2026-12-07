@@ -54,6 +54,10 @@ export interface DeletionPlan {
   templatesWithOutsideInstances: number;
   instancesOutside: number;
 }
+/** The identifiers of the items a deletion plan deletes. */
+function itemIds(plan: DeletionPlan) {
+  return plan.items.flatMap((item) => (item.id ? [item.id] : []));
+}
 export interface DeletionOutcome {
   status: "completed" | "changed" | "blocked" | "stopped";
   deleted: Record<ResourceType, number>;
@@ -173,8 +177,10 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     Object.values(this.plan()?.counts ?? {}).reduce((n, count) => n + count, 0),
   );
   @Output() closed = new EventEmitter<void>();
-  @Output() saved = new EventEmitter<void>();
-  @Output() changed = new EventEmitter<void>();
+  /** Emits the identifiers of everything deleted, the contents of deleted folders included. */
+  @Output() saved = new EventEmitter<string[]>();
+  /** Emits the identifiers of what a stopped or failed deletion is known to have deleted. */
+  @Output() changed = new EventEmitter<string[]>();
   @ViewChild("dialog", { static: true }) dialog!: ElementRef<HTMLDialogElement>;
   private readonly api = inject(Backend);
   protected readonly i18n = inject(I18n);
@@ -330,7 +336,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       if (response.data.status === "completed") {
         // Close before notifying the parent: success must never render the stopped outcome.
         this.dialog.nativeElement.close();
-        this.saved.emit();
+        this.saved.emit([this.resource["@id"], ...itemIds(plan)]);
         return;
       }
       this.plan.set(null);
@@ -339,7 +345,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         counts[type.value] += response.data.deleted[type.value];
       this.confirmedCounts.set(counts);
       this.outcome.set({ ...response.data, deleted: counts });
-      this.changed.emit();
+      this.changed.emit([]);
     } catch (e) {
       if (!operation.current()) return;
       operation.fail(e);
@@ -347,7 +353,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       // refresh the listing and require a new inventory and an explicit new confirmation.
       this.plan.set(null);
       this.error.set(this.errorMessage(e, true));
-      this.changed.emit();
+      this.changed.emit([]);
     } finally {
       if (operation.current()) {
         this.busy.set(false);
@@ -379,17 +385,15 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
           this.plan.set(null);
           this.outcome.set({ ...result, deleted: counts });
           operation.finish();
-          this.changed.emit();
+          this.changed.emit([...this.completedIds]);
           return;
         }
         this.completedIds.add(root.resource["@id"]);
-        root.plan?.items.forEach((item) => {
-          if (item.id) this.completedIds.add(item.id);
-        });
+        if (root.plan) itemIds(root.plan).forEach((id) => this.completedIds.add(id));
       }
       operation.finish();
       this.dialog.nativeElement.close();
-      this.saved.emit();
+      this.saved.emit([...this.completedIds]);
     } catch (e) {
       if (operation.current()) {
         operation.fail(e);
@@ -400,7 +404,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
           deleted: this.confirmedCounts(),
           remaining: 0,
         });
-        this.changed.emit();
+        this.changed.emit([...this.completedIds]);
       }
     } finally {
       if (operation.current()) {

@@ -387,6 +387,7 @@
             [class.explorer-drop-target]="dropTarget()===r['@id']"
             [class.explorer-drop-eligible]="validDropIds().has(r['@id'])"
             [class.explorer-move-complete]="movedTarget()===r['@id']"
+            [class.explorer-cut]="cutIds().has(r['@id'])"
             [attr.tabindex]="tabStop() === r['@id'] ? 0 : -1"
             (focusin)="rowFocused(r['@id'])"
             cdkDrag
@@ -456,7 +457,9 @@
                 (click)="$event.stopPropagation()"
                 >{{title(r)}}</a
               >
-              }
+              } @if(cutIds().has(r['@id'])){<span class="sr-only"
+                >&ngsp;({{'Explorer.Cut' | translate}})</span
+              >}
             </td>
             <td role="gridcell">
               @if(grid() && r.resourceType !== 'folder'){
@@ -1014,8 +1017,8 @@ d.resource) {
 <cedar-folder-deletion-dialog
   [resource]="d.resource"
   (closed)="dialog.set(null)"
-  (changed)="load(true)"
-  (saved)="saved()"
+  (changed)="forgetCut($event); load(true)"
+  (saved)="forgetCut($event); saved()"
 />
 } @else {<cedar-resource-dialog
   [action]="d.action"
@@ -1032,8 +1035,8 @@ d.resource) {
 <cedar-folder-deletion-dialog
   [resources]="items"
   (closed)="deletionSelection.set(null)"
-  (changed)="load(true)"
-  (saved)="deletionSelection.set(null); selectionIds.set([]); saved(items)"
+  (changed)="forgetCut($event); load(true)"
+  (saved)="forgetCut($event); deletionSelection.set(null); selectionIds.set([]); saved(items)"
 />
 }
 <!-- An artifact's version and status after its name, the status marked with its language where that is not the page's. -->

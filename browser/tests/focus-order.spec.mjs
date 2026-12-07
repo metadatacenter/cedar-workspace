@@ -549,6 +549,29 @@ test("the list is one Tab stop: Tab reaches one row and its controls, and the ar
   await expect.poll(() => tabStops(page)).toEqual(["a"]);
 });
 
+// A cut item stays dimmed and named as cut until a paste moves it or Escape cancels the cut.
+test("Ctrl or Cmd+X marks the cut rows until Escape cancels the cut", async ({ page, api }) => {
+  await records3(page);
+  const a = page.locator('[data-resource-id="a"]'),
+    b = page.locator('[data-resource-id="b"]');
+  await a.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(b).toHaveAttribute("aria-selected", "true");
+  await expect(a.locator(".resource-icon")).toHaveCSS("opacity", "1");
+  await page.keyboard.press("ControlOrMeta+x");
+  for (const cut of [a, b]) {
+    await expect(cut).toHaveClass(/explorer-cut/);
+    await expect(cut.locator(".resource-icon")).toHaveCSS("opacity", "0.45");
+  }
+  await expect(page.getByRole("row", { name: /^Instance Record a \(Cut\) / })).toBeVisible();
+  await expect(page.locator('[data-resource-id="c"]')).not.toHaveClass(/explorer-cut/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".explorer-cut")).toHaveCount(0);
+  await expect(b).toHaveAttribute("aria-selected", "false");
+  expect(await focusedControl(page)).toBe(row("b"));
+});
+
 test("the grid of cards is one Tab stop too, and a pointer press on a card's control moves it there", async ({
   page,
   api,
