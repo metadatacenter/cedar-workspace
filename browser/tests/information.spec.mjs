@@ -512,7 +512,8 @@ test("the panel's icon links are described by the artifact they open", async ({ 
       await expect(link).toHaveAccessibleDescription(artifact);
       await link.hover();
       await expect(tip).toHaveText(name);
-      await expect(link).toHaveAccessibleDescription(`${artifact} ${name}`);
+      // The help repeats the link's name, so the description stays the artifact alone.
+      await expect(link).toHaveAccessibleDescription(artifact);
       await page.mouse.move(0, 0);
       await expect(tip).toHaveCount(0);
       await expect(link).toHaveAccessibleDescription(artifact);

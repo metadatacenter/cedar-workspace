@@ -35,7 +35,8 @@ for (const view of ["Grid view", "List view"]) {
         await expect(link).toHaveAccessibleDescription(template["schema:name"]);
         await link.hover();
         await expect(page.getByRole("tooltip")).toHaveText(name);
-        await expect(link).toHaveAccessibleDescription(`${template["schema:name"]} ${name}`);
+        // The help repeats the link's name, so the description stays the artifact alone.
+        await expect(link).toHaveAccessibleDescription(template["schema:name"]);
         await page.mouse.move(0, 0);
         await expect(page.getByRole("tooltip")).toHaveCount(0);
         await expect(link).toHaveAccessibleDescription(template["schema:name"]);

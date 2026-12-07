@@ -88,15 +88,18 @@ export class Tooltip {
     tip.addEventListener("pointerleave", () => this.leave());
     // A modal's help must share its top layer rather than sit behind it.
     (this.host.closest("dialog") || document.body).append(tip);
-    const descriptions =
-      this.host
-        .getAttribute("aria-describedby")
-        ?.split(/\s+/)
-        .filter(Boolean) || [];
-    this.host.setAttribute(
-      "aria-describedby",
-      [...descriptions, this.id].join(" "),
-    );
+    // Help that repeats the control's name adds nothing, so a screen reader is not given it twice.
+    if (!this.repeatsName(text)) {
+      const descriptions =
+        this.host
+          .getAttribute("aria-describedby")
+          ?.split(/\s+/)
+          .filter(Boolean) || [];
+      this.host.setAttribute(
+        "aria-describedby",
+        [...descriptions, this.id].join(" "),
+      );
+    }
     const anchor = this.host.getBoundingClientRect();
     const bounds = tip.getBoundingClientRect();
     const gutter = 8;
@@ -139,6 +142,12 @@ export class Tooltip {
       window.removeEventListener("resize", dismiss);
       window.removeEventListener("blur", dismiss);
     };
+  }
+
+  /** Whether `text` says what the control's name says, whether its label or its own text gives it. */
+  private repeatsName(text: string) {
+    const words = (value: string) => value.replace(/\s+/g, " ").trim();
+    return words(this.host.getAttribute("aria-label") ?? this.host.textContent ?? "") === words(text);
   }
 
   hide() {
