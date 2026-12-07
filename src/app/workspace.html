@@ -217,7 +217,6 @@
     </nav>
     }
   </aside>
-  <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- The listing's cut and paste shortcuts reach main from the controls inside it, and main itself takes no input. -->
   <main tabindex="-1" (keydown)="explorerKeys($event)">
     @if(grid()){
     <h1 class="sr-only">{{'Common.Workspace' | translate}}</h1>
