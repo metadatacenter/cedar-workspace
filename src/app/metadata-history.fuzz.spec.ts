@@ -102,45 +102,61 @@ async function replay(mode: "create" | "edit", history: Command[]) {
   rig.revision('"v1"');
   // The initial edit fixture was read before its revision was changed above.
   if (mode === "edit") revision = '"revision"';
+  // The editor treats a request that throws as a failed save, so a check failing inside the request
+  // mock would surface only later, as a misleading assertion. Keep the first and fail on it.
+  let transportFailure: { error: unknown } | undefined;
+  const checkTransport = () => {
+    if (transportFailure) throw transportFailure.error;
+  };
+  const recorded = <T>(check: () => T): T => {
+    try {
+      return check();
+    } catch (error) {
+      transportFailure ??= { error };
+      throw error;
+    }
+  };
   const originalRequest = defined(rig.request.getMockImplementation(), "server");
   rig.request.mockImplementation((path, method = "GET", payload, etag) => {
     if (method === "GET") return originalRequest(path, method, payload, etag);
-    const reply = deferred<Reply>();
-    expect(method, "creates and updates both write to an identity").toBe("PUT");
-    expect(etag, "write uses last acknowledged/read revision").toBe(revision);
-    const body = jsonObject(payload, "written instance");
-    const id = String(body["@id"]);
-    if (saved)
-      expect(path, "an update writes to the acknowledged identity").toBe(
-        "/template-instances/" + serverId.split("/").at(-1),
-      );
-    else {
-      const uuid = created.exec(String(path))?.[1];
-      expect(id, "a create is sent under its identity").toBe(
-        `https://repo.example/template-instances/${uuid}`,
-      );
-      // At most one identity per create series: a repeat can never make a second instance.
-      expect(id, "every create in a series reuses its identity").toBe(
-        (series ??= id),
-      );
-    }
-    expect(
-      body["schema:name"],
-      "write snapshots the current name",
-    ).toBe(draft.name.trim());
-    expect(
-      body["Value"],
-      "write snapshots the current field value",
-    ).toEqual({ "@value": draft.value });
-    writes.push({
-      reply,
-      task: Promise.resolve(),
-      epoch,
-      draft: { ...draft },
-      create: !saved,
-      id,
+    return recorded(() => {
+      const reply = deferred<Reply>();
+      expect(method, "creates and updates both write to an identity").toBe("PUT");
+      expect(etag, "write uses last acknowledged/read revision").toBe(revision);
+      const body = jsonObject(payload, "written instance");
+      const id = String(body["@id"]);
+      if (saved)
+        expect(path, "an update writes to the acknowledged identity").toBe(
+          "/template-instances/" + serverId.split("/").at(-1),
+        );
+      else {
+        const uuid = created.exec(String(path))?.[1];
+        expect(id, "a create is sent under its identity").toBe(
+          `https://repo.example/template-instances/${uuid}`,
+        );
+        // At most one identity per create series: a repeat can never make a second instance.
+        expect(id, "every create in a series reuses its identity").toBe(
+          (series ??= id),
+        );
+      }
+      expect(
+        body["schema:name"],
+        "write snapshots the current name",
+      ).toBe(draft.name.trim());
+      expect(
+        body["Value"],
+        "write snapshots the current field value",
+      ).toEqual({ "@value": draft.value });
+      writes.push({
+        reply,
+        task: Promise.resolve(),
+        epoch,
+        draft: { ...draft },
+        create: !saved,
+        id,
+      });
+      return reply.promise;
     });
-    return reply.promise;
   });
   vi.mocked(TestBed.inject(Router).navigateByUrl).mockImplementation(
     async () => {
@@ -173,6 +189,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
   };
   updateServer();
   const verify = () => {
+    checkTransport();
     expect(host.name, "current name preserves user intent").toBe(draft.name);
     expect(
       host.editor.nativeElement.currentMetadata["Value"],
@@ -272,6 +289,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
         const accepted = !saving && writable && !recovery && !rejected;
         const count = writes.length;
         const task = host.save();
+        checkTransport();
         expect(
           writes.length - count,
           "save gating is independent of response order",
@@ -355,6 +373,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
       entry.reply.resolve(true);
       await entry.task;
     }
+    checkTransport();
   } finally {
     host.ngOnDestroy();
     for (const entry of writes) entry.reply.resolve({ data: {}, etag: null });
