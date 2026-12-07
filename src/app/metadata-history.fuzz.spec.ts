@@ -5,6 +5,7 @@ import { provideWorkspaceTranslations } from "./i18n";
 import { HttpError } from "./backend.service";
 import { metadataRig } from "./testing/metadata-fixture";
 import { deferred } from "./testing/workspace-fixture";
+import { defined } from "../testing/defined";
 import {
   Command,
   commands,
@@ -185,7 +186,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
     ).toBe(rejected ? 1 : 0);
   };
   const finishWrite = async (index: number, outcome: number) => {
-    const entry = writes.splice(index, 1)[0];
+    const entry = defined(writes.splice(index, 1)[0], "pending write");
     const current = entry.epoch === epoch;
     const success = outcome === 0 || outcome === 5;
     if (success) {
@@ -211,7 +212,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
         uncertain = entry.create;
       }
     } else {
-      const status = outcome === 6 ? 0 : [0, 400, 412, 500][outcome];
+      const status = outcome === 6 ? 0 : defined([0, 400, 412, 500][outcome], "status for outcome");
       entry.reply.reject(
         new HttpError(status, "Rejected", "invalidData", {
           errors: [
@@ -296,7 +297,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
           }
         }
       } else if (command.op === 7 && decisions.length) {
-        const entry = decisions.splice(command.a % decisions.length, 1)[0];
+        const entry = defined(decisions.splice(command.a % decisions.length, 1)[0], "pending decision");
         const answer = command.b % 3 !== 0;
         const valid =
           answer &&

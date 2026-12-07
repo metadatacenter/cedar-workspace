@@ -272,7 +272,8 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
             );
     // With Ctrl or Cmd held, the keys move focus alone, so that a selection can skip items.
     this.skipping = (event.metaKey || event.ctrlKey) && !event.shiftKey;
-    if (!this.skipping) this.choose(order[next], event);
+    const target = order[next];
+    if (!this.skipping && target !== undefined) this.choose(target, event);
     elements[next]?.focus();
   }
 }

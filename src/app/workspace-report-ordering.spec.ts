@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { deferred, resource, workspaceRig } from "./testing/workspace-fixture";
 import { Resource } from "./resource";
+import { defined } from "../testing/defined";
 
 for (const older of ["enrichment", "detail", "menu"])
   for (const newer of ["detail", "menu", "description"])
@@ -48,8 +49,9 @@ for (const older of ["enrichment", "detail", "menu"])
         fresh.resolve({ data: latest });
         await next;
         if (!oldFirst) await settleOld();
-        expect(m.host.rows()[0]["schema:description"]).toBe("fresh");
-        expect(m.host.rows()[0].currentUserPermissions?.capabilities).toEqual([
+        const row = defined(m.host.rows()[0], "first row");
+        expect(row["schema:description"]).toBe("fresh");
+        expect(row.currentUserPermissions?.capabilities).toEqual([
           "readResource",
         ]);
         if (m.host.selected())

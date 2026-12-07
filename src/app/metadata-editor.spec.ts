@@ -22,6 +22,7 @@ import { Backend, HttpError } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
 import { provideWorkspaceTranslations } from "./i18n";
 import { useDeploymentDomain } from "./resource-address";
+import { defined } from "../testing/defined";
 import type { CedarEmbeddableEditorElement, CeeJsonObject } from "cedar-embeddable-editor";
 
 describe("Modern metadata host", () => {
@@ -973,14 +974,15 @@ describe("Modern metadata host", () => {
     host.changed();
     expect(host.validationWarnings).toHaveLength(1);
     expect(host.validationErrors).toHaveLength(1);
-    expect(host.validationErrors[0].message).toBe("Enter a text value.");
+    const firstError = defined(host.validationErrors[0], "first validation error");
+    expect(firstError.message).toBe("Enter a text value.");
     // CEE's explanation takes the page's language; its diagnostic is English.
-    expect(host.validationErrors[0].messageLanguage).toBeNull();
-    expect(host.validationErrors[0].diagnostic).toBe("The answer must be a string.");
+    expect(firstError.messageLanguage).toBeNull();
+    expect(firstError.diagnostic).toBe("The answer must be a string.");
     // Each listed problem leads to its field.
     const reveal = vi.fn().mockResolvedValue(true);
     Object.defineProperty(cee, "reveal", { value: reveal });
-    host.reveal(host.validationErrors[0]);
+    host.reveal(firstError);
     expect(reveal).toHaveBeenCalledWith({
       ...cee.dataQualityReport.problems[1],
       severity: "error",
@@ -1044,7 +1046,7 @@ describe("Modern metadata host", () => {
       "id",
     ].map((s) => new UrlSegment(s, {}));
     expect(
-      metadataRoute(segments, {} as never, {} as never)?.posParams?.["id"].path,
+      metadataRoute(segments, {} as never, {} as never)?.posParams?.["id"]?.path,
     ).toBe("https://repo.example/instances/id");
     expect(
       metadataRoute([new UrlSegment("groups", {})], {} as never, {} as never),
@@ -1240,7 +1242,7 @@ describe("metadata warning messages", () => {
     code,
     path,
     occurrences: [],
-    field: path[path.length - 1],
+    field: defined(path[path.length - 1], "field name"),
     inputType: null,
     message: "CEE's English diagnostic",
     value,

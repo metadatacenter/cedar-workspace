@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { Resource } from "./resource";
 import { Workspace } from "./workspace";
 import { resource, workspaceRig, deferred } from "./testing/workspace-fixture";
+import { defined } from "../testing/defined";
 
 // The same resource is published by different scopes, including callbacks belonging
 // to a destroyed component while its replacement uses the same backend service.
@@ -81,7 +82,7 @@ for (const scopes of [
             expect(host.rows()[0]).toEqual(latest);
             expect(
               host
-                .actions(host.rows()[0])
+                .actions(defined(host.rows()[0], "first row"))
                 .find((action) => action.id === "rename")?.enabled,
             ).toBe(writable);
             if (host.selected()) expect(host.selected()).toEqual(latest);

@@ -5,6 +5,7 @@ import { HttpError } from "./backend.service";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { useDeploymentDomain } from "./resource-address";
 import { metadataCreateRig, metadataRig } from "./testing/metadata-fixture";
+import { defined } from "../testing/defined";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -138,7 +139,7 @@ describe("a metadata create under a minted identity", () => {
           m.host.changed();
         }
         await m.host.checkSaveStatus();
-        const id = [...m.identities()][0];
+        const id = defined([...m.identities()][0], "adopted identity");
         expect(m.host.state.uncertainCreation()).toBe(false);
         expect(m.host.state.reloadRequired()).toBe(false);
         expect(m.host.canCheckSave()).toBe(false);
@@ -199,7 +200,7 @@ describe("a metadata create under a minted identity", () => {
         await m.host.save();
         await m.host.checkSaveStatus();
         // The first attempt commits after the check found nothing.
-        const first = m.creates()[0][2] as Record<string, unknown>;
+        const first = defined(m.creates()[0], "first create")[2] as Record<string, unknown>;
         m.world.stored = structuredClone(first);
         m.world.refuse = status;
         m.host.name = "Newer";

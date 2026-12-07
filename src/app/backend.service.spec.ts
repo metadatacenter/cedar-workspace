@@ -1,3 +1,4 @@
+import { defined } from "../testing/defined";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Backend, HttpError, failureText, refusedRead } from "./backend.service";
@@ -64,7 +65,7 @@ describe("Authorized backend", () => {
     fetcher.mockImplementation(() => Promise.resolve(new Response(source)));
     const loaded = await api.request("/template-instances/id");
     await api.request("/template-instances/id", "PUT", loaded.data, '"1"');
-    expect(fetcher.mock.calls[1][1].body).toBe(source);
+    expect(defined(fetcher.mock.calls[1], "fetch call 1")[1].body).toBe(source);
     fetcher.mockResolvedValue(new Response('{"a":1,"\\u0061":2}'));
     await expect(api.request("/template-instances/id")).rejects.toThrow();
   });
@@ -78,7 +79,7 @@ describe("Authorized backend", () => {
       { "@id": "id" },
       '"original"',
     );
-    expect(fetcher.mock.calls[0][1].headers["If-Match"]).toBe('"original"');
+    expect(defined(fetcher.mock.calls[0], "fetch call 0")[1].headers["If-Match"]).toBe('"original"');
     expect(result.etag).toBe('"next"');
   });
   it("does not silently retry conflicting writes", async () => {
@@ -110,10 +111,10 @@ describe("Authorized backend", () => {
       expect.any(Function),
       expect.any(Function),
     );
-    expect(fetcher.mock.calls[1][1].headers["If-Match"]).toBe('"etag"');
+    expect(defined(fetcher.mock.calls[1], "fetch call 1")[1].headers["If-Match"]).toBe('"etag"');
     // The retry carries the token the refresh issued, not the one the server refused.
-    expect(fetcher.mock.calls[0][1].headers.Authorization).toBe("Bearer first-token");
-    expect(fetcher.mock.calls[1][1].headers.Authorization).toBe("Bearer refreshed-token");
+    expect(defined(fetcher.mock.calls[0], "fetch call 0")[1].headers.Authorization).toBe("Bearer first-token");
+    expect(defined(fetcher.mock.calls[1], "fetch call 1")[1].headers.Authorization).toBe("Bearer refreshed-token");
   });
   for (const afterRefusal of [false, true])
     it(`an expired session is a confirmed refusal, after server refusal=${afterRefusal}`, async () => {
@@ -150,7 +151,7 @@ describe("Authorized backend", () => {
     it(`sends credentials to ${base} itself`, async () => {
       fetcher.mockResolvedValue(new Response("{}"));
       await api.request(base + "/data");
-      expect(fetcher.mock.calls[0][1].headers.Authorization).toBe("Bearer first-token");
+      expect(defined(fetcher.mock.calls[0], "fetch call 0")[1].headers.Authorization).toBe("Bearer first-token");
     });
   }
   it("notes a server's own message, which it writes in English, and not a message of Workspace's", async () => {
@@ -309,7 +310,7 @@ describe("Backend identities and requests", () => {
     vi.stubGlobal("fetch", fetcher);
   });
   afterEach(() => vi.unstubAllGlobals());
-  const sent = (call = 0) => ({ url: fetcher.mock.calls[call][0], ...fetcher.mock.calls[call][1] });
+  const sent = (call = 0) => ({ url: defined(fetcher.mock.calls[call], "fetch call call")[0], ...defined(fetcher.mock.calls[call], "fetch call call")[1] });
 
   it("reads the user's identity from the token", () => {
     expect(api.userId).toBe("user one");

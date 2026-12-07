@@ -71,8 +71,9 @@ export class SelectionDeletion {
     // A selected descendant is governed by its selected ancestor's complete inventory,
     // including descendants that cannot themselves obtain a root-owner deletion token.
     replies.forEach((reply, index) => {
-      if (reply.status === "rejected" && !coveredByOther(folders[index]["@id"]))
-        throw new SelectionInventoryError(folders[index], reply.reason);
+      const folder = folders[index];
+      if (reply.status === "rejected" && folder && !coveredByOther(folder["@id"]))
+        throw new SelectionInventoryError(folder, reply.reason);
     });
     const roots: DeletionRoot[] = plans.filter(
       (p) => !coveredByOther(p.resource["@id"]),

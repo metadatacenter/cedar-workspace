@@ -9,6 +9,7 @@ import { PermissionsDialog } from "./permissions-dialog";
 import { Resource } from "./resource";
 import { Backend } from "./backend.service";
 import { userDirectory } from "./principal-pages";
+import { defined } from "../testing/defined";
 
 const owner = {
   "@id": "owner",
@@ -236,7 +237,7 @@ describe("Groups legacy view contracts", () => {
     checkbox.click();
     await fixture.whenStable();
     expect(checkbox.checked).toBe(false);
-    expect(host.members()?.[1].administrator).toBe(false);
+    expect(defined(host.members()?.[1], "second member").administrator).toBe(false);
     expect(request).not.toHaveBeenCalled();
   });
 });
@@ -428,7 +429,7 @@ describe("Permissions legacy view contracts", () => {
   ] as const)("explains the caller's %s role independently of the direct assignments", async (role, manages) => {
     const { el } = await render(manages ? ["readResource", "manageGrants"] : ["readResource"], "template", { role, owner: false });
     const summary = el.querySelector(".caller-access")!.textContent;
-    expect(summary).toContain(`Your role: ${role[0].toUpperCase() + role.slice(1)}.`);
+    expect(summary).toContain(`Your role: ${defined(role[0], "role initial").toUpperCase() + role.slice(1)}.`);
     expect(summary).toContain(manages ? "You can change roles" : "You cannot change roles");
     expect(el.querySelector(".role-help")?.textContent).toContain("can view, edit and delete.");
     expect(el.textContent).toContain("Removing a direct role may leave access");

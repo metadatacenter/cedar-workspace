@@ -31,7 +31,7 @@ export function detectLanguage(
   preferences: readonly string[] | undefined = globalThis.navigator?.languages,
 ): Language {
   for (const tag of preferences ?? []) {
-    const primary = tag.split(/[-_]/)[0].toLowerCase();
+    const primary = (tag.split(/[-_]/, 1)[0] ?? "").toLowerCase();
     const match = languages.find((language) => language === primary);
     if (match) return match;
   }

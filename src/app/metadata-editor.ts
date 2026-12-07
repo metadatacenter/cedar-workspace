@@ -766,8 +766,8 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   private withSavedDescription(metadata: CeeJsonObject): CeeJsonObject {
     const result = { ...metadata };
     // Workspace owns the description. CEE can still expose an empty one after a create.
-    if (this.saved && Object.hasOwn(this.saved, "schema:description"))
-      result["schema:description"] = this.saved["schema:description"];
+    const description = this.saved?.["schema:description"];
+    if (description !== undefined) result["schema:description"] = description;
     return result;
   }
   async discardRecovery() {
@@ -1206,10 +1206,12 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       const typedName = this.name.trim();
       const metadata = this.withSavedDescription(JsonSourcePolicy.clone(current));
       metadata["schema:name"] = name;
-      metadata["schema:isBasedOn"] = this.template["@id"];
+      const templateId = this.template["@id"];
+      if (templateId !== undefined) metadata["schema:isBasedOn"] = templateId;
       let path: string;
       if (this.saved) {
-        metadata["@id"] = this.saved["@id"];
+        const savedId = this.saved["@id"];
+        if (savedId !== undefined) metadata["@id"] = savedId;
         path =
           "/template-instances/" +
           encodeURIComponent(resourcePathId(String(this.saved["@id"])));

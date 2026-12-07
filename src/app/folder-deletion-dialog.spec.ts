@@ -6,6 +6,7 @@ import { provideWorkspaceTranslations } from "./i18n";
 import en from "../assets/i18n/en.json";
 import hu from "../assets/i18n/hu.json";
 import { Config } from "./resource";
+import { defined } from "../testing/defined";
 
 const translations = { en, hu } as const;
 
@@ -384,7 +385,7 @@ for (const language of ["en", "hu"] as const)
   it(`states each item's deletion check in words, whatever its outside instances (${language})`, () => {
     const { host } = setup(language);
     const words = translations[language].FolderDeletion;
-    const item = { ...plan.items[1], type: "template" as const };
+    const item = { ...defined(plan.items[1], "second item"), type: "template" as const };
     for (const outside of [0, 1, 2]) {
       expect(host.check({ ...item, deletable: false, instancesOutside: outside })).toBe(words.NoPermission);
       expect(host.check({ ...item, protectedFolder: true, instancesOutside: outside })).toBe(words.ProtectedItem);

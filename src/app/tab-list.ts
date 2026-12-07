@@ -26,9 +26,10 @@ export class TabList {
             : event.key === "End"
               ? last
               : -1;
-    if (next < 0) return;
+    const tab = tabs[next];
+    if (!tab) return;
     event.preventDefault();
-    tabs[next].focus();
-    if (next !== index) tabs[next].click();
+    tab.focus();
+    if (next !== index) tab.click();
   }
 }

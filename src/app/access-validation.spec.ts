@@ -8,6 +8,7 @@ import {
 } from "./access-validation";
 import type { Permissions, Principal } from "./permissions-dialog";
 import type { Resource } from "./resource";
+import { defined } from "../testing/defined";
 
 const owner: Principal = { "@id": "https://repo.example/users/owner" };
 const alice: Principal = { "@id": "https://repo.example/users/alice" };
@@ -205,7 +206,7 @@ describe("Permission comparison", () => {
     };
     const withBob: Permissions = {
       ...base,
-      userPermissions: [...base.userPermissions, reordered.userPermissions[0]],
+      userPermissions: [...base.userPermissions, defined(reordered.userPermissions[0], "first reordered grant")],
     };
     expect(samePermissions(reordered, withBob)).toBe(true);
   });

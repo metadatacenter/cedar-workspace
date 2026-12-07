@@ -15,6 +15,7 @@ import {
   storedPreferences,
 } from "./listing-preferences";
 import type { Resource } from "./resource";
+import { defined } from "../testing/defined";
 
 const chosen: ListingPreferences = {
   resourceTypes: ["folder", "template"],
@@ -107,7 +108,7 @@ describe("Saved listing", () => {
       { "uiPreferences.workspace": { ...defaultPreferences(), viewMode: "list" } },
       { "uiPreferences.workspace": { ...defaultPreferences(), version: "latest" } },
     ]);
-    expect(api.request.mock.calls[1].slice(0, 2)).toEqual(["/users/me", "PATCH"]);
+    expect(defined(api.request.mock.calls[1], "second request").slice(0, 2)).toEqual(["/users/me", "PATCH"]);
   });
   it("writes nothing for a choice the profile already holds", () => {
     api.profile.uiPreferences = { workspace: chosen };
@@ -229,7 +230,7 @@ describe("Workspace listing preferences", () => {
     const url = new URL(TestBed.inject(Router).url, "https://workspace.example");
     expect(Object.fromEntries(url.searchParams)).toEqual({ folderId: "home", ...preferenceQuery(chosen) });
     expect(listings()).toHaveLength(1);
-    const listing = new URL(listings()[0], "https://api.example").searchParams;
+    const listing = new URL(defined(listings()[0], "listing request"), "https://api.example").searchParams;
     expect(listing.get("resource_types")).toBe("folder,template");
     expect(listing.get("version")).toBe("latest");
     expect(listing.get("sort")).toBe("foldersFirst,-lastUpdatedOnTS");

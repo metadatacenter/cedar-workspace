@@ -1,3 +1,4 @@
+import { defined } from "../testing/defined";
 import { describe, expect, it } from "vitest";
 import {
   sameMembers,
@@ -72,14 +73,14 @@ describe("Member validation", () => {
     expect(
       sameMembers(
         [
-          { ...roster[0], user: bob },
-          { ...roster[1], user: alice },
+          { ...defined(roster[0], "member 0"), user: bob },
+          { ...defined(roster[1], "member 1"), user: alice },
         ],
         roster,
       ),
     ).toBe(false);
     expect(
-      sameMembers([{ ...roster[0], administrator: false }, roster[1]], roster),
+      sameMembers([{ ...defined(roster[0], "member 0"), administrator: false }, defined(roster[1], "member 1")], roster),
     ).toBe(false);
   });
 });

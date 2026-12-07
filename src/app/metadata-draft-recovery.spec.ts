@@ -9,6 +9,7 @@ import {
   readMetadataDraft,
   MetadataDraftStore,
 } from "./metadata-draft";
+import { defined } from "../testing/defined";
 
 afterEach(() => {
   sessionStorage.clear();
@@ -529,7 +530,7 @@ it("journals a create's identity before dispatch and adopts the created instance
   const m = await metadataCreateRig();
   m.edit();
   await m.host.save();
-  const [id] = m.identities();
+  const id = defined([...m.identities()][0], "minted identity");
   expect(journal()?.creation?.id).toBe(id);
   expect(journal()?.uncertainCreation).toBe(true);
   const next = await m.recreate();

@@ -6,6 +6,7 @@ import { Backend, HttpError } from "./backend.service";
 import { canChangeKey } from "./api-key-state";
 import { ApiKey } from "./account-types";
 import { statusRegionDelay } from "./status-region";
+import { defined } from "../testing/defined";
 describe("Profile", () => {
   let host: Profile;
   let request: ReturnType<typeof vi.fn>;
@@ -70,7 +71,7 @@ describe("Profile", () => {
   it("retains the last active key even when disabled keys exist", () => {
     host.keys.set([key, { ...key, id: "off", enabled: false }]);
     expect(host.canDelete(key)).toBe(false);
-    expect(host.canDelete(host.keys()[1])).toBe(true);
+    expect(host.canDelete(defined(host.keys()[1], "second key"))).toBe(true);
   });
   it("creates with a trimmed description and resets visibility", async () => {
     host.description = " New key ";

@@ -6,6 +6,7 @@ import { ResourceDialog } from "./resource-dialog";
 import { ResourceMoves } from "./resource-moves";
 import { Backend } from "./backend.service";
 import { Config, Resource } from "./resource";
+import { defined } from "../testing/defined";
 
 /**
  * Where an item may be moved, asked three ways: dragging it onto a folder, the Move dialog, and the
@@ -69,8 +70,8 @@ describe("move eligibility across dragging, the Move dialog and the move", () =>
   });
 
   it.each(cases)("%s into %s", async (sourceName, targetName) => {
-    const sources = SOURCES[sourceName];
-    const { target, shown } = TARGETS[targetName];
+    const sources = defined(SOURCES[sourceName], "source group");
+    const { target, shown } = defined(TARGETS[targetName], "target");
     const accepts = !!target.currentUserPermissions?.capabilities?.includes("moveIntoFolder");
     const intoItself = sources.some(
       (s) => s["@id"] === target["@id"] || target.pathInfo!.some((p) => p["@id"] === s["@id"] && p["@id"] !== target["@id"]),
@@ -94,7 +95,7 @@ describe("move eligibility across dragging, the Move dialog and the move", () =>
     if (sources.length === 1) {
       const d = TestBed.runInInjectionContext(() => new ResourceDialog());
       d.action = "move";
-      d.resource = sources[0];
+      d.resource = defined(sources[0], "only source");
       d.target = target["@id"];
       d.targetResource = target;
       expect(d.destinationAllowed, "dialog").toBe(shapeAllowed);

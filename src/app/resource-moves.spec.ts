@@ -10,6 +10,7 @@ import { Resource } from "./resource";
 import { provideWorkspaceTranslations } from "./i18n";
 import en from "../assets/i18n/en.json";
 import hu from "../assets/i18n/hu.json";
+import { defined } from "../testing/defined";
 const item = (id: string): Resource => ({
   "@id": id,
   resourceType: "instance",
@@ -52,7 +53,7 @@ describe("group resource moves", () => {
       "target",
     );
     expect(result.moved).toEqual(["a"]);
-    expect(result.failed[0].message).toBe("stale revision");
+    expect(defined(result.failed[0], "first failure").message).toBe("stale revision");
     expect(api.request).toHaveBeenCalledWith(
       "/command/move-resource-to-folder",
       "POST",

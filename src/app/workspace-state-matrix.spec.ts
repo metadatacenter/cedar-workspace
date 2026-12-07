@@ -6,6 +6,7 @@ import { ResourceDialog } from "./resource-dialog";
 import { DescriptionEditor } from "./description-editor";
 import { Workspace } from "./workspace";
 import { Resource } from "./resource";
+import { defined } from "../testing/defined";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -152,7 +153,7 @@ for (const oldFails of [false, true]) {
           const api = {
             path: Backend.prototype.path,
             request: vi.fn(async (path: string) => {
-              const id = path.split("/")[2].split("?")[0];
+              const id = defined(defined(path.split("/")[2], "identifier segment").split("?")[0], "identifier");
               if (id === "old") await old.promise;
               if (id === "current") await current.promise;
               return {
@@ -315,7 +316,7 @@ describe("listing, menu and selection ownership", () => {
             });
         await opening;
         expect(workspace.error()).toBe("");
-        expect(workspace.rows()[0]["schema:name"]).toBe("same");
+        expect(workspace.rows()[0]?.["schema:name"]).toBe("same");
         if (transition !== "dispose") fixture.destroy();
       });
     }

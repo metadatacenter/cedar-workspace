@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { workspaceRig, resource } from "./testing/workspace-fixture";
+import { defined } from "../testing/defined";
 
 it("keeps failed moves selected through refresh outages and reconciles selection after recovery", async () => {
   const m = await workspaceRig();
@@ -20,7 +21,7 @@ it("keeps failed moves selected through refresh outages and reconciles selection
   m.api.request.mockImplementation(async (path) => {
     if (path.includes("/contents")) {
       if (unavailable) throw new Error("Refresh unavailable");
-      return { data: { resources: [items[2]], totalCount: 1, pathInfo: [] } };
+      return { data: { resources: [defined(items[2], "third item")], totalCount: 1, pathInfo: [] } };
     }
     return original(path);
   });
@@ -71,7 +72,7 @@ it("shows the details of the one item whose move failed beside its highlighted r
   const original = m.api.request.getMockImplementation()!;
   m.api.request.mockImplementation(async (path, ...rest) =>
     path.includes("/contents")
-      ? { data: { resources: [items[1]], totalCount: 1, pathInfo: [] } }
+      ? { data: { resources: [defined(items[1], "second item")], totalCount: 1, pathInfo: [] } }
       : original(path, ...rest));
   await m.host.moveItems(items, "target");
   expect(m.host.selectionIds()).toEqual(["b"]);

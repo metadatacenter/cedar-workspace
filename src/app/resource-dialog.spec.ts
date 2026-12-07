@@ -6,6 +6,7 @@ import { Confirmation } from "./confirmation";
 import { Resource } from "./resource";
 import { useDeploymentDomain } from "./resource-address";
 import { provideWorkspaceTranslations } from "./i18n";
+import { defined } from "../testing/defined";
 const minted = (collection: string) =>
   expect.stringMatching(
     new RegExp(`^https://repo\\.example/${collection}/[0-9a-f-]{36}$`),
@@ -372,7 +373,7 @@ describe("the Retry control of an action whose outcome is unknown", () => {
     expect(submit().disabled).toBe(true);
     const [, , body] = request.mock.lastCall!;
     request.mockRejectedValueOnce(new HttpError(404, "Not found"));
-    retry()[0].click();
+    defined(retry()[0], "Retry control").click();
     await vi.waitFor(() => {
       fixture.detectChanges();
       expect(retry()).toHaveLength(0);
@@ -592,7 +593,7 @@ describe("Publish and Create Draft refused by the server", () => {
     ["draft", "Only the owner of this artifact can create a draft of it."],
   ]) {
     it(`${action}: refused to anyone but the owner says so, with no Retry and nothing kept`, async () => {
-      const d = await open(action);
+      const d = await open(defined(action, "action"));
       expect(d.submit().disabled).toBe(false);
       d.request.mockRejectedValueOnce(refused(403, "versioningOnlyByOwner"));
       await d.fixture.componentInstance.submit();
@@ -607,7 +608,7 @@ describe("Publish and Create Draft refused by the server", () => {
     });
     for (const code of [undefined, "noWriteAccessToFolder"])
       it(`${action}: a 403 ${code ? `under ${code}` : "without a key"} still offers Retry to check the outcome`, async () => {
-        const d = await open(action);
+        const d = await open(defined(action, "action"));
         d.request.mockRejectedValueOnce(refused(403, code));
         await d.fixture.componentInstance.submit();
         d.fixture.detectChanges();
@@ -622,7 +623,7 @@ describe("Publish and Create Draft refused by the server", () => {
       });
     for (const code of ["publishOnlyDraft", "createDraftOnlyFromPublished", "versioningOnlyOnLatest", "nonVersionedArtifactType"])
       it(`${action}: a 400 under ${code} is still a plain refusal`, async () => {
-        const d = await open(action);
+        const d = await open(defined(action, "action"));
         d.request.mockRejectedValueOnce(refused(400, code));
         await d.fixture.componentInstance.submit();
         d.fixture.detectChanges();
@@ -638,7 +639,7 @@ describe("Publish and Create Draft refused by the server", () => {
     ["draft", "Ebből az erőforrásból csak a tulajdonosa hozhat létre vázlatot."],
   ])
     it(`${action}: refused to anyone but the owner says so in Hungarian`, async () => {
-      const d = await open(action, "hu");
+      const d = await open(defined(action, "action"), "hu");
       d.request.mockRejectedValueOnce(refused(403, "versioningOnlyByOwner"));
       await d.fixture.componentInstance.submit();
       d.fixture.detectChanges();

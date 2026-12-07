@@ -20,9 +20,9 @@ describe("Metadata editor route", () => {
       "x",
     );
     expect(result?.consumed).toHaveLength(6);
-    expect(result?.posParams?.["mode"].path).toBe("edit");
-    expect(result?.posParams?.["id"].path).toBe("https://repo.example/x");
-    expect(match("instances", "create", "t")?.posParams?.["mode"].path).toBe(
+    expect(result?.posParams?.["mode"]?.path).toBe("edit");
+    expect(result?.posParams?.["id"]?.path).toBe("https://repo.example/x");
+    expect(match("instances", "create", "t")?.posParams?.["mode"]?.path).toBe(
       "create",
     );
   });

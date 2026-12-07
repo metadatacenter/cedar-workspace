@@ -132,7 +132,7 @@ export class VersionPicker {
     if (!printable || /^\d$/.test(event.key)) return;
     event.preventDefault();
     if (event.key === "." && part < 2)
-      this.segments()[part + 1].nativeElement.focus();
+      this.segments()[part + 1]?.nativeElement.focus();
   }
 
   /** Keep only digits, without leading zeros, from what was typed or dropped in. */

@@ -14,6 +14,7 @@ import { MetadataEditor } from "../metadata-editor";
 import { CeeLoader } from "../cee-loader";
 import { Confirmation } from "../confirmation";
 import { useDeploymentDomain } from "../resource-address";
+import { defined } from "../../testing/defined";
 const quality = {
   isValid: true,
   requiredFieldValueCount: 0,
@@ -174,7 +175,7 @@ export async function metadataRig(mode = "edit", recovery = false) {
           template = structuredClone(value);
           // CEE writes the provenance of an instance that was never saved as null.
           current = {
-            "schema:isBasedOn": value["@id"],
+            "schema:isBasedOn": defined(value["@id"], "template identifier"),
             "pav:createdOn": null,
             "pav:createdBy": null,
             "pav:lastUpdatedOn": null,

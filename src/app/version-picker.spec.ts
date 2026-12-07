@@ -1,3 +1,4 @@
+import { defined } from "../testing/defined";
 import { TestBed } from "@angular/core/testing";
 import { describe, expect, it } from "vitest";
 import {
@@ -70,48 +71,48 @@ describe("Version picker", () => {
 
   it("refuses every printable key but a digit", async () => {
     const { boxes, key } = await picker();
-    expect(await key(boxes[0], "a")).toBe(true);
-    expect(await key(boxes[0], "-")).toBe(true);
-    expect(await key(boxes[0], "e")).toBe(true);
-    expect(await key(boxes[0], "7")).toBe(false);
-    expect(await key(boxes[0], "Backspace")).toBe(false);
-    expect(await key(boxes[0], "Tab")).toBe(false);
+    expect(await key(defined(boxes[0], "box 0"), "a")).toBe(true);
+    expect(await key(defined(boxes[0], "box 0"), "-")).toBe(true);
+    expect(await key(defined(boxes[0], "box 0"), "e")).toBe(true);
+    expect(await key(defined(boxes[0], "box 0"), "7")).toBe(false);
+    expect(await key(defined(boxes[0], "box 0"), "Backspace")).toBe(false);
+    expect(await key(defined(boxes[0], "box 0"), "Tab")).toBe(false);
   });
 
   it("moves to the next part on a dot", async () => {
     const { fixture, boxes, key } = await picker();
     document.body.append(fixture.nativeElement);
-    boxes[0].focus();
-    expect(await key(boxes[0], ".")).toBe(true);
-    expect(document.activeElement).toBe(boxes[1]);
-    expect(await key(boxes[2], ".")).toBe(true);
+    defined(boxes[0], "box 0").focus();
+    expect(await key(defined(boxes[0], "box 0"), ".")).toBe(true);
+    expect(document.activeElement).toBe(defined(boxes[1], "box 1"));
+    expect(await key(defined(boxes[2], "box 2"), ".")).toBe(true);
     fixture.nativeElement.remove();
   });
 
   it("steps the focused part with the arrow keys", async () => {
     const { boxes, current, key } = await picker();
-    await key(boxes[1], "ArrowUp");
+    await key(defined(boxes[1], "box 1"), "ArrowUp");
     expect(current()).toEqual([1, 3, 0]);
     expect(boxes.map((box) => box.value)).toEqual(["1", "3", "0"]);
-    await key(boxes[0], "ArrowDown");
+    await key(defined(boxes[0], "box 0"), "ArrowDown");
     expect(current()).toEqual([0, 3, 0]);
   });
 
   it("keeps digits only, without leading zeros", async () => {
     const { boxes, current, type } = await picker();
-    await type(boxes[2], "0x07");
-    expect(boxes[2].value).toBe("7");
+    await type(defined(boxes[2], "box 2"), "0x07");
+    expect(defined(boxes[2], "box 2").value).toBe("7");
     expect(current()).toEqual([1, 2, 7]);
   });
 
   it("restores a part left empty", async () => {
     const { fixture, boxes, current, type } = await picker();
-    await type(boxes[1], "");
-    expect(boxes[1].value).toBe("");
+    await type(defined(boxes[1], "box 1"), "");
+    expect(defined(boxes[1], "box 1").value).toBe("");
     expect(current()).toEqual([1, 2, 3]);
-    boxes[1].dispatchEvent(new Event("blur"));
+    defined(boxes[1], "box 1").dispatchEvent(new Event("blur"));
     await fixture.whenStable();
-    expect(boxes[1].value).toBe("2");
+    expect(defined(boxes[1], "box 1").value).toBe("2");
   });
 
   it("fills every part from a pasted version", async () => {
@@ -120,7 +121,7 @@ describe("Version picker", () => {
     const event = Object.assign(new Event("paste", { cancelable: true }), {
       clipboardData: { getData: () => " 4.5.6 " },
     });
-    boxes[0].dispatchEvent(event);
+    defined(boxes[0], "box 0").dispatchEvent(event);
     await fixture.whenStable();
     expect(event.defaultPrevented).toBe(true);
     expect(current()).toEqual([4, 5, 6]);

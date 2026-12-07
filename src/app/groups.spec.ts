@@ -1,3 +1,4 @@
+import { defined } from "../testing/defined";
 import { Confirmation } from "./confirmation";
 import { TestBed } from "@angular/core/testing";
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
@@ -113,7 +114,7 @@ describe("Groups", () => {
     request.mockRejectedValue(new HttpError(412, "changed"));
     await host.save();
     expect(host.editName).toBe("Local edit");
-    expect(host.groups()[0]["schema:name"]).toBe("Team");
+    expect(defined(host.groups()[0], "first group")["schema:name"]).toBe("Team");
     expect(host.error()).toBe("changed");
     expect(host.recoveryGroup()).toEqual(g);
   });
@@ -285,13 +286,13 @@ describe("Groups", () => {
     await host.ngOnInit();
     expect(host.activeTab).toBe("manage");
     expect(host.users().map(host.userName)).toEqual(["Me", "Other"]);
-    expect(host.groupOptions[0].label).toBe("Everyone");
+    expect(defined(host.groupOptions[0], "first group option").label).toBe("Everyone");
   });
   it("adds descriptions to group choices only when they contain text", () => {
     host.groups.set([{ ...g, "schema:description": " Genomics team " }]);
-    expect(host.groupOptions[0].label).toBe("Team - Genomics team");
+    expect(defined(host.groupOptions[0], "first group option").label).toBe("Team - Genomics team");
     host.groups.set([{ ...g, "schema:description": "  " }]);
-    expect(host.groupOptions[0].label).toBe("Team");
+    expect(defined(host.groupOptions[0], "first group option").label).toBe("Team");
   });
   it("does not expose email addresses as member names", () => {
     expect(

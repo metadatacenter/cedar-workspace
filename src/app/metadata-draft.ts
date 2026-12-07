@@ -120,7 +120,10 @@ const object = (value: unknown): value is CeeJsonObject =>
   !!value && typeof value === "object" && !Array.isArray(value);
 // Only a create page mints an identity, every attempt it records was sent under that identity, and an
 // outcome left unknown names the attempt whose result is to be looked up.
-function validCreation(value: MetadataDraft, mode: string): boolean {
+function validCreation(
+  value: MetadataDraft,
+  mode: string | undefined,
+): boolean {
   const creation = value.creation;
   const attempt = creation?.attempt;
   return (

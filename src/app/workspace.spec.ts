@@ -9,6 +9,7 @@ import { useDeploymentApi, useDeploymentDomain } from "./resource-address";
 import { statusRegionDelay } from "./status-region";
 import { By } from "@angular/platform-browser";
 import { ResourceDialog } from "./resource-dialog";
+import { defined } from "../testing/defined";
 const folder: Resource = {
   "@id": "home",
   resourceType: "folder",
@@ -149,8 +150,7 @@ describe("Angular Workspace", () => {
     expect(time.getAttribute("datetime")).toBe(stamp);
     expect(time.getAttribute("data-cedar-help")).toBe(stamp);
     const navigate = vi.spyOn(TestBed.inject(Router), "navigate");
-    table
-      .querySelectorAll("th button")[1]
+    defined(table.querySelectorAll("th button")[1], "second sort button")
       .dispatchEvent(new MouseEvent("click"));
     expect(navigate).toHaveBeenCalledWith(
       [],
@@ -175,7 +175,7 @@ describe("Angular Workspace", () => {
     ).toEqual(["Name", "Last modified", "Version", "Actions"]);
     expect(
       [...table.querySelectorAll("tbody tr")].map((tr) =>
-        tr.querySelectorAll("td")[2].textContent?.replace(/\s+/g, " ").trim(),
+        tr.querySelectorAll("td")[2]?.textContent?.replace(/\s+/g, " ").trim(),
       ),
     ).toEqual(["1.2.0 · Published", "Unversioned · —", "", ""]);
     // The grid shows version and status on each card instead.
@@ -225,11 +225,12 @@ describe("Angular Workspace", () => {
           ? ["Details"]
           : ["Details", "Version"],
       );
-      expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+      expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
       if (tabs.length === 2) {
-        tabs[1].click();
+        const versionTab = defined(tabs[1], "Version tab");
+        versionTab.click();
         f.detectChanges();
-        expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+        expect(versionTab.getAttribute("aria-selected")).toBe("true");
       }
     },
   );
@@ -728,9 +729,11 @@ describe("Angular Workspace", () => {
       from.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to }));
       f.detectChanges();
     };
-    leave(items[0], items[1]);
-    leave(items[1], trigger);
-    leave(items[1], null);
+    const firstItem = defined(items[0], "first menu item");
+    const secondItem = defined(items[1], "second menu item");
+    leave(firstItem, secondItem);
+    leave(secondItem, trigger);
+    leave(secondItem, null);
     expect(el.querySelector(".resource-menu")).not.toBeNull();
     const outside = el.querySelector<HTMLButtonElement>('[aria-label="Refresh workspace"]')!;
     outside.focus();
@@ -746,7 +749,9 @@ describe("Angular Workspace", () => {
     expect(menus).toHaveLength(3);
     for (const menu of menus) {
       menu.open = true;
-      const [first, second] = menu.querySelectorAll("nav a, nav button");
+      const [firstLink, secondLink] = menu.querySelectorAll("nav a, nav button");
+      const first = defined(firstLink, "first menu link");
+      const second = defined(secondLink, "second menu link");
       first.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: second }));
       expect(menu.open).toBe(true);
       second.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }));
@@ -797,7 +802,8 @@ describe("Angular Workspace", () => {
           expect(rows().map((row) => row.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
           const controls = (row: HTMLElement) =>
             [...row.querySelectorAll<HTMLElement>("a, button")].map((control) => control.getAttribute("tabindex"));
-          const [first, ...others] = rows().map(controls);
+          const [firstControls, ...others] = rows().map(controls);
+          const first = defined(firstControls, "first row controls");
           expect(first.length).toBeGreaterThan(0);
           expect(first.every((tabindex) => tabindex === null)).toBe(true);
           for (const other of others) {
@@ -807,21 +813,21 @@ describe("Angular Workspace", () => {
         });
         it("moves the stop to the row that takes focus, itself or in one of its controls", async () => {
           const { rows, stops } = await listed();
-          rows()[1].dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          defined(rows()[1], "second row").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
           expect(stops()).toEqual(["b"]);
-          rows()[2].querySelector("button")!.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          defined(rows()[2], "third row").querySelector("button")!.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
           expect(stops()).toEqual(["c"]);
         });
         it("starts at the first selected row until a row has held focus", async () => {
           const { f, rows, stops } = await listed();
           f.componentInstance.setSelection(["c", "b"]);
           expect(stops()).toEqual(["b"]);
-          rows()[0].dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          defined(rows()[0], "first row").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
           expect(stops()).toEqual(["a"]);
         });
         it("falls back when the row that held focus is no longer listed", async () => {
           const { f, rows, stops } = await listed();
-          rows()[2].dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          defined(rows()[2], "third row").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
           expect(stops()).toEqual(["c"]);
           f.componentInstance.rows.set(items.slice(0, 2));
           expect(stops()).toEqual(["a"]);

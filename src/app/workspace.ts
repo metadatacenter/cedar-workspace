@@ -718,7 +718,7 @@ export class Workspace {
     const params = url.search
       .slice(1)
       .split("&")
-      .filter((param) => param && ![SELECTED_PARAM, TAB_PARAM].includes(param.split("=")[0]));
+      .filter((param) => param && ![SELECTED_PARAM, TAB_PARAM].includes(param.split("=", 1)[0] ?? ""));
     if (keep) {
       params.push(SELECTED_PARAM + "=" + encodeURIComponent(resourceSelector(keep["@id"])));
       if (this.tab !== "info") params.push(TAB_PARAM + "=" + this.tab);
@@ -783,19 +783,21 @@ export class Workspace {
     const operation = this.state.begin("enrichment");
     const templates = resources.filter((r) => r.resourceType === "template");
     // Claim the whole background batch now, before a user requests fresher details.
-    const owners = templates.map((r) => this.reports.begin(r["@id"]));
-    for (let i = 0; i < templates.length; i += 4) {
+    const claims = templates.map((resource) => ({ resource, owner: this.reports.begin(resource["@id"]) }));
+    for (let i = 0; i < claims.length; i += 4) {
       if (!operation.current()) return;
+      const batch = claims.slice(i, i + 4);
       const reports = await Promise.allSettled(
-        templates.slice(i, i + 4).map((r, index) =>
-          owners[i + index].current() ? this.api.report(r, controller.signal) : Promise.resolve(null)),
+        batch.map(({ resource, owner }) =>
+          owner.current() ? this.api.report(resource, controller.signal) : Promise.resolve(null)),
       );
       if (!operation.current()) return;
       for (const [index, report] of reports.entries()) {
-        if (owners[i + index].current() && report.status === "fulfilled" && report.value) {
+        const claim = batch[index];
+        if (claim?.owner.current() && report.status === "fulfilled" && report.value) {
           try {
-            this.checkReport(templates[i + index], report.value.data);
-            this.publishReport(templates[i + index], report.value.data);
+            this.checkReport(claim.resource, report.value.data);
+            this.publishReport(claim.resource, report.value.data);
           } catch (e) {
             operation.fail(e);
             this.fail(e);

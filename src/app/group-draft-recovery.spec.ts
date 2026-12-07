@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { Groups } from "./groups";
 import { userDirectory } from "./principal-pages";
+import { defined } from "../testing/defined";
 const group = {
   "@id": "team",
   "schema:name": "Team",
@@ -73,7 +74,7 @@ describe("Group draft recovery", () => {
           etag: '"saved"',
         });
         await host.save();
-        expect(request.mock.calls[0][3]).toBe('"fresh"');
+        expect(defined(request.mock.calls[0], "first request")[3]).toBe('"fresh"');
       });
     }
   it("retains the draft but disables saving when recovery revokes administration", async () => {

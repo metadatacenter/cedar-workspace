@@ -6,6 +6,7 @@ import { Confirmation } from "./confirmation";
 import { deferred } from "./testing/workspace-fixture";
 import { userDirectory } from "./principal-pages";
 import type { Resource } from "./resource";
+import { defined } from "../testing/defined";
 const owner = {"@id": "owner"}, user = {"@id": "user"};
 const acl = {owner, userPermissions: [{user, role: "viewer"}], groupPermissions: []};
 const r = (id: string, writable = true): Resource => ({"@id": id, resourceType: "template", currentUserPermissions: {capabilities: writable ? ["manageGrants", "transferOwnership"] : []}});
@@ -25,8 +26,8 @@ for (const phase of ["read", "write", "confirmation"])
       let work: Promise<unknown>;
       const closed = vi.spyOn(host.closed, "emit");
       if (phase === "read") { api.request.mockReturnValueOnce(pending.promise); work = host.load(); }
-      else if (phase === "write") { api.request.mockReturnValueOnce(pending.promise); work = host.changeRole(host.grants[0], "editor"); }
-      else { vi.spyOn(TestBed.inject(Confirmation), "confirm").mockReturnValueOnce(pending.promise); work = host.transfer(host.grants[0]); }
+      else if (phase === "write") { api.request.mockReturnValueOnce(pending.promise); work = host.changeRole(defined(host.grants[0], "first grant"), "editor"); }
+      else { vi.spyOn(TestBed.inject(Confirmation), "confirm").mockReturnValueOnce(pending.promise); work = host.transfer(defined(host.grants[0], "first grant")); }
       host.resource = r("b", writable);
       expect(host.current()).toBeNull();
       expect(host.etag).toBeNull();
@@ -46,7 +47,7 @@ it("the host cannot retarget a loaded ACL by mutating its input object", async (
   await vi.waitFor(() => expect(host.busy()).toBe(false));
   input["@id"] = "unread-resource";
   api.request.mockClear();
-  await host.changeRole(host.grants[0], "editor");
-  expect(api.request.mock.calls[0][0]).toBe("/templates/b/permissions");
+  await host.changeRole(defined(host.grants[0], "first grant"), "editor");
+  expect(defined(api.request.mock.calls[0], "first request")[0]).toBe("/templates/b/permissions");
   host.ngOnDestroy();
 });

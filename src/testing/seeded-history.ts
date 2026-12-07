@@ -62,7 +62,7 @@ export async function checkAsyncHistory<T>(
   // Include the assertion site: generic expect() messages alone can describe
   // different bugs. Deletion must not shrink into a different failed invariant.
   const signature = (error: Error) =>
-    error.message.split(": expected")[0].split("\n")[0] +
+    (error.message.split(": expected", 1)[0] ?? "").split("\n", 1)[0] +
     (error.stack?.split("\n").find((line) => /\.spec\.[jt]s:/.test(line)) ??
       "");
   let minimal = history;

@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { DescriptionEditor } from "./description-editor";
 import { Resource } from "./resource";
+import { defined } from "../testing/defined";
 
 for (const status of [0, 200, 403, 409, 412, 428, 500]) {
   it(`description recovery after ${status} keeps the draft and replaces the rejected revision`, async () => {
@@ -49,7 +50,7 @@ for (const status of [0, 200, 403, 409, 412, 428, 500]) {
     expect(editor.dirty).toBe(true);
     api.request.mockResolvedValue({ data: resource, etag: '"saved"' });
     await editor.save();
-    expect(api.request.mock.calls[1][3]).toBe('"new"');
+    expect(defined(api.request.mock.calls[1], "second request")[3]).toBe('"new"');
     fixture.destroy();
   });
 }

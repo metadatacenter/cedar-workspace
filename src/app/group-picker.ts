@@ -192,13 +192,11 @@ export class GroupPicker implements OnChanges {
           this.active + (event.key === "ArrowDown" ? 1 : -1),
         ),
       );
-    } else if (
-      event.key === "Enter" &&
-      this.open &&
-      this.matches[this.active]
-    ) {
+    } else if (event.key === "Enter" && this.open) {
+      const match = this.matches[this.active];
+      if (!match) return;
       event.preventDefault();
-      this.choose(this.matches[this.active]);
+      this.choose(match);
     }
   }
 }

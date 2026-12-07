@@ -61,6 +61,7 @@ export function metadataLocation(
   let parent = template;
   for (let i = 0; i < segments.length; i++) {
     const key = segments[i];
+    if (key === undefined) return undefined;
     const properties = parent["properties"];
     const property = object(properties) ? properties[key] : undefined;
     if (!object(property)) return undefined;
@@ -68,21 +69,22 @@ export function metadataLocation(
     let child = property;
     if (property["type"] === "array" && object(property["items"])) {
       child = property["items"];
-      if (i + 1 < segments.length && /^(0|[1-9]\d*)$/.test(segments[i + 1])) {
-        const index = Number(segments[++i]);
+      const next = segments[i + 1];
+      if (next !== undefined && /^(0|[1-9]\d*)$/.test(next)) {
+        i++;
+        const index = Number(next);
         if (!Number.isSafeInteger(index)) return undefined;
         const input = object(child["_ui"])
           ? child["_ui"]["inputType"]
           : undefined;
         if (input !== "checkbox" && input !== "list") occurrences.push(index);
-      } else if (i + 1 < segments.length) return undefined;
+      } else if (next !== undefined) return undefined;
     }
     // Value wrappers and language/type annotations belong to this field, not another control.
+    const last = i + 1 === segments.length - 1 ? segments[i + 1] : undefined;
     if (
-      i + 1 === segments.length - 1 &&
-      ["@id", "@value", "@type", "@language", "rdfs:label"].includes(
-        segments[i + 1],
-      )
+      last !== undefined &&
+      ["@id", "@value", "@type", "@language", "rdfs:label"].includes(last)
     )
       break;
     parent = child as CeeJsonObject;

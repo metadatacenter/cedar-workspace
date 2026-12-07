@@ -6,6 +6,7 @@ import { FolderDeletionDialog, DeletionPlan } from "./folder-deletion-dialog";
 import { Resource, ResourceType } from "./resource";
 import { I18n, provideWorkspaceTranslations } from "./i18n";
 import hu from "../assets/i18n/hu.json";
+import { defined } from "../testing/defined";
 const resource = (id: string, type: ResourceType = "instance"): Resource => ({
   "@id": id,
   resourceType: type,
@@ -28,7 +29,7 @@ function plan(resources: Resource[], allowed = true): DeletionPlan {
       id: r["@id"],
       name: r["@id"],
       type: r.resourceType,
-      parentId: i ? resources[0]["@id"] : null,
+      parentId: i ? defined(resources[0], "first resource")["@id"] : null,
       depth: i ? 1 : 0,
       deletable: allowed,
       protectedFolder: false,
@@ -88,15 +89,15 @@ describe("selection deletion preparation", () => {
     request.mockResolvedValue({
       data: {
         status: "completed",
-        deleted: result.roots[0].plan!.counts,
+        deleted: defined(result.roots[0], "first root").plan!.counts,
         remaining: 0,
       },
     } as never);
-    await service.execute(result.roots[0]);
+    await service.execute(defined(result.roots[0], "first root"));
     expect(request).toHaveBeenLastCalledWith("/folder/deletion", "POST", {
       token: "token",
     });
-    await service.execute(result.roots[1]);
+    await service.execute(defined(result.roots[1], "second root"));
     expect(request).toHaveBeenLastCalledWith(
       "/b",
       "DELETE",
@@ -106,8 +107,9 @@ describe("selection deletion preparation", () => {
   });
   it("keeps restricted redacted descendants in the inventory and blocks the entire selection", async () => {
     const p = plan([folder, a], false);
-    p.items[1].id = null;
-    p.items[1].name = null;
+    const second = defined(p.items[1], "second item");
+    second.id = null;
+    second.name = null;
     const { service } = setup({ "/folder/deletion": p });
     const result = await service.prepare([folder, b]);
     expect(result.inventory.allowed).toBe(false);
@@ -204,8 +206,8 @@ describe("selection confirmation", () => {
         // A fresh selection is needed; neither absence nor lack of access proves deletion.
         const prepared = await service.prepare([resource("c")]);
         expect(prepared.roots.map((r) => r.resource["@id"])).toEqual(["c"]);
-        expect(prepared.roots[0].etag).toBe('"content-7"');
-        await service.execute(prepared.roots[0]);
+        expect(defined(prepared.roots[0], "first root").etag).toBe('"content-7"');
+        await service.execute(defined(prepared.roots[0], "first root"));
         expect(request).toHaveBeenLastCalledWith(
           "/c",
           "DELETE",
@@ -394,7 +396,7 @@ describe("selection deletion rules", () => {
   it("lists an item with no name as Untitled in the person's language", async () => {
     const { service } = setup({}, "hu");
     const prepared = await service.prepare([{ ...a, "schema:name": "" }]);
-    expect(prepared.inventory.items[0].name).toBe(hu.Common.Untitled);
+    expect(defined(prepared.inventory.items[0], "first item").name).toBe(hu.Common.Untitled);
   });
   it("summarizes protected folders and templates with instances across the selection", async () => {
     const p = plan(
@@ -407,9 +409,9 @@ describe("selection deletion rules", () => {
       ],
       false,
     );
-    p.items[1].protectedFolder = true;
-    p.items[2].instancesInside = 1;
-    p.items[3].instancesOutside = 2;
+    defined(p.items[1], "second item").protectedFolder = true;
+    defined(p.items[2], "third item").instancesInside = 1;
+    defined(p.items[3], "fourth item").instancesOutside = 2;
     Object.assign(p, {
       protectedFolders: 1,
       templatesWithInstances: 2,

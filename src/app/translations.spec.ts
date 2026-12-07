@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 import en from "../assets/i18n/en.json";
 import hu from "../assets/i18n/hu.json";
+import { defined } from "../testing/defined";
 
 type Flat = Record<string, string>;
 
@@ -85,7 +86,7 @@ describe("the translation files", () => {
       [...value.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).sort();
     const mismatched = Object.keys(reference).filter(
       (k) =>
-        JSON.stringify(parameters(reference[k])) !==
+        JSON.stringify(parameters(defined(reference[k], "reference text"))) !==
         JSON.stringify(parameters(maps.hu[k] ?? "")),
     );
     expect(mismatched).toEqual([]);

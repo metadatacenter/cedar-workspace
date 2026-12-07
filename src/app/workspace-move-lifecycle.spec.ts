@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { workspaceRig, resource, deferred } from "./testing/workspace-fixture";
+import { defined } from "../testing/defined";
 
 for (const transition of ["destroy", "navigate", "none"])
   for (const failure of [true, false])
@@ -45,7 +46,7 @@ for (const [listing, value] of [
     const m = await workspaceRig();
     const moveItems = vi.spyOn(m.host, "moveItems").mockResolvedValue();
     m.host.cutItems.set([resource("item")]);
-    m.host.params.set(listing, value);
+    m.host.params.set(defined(listing, "listing name"), defined(value, "listing value"));
     const paste = new KeyboardEvent("keydown", { key: "v", ctrlKey: true, cancelable: true });
     Object.defineProperty(paste, "target", { value: document.createElement("div") });
     m.host.explorerKeys(paste);

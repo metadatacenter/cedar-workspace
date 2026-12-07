@@ -1,6 +1,7 @@
 import { HttpError } from "./backend.service";
 import { expect, it, vi } from "vitest";
 import { deferred, resource, workspaceRig } from "./testing/workspace-fixture";
+import { defined } from "../testing/defined";
 
 for (const departure of ["beforeunload", "pagehide"])
 it(`${departure} cancels enrichment, and a persisted pageshow restarts it without losing selection`, async () => {
@@ -12,8 +13,9 @@ it(`${departure} cancels enrichment, and a persisted pageshow restarts it withou
   await m.host.load();
   await vi.waitFor(() => expect(m.api.report).toHaveBeenCalledTimes(4));
   const signals = m.api.report.mock.calls.map((args) => args[1] as AbortSignal);
-  m.host.selectionIds.set([rows[0]["@id"]]);
-  m.host.selected.set(rows[0]);
+  const row = defined(rows[0], "first row");
+  m.host.selectionIds.set([row["@id"]]);
+  m.host.selected.set(row);
   window.dispatchEvent(departure === "pagehide"
     ? new PageTransitionEvent("pagehide", { persisted: true })
     : new Event("beforeunload", { cancelable: true }));
@@ -24,8 +26,8 @@ it(`${departure} cancels enrichment, and a persisted pageshow restarts it withou
   m.api.report.mockImplementation(async (row) => ({ data: row }));
   window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   await vi.waitFor(() => expect(m.api.report).toHaveBeenCalledTimes(12));
-  expect(m.host.selectionIds()).toEqual([rows[0]["@id"]]);
-  expect(m.host.selected()?.["@id"]).toBe(rows[0]["@id"]);
+  expect(m.host.selectionIds()).toEqual([row["@id"]]);
+  expect(m.host.selected()?.["@id"]).toBe(row["@id"]);
   expect(m.host.error()).toBe("");
   m.fixture.destroy();
   const count = m.api.report.mock.calls.length;

@@ -16,6 +16,7 @@ import { Backend, HttpError } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
 import { Confirmation } from "./confirmation";
 import { useDeploymentDomain } from "./resource-address";
+import { defined } from "../testing/defined";
 
 const good = {
   isValid: true,
@@ -173,7 +174,7 @@ describe("metadata validation ownership matrix", () => {
               "original",
               template,
             );
-            const problem = state.quality()!.problems[0];
+            const problem = defined(state.quality()!.problems[0], "first problem");
             expect(problem).toMatchObject({ path, occurrences, severity });
             expect(problemSeverity(problem)).toBe(severity);
             expect(
@@ -249,7 +250,7 @@ describe("metadata validation ownership matrix", () => {
     it(`blocks unusable reports and recovers: ${JSON.stringify(report)}`, () => {
       const state = new MetadataState();
       state.observe(report, "same");
-      expect(state.quality()!.problems[0].code).toBe("reportUnavailable");
+      expect(state.quality()!.problems[0]?.code).toBe("reportUnavailable");
       state.observe(good, "same");
       expect(state.quality()!.isValid).toBe(true);
     });

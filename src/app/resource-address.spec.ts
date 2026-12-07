@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { defined } from "../testing/defined";
 import { mintResourceId, mintedResourceId, resourceIri, resourcePathId, resourceSelector, useDeploymentApi, useDeploymentDomain } from "./resource-address";
 
 /**
@@ -33,10 +34,10 @@ describe("compact resource addresses", () => {
   afterEach(() => useDeploymentDomain(null));
 
   it.each(cases)("on %s, %s in %s", (baseName, formName, collection) => {
-    const base = BASES[baseName];
+    const base = BASES[baseName] ?? null;
     useDeploymentDomain(base ? new URL(base).hostname.replace(/^repo\./, "") : null);
     const home = `${base ?? "https://repo.metadatacenter.orgx/"}folders/${UUID}`;
-    const { id, own } = FORMS[formName](collection, base);
+    const { id, own } = defined(FORMS[formName], "address form")(collection, base);
     const uuid = id.slice(id.lastIndexOf("/") + 1);
     const selector = resourceSelector(id);
     expect(selector).toBe(own ? `${collection}/${uuid}` : id);

@@ -31,16 +31,12 @@ export function displayAccountDate(
   locale?: string,
 ): string {
   if (value === undefined || value === null) return "";
-  const date = Array.isArray(value)
-    ? new Date(
-        value[0],
-        value[1] - 1,
-        value[2],
-        value[3] || 0,
-        value[4] || 0,
-        value[5] || 0,
-      )
-    : new Date(value);
+  let date: Date;
+  if (Array.isArray(value)) {
+    const [year, month, day, hours, minutes, seconds] = value;
+    if (year === undefined || month === undefined) return "";
+    date = new Date(year, month - 1, day, hours || 0, minutes || 0, seconds || 0);
+  } else date = new Date(value);
   return isNaN(date.getTime()) ? "" : date.toLocaleString(locale);
 }
 @Component({
@@ -260,7 +256,7 @@ export class Profile implements OnInit, OnDestroy {
       }
     }
   }
-  get examples() {
+  get examples(): readonly (readonly [key: string, command: string])[] {
     if (!this.profile) return [];
     const base = this.api.config.resourceRestAPI;
     const curl =

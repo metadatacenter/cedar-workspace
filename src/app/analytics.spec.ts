@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { loadAnalytics } from "./analytics";
+import { defined } from "../testing/defined";
 
 const gtagScripts = () => [
   ...document.querySelectorAll<HTMLScriptElement>(
@@ -27,9 +28,10 @@ describe("Google Analytics loading", () => {
     expect(scripts.map((script) => script.src)).toEqual([
       "https://www.googletagmanager.com/gtag/js?id=G-TEST123",
     ]);
-    expect(scripts[0].async).toBe(true);
+    const script = defined(scripts[0], "analytics script");
+    expect(script.async).toBe(true);
     expect(window.dataLayer).toEqual([]);
-    scripts[0].dispatchEvent(new Event("load"));
+    script.dispatchEvent(new Event("load"));
     const queue = window.dataLayer!;
     // gtag.js reads each command from an arguments object, as Google's snippet queues it.
     expect(

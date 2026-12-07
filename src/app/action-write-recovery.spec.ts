@@ -4,6 +4,7 @@ import { Backend, HttpError } from "./backend.service";
 import { ResourceDialog } from "./resource-dialog";
 import { resource } from "./testing/workspace-fixture";
 import { useDeploymentDomain } from "./resource-address";
+import { defined } from "../testing/defined";
 
 // The deployment's base is module state that outlives a test.
 afterEach(() => useDeploymentDomain(null));
@@ -179,7 +180,7 @@ describe("dialog actions settled by a lookup", () => {
       expect(host.reloadRequired()).toBe(true);
       await host.submit();
       expect(m.sent()).toHaveLength(1);
-      if (action !== "publish") expect(m.sent()[0]).toMatch(minted[action]);
+      if (action !== "publish") expect(m.sent()[0]).toMatch(defined(minted[action], "minted pattern"));
       await host.settle();
       expect(saved).toHaveBeenCalledOnce();
       expect(m.sent()).toHaveLength(1);
@@ -371,7 +372,7 @@ describe("dialog actions settled by a lookup", () => {
       expect(saved).toHaveBeenCalledOnce();
       expect(m.sent()).toHaveLength(2);
       if (action === "draft") {
-        expect(m.sent()[1]).toMatch(minted.draft);
+        expect(m.sent()[1]).toMatch(defined(minted.draft, "draft pattern"));
         expect(m.sent()[1]).not.toBe(m.sent()[0]);
       }
       expect(retained()).toEqual([]);
@@ -451,7 +452,7 @@ describe("dialog actions settled by a lookup", () => {
     await first.submit();
     first.ngOnDestroy();
     const [key] = Object.keys(sessionStorage);
-    const entry = JSON.parse(sessionStorage.getItem(key)!);
+    const entry = JSON.parse(defined(sessionStorage.getItem(defined(key, "storage key")), "stored entry"));
     for (const scope of [
       ["https://resource.example", "someone-else", "copy", "item", "home"],
       ["https://resource.example", "owner", "copy", "other-item", "home"],

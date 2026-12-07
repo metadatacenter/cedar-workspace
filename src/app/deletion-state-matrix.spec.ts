@@ -4,6 +4,7 @@ import { Backend } from "./backend.service";
 import { DeletionPlan, FolderDeletionDialog } from "./folder-deletion-dialog";
 import { validDeletionPlan, validDeletionOutcome } from "./deletion-validation";
 import { emptyCounts } from "./selection-deletion";
+import { defined } from "../testing/defined";
 
 function inventory(depth = 1): DeletionPlan {
   const items = Array.from({ length: depth + 1 }, (_, i) => ({
@@ -81,7 +82,7 @@ const corruptions: [string, (plan: DeletionPlan) => unknown][] = [
     "cycle",
     (p) => ({
       ...p,
-      items: [p.items[0], { ...p.items[1], parentId: p.items[1].id }],
+      items: [defined(p.items[0], "root item"), { ...defined(p.items[1], "second item"), parentId: defined(p.items[1], "second item").id }],
     }),
   ],
   [
@@ -226,20 +227,21 @@ for (const depth of [1, 3, 8]) {
   for (const blocker of ["none", "permission", "protected", "redacted"]) {
     it(`depth ${depth}, ${blocker}: validates deep blockers and redaction without treating them as malformed`, () => {
       const p = inventory(depth);
+      const deep = defined(p.items[depth], "deepest item");
       if (blocker === "permission" || blocker === "redacted") {
-        p.items[depth].deletable = false;
+        deep.deletable = false;
         p.restrictedItems = 1;
         p.allowed = false;
       }
       if (blocker === "protected") {
-        p.items[depth].protectedFolder = true;
+        deep.protectedFolder = true;
         p.protectedFolders = 1;
         p.allowed = false;
       }
       if (blocker === "redacted") {
-        p.items[depth].id = null;
-        p.items[depth].name = null;
-        p.items[depth].parentId = null;
+        deep.id = null;
+        deep.name = null;
+        deep.parentId = null;
       }
       expect(validDeletionPlan(p, "folder-0")).toBe(true);
       for (const status of ["changed", "blocked"])
@@ -290,7 +292,7 @@ for (const rootDepth of [0, 2, 7, 20]) {
         const p = inventory(levels);
         p.items.forEach((item) => (item.depth += rootDepth));
         if (redacted && levels) {
-          const item = p.items[levels];
+          const item = defined(p.items[levels], "deepest item");
           item.id = item.name = item.parentId = null;
           item.deletable = false;
           p.allowed = false;
@@ -298,7 +300,7 @@ for (const rootDepth of [0, 2, 7, 20]) {
         }
         expect(validDeletionPlan(p, "folder-0")).toBe(true);
         if (levels) {
-          p.items[levels].depth = rootDepth;
+          defined(p.items[levels], "deepest item").depth = rootDepth;
           expect(validDeletionPlan(p, "folder-0")).toBe(false);
         }
       });

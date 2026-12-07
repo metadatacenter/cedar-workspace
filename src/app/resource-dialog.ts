@@ -59,6 +59,15 @@ import {
 import { I18n } from "./i18n";
 import { ServerLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
+/** The permission a recovered action needs before the dialog may retry it. */
+const recoveryCapabilities: Readonly<Record<string, string>> = {
+  rename: "updateResource",
+  move: "moveResource",
+  delete: "deleteResource",
+  "make-open": "enableOpenView",
+  "make-not-open": "disableOpenView",
+};
+
 @Component({
   selector: "cedar-resource-dialog",
   imports: [
@@ -265,8 +274,8 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
               throw new Error(this.i18n.t("ResourceDialog.NoRevision"));
             const report = await this.api.report(r);
             if (!operation.current()) return;
-            const capability = ({ rename: "updateResource", move: "moveResource", delete: "deleteResource", "make-open": "enableOpenView", "make-not-open": "disableOpenView" } as Record<string, string>)[this.action];
-            if (!validAccessReport(report.data, r) || !can(report.data, capability))
+            const capability = recoveryCapabilities[this.action];
+            if (!capability || !validAccessReport(report.data, r) || !can(report.data, capability))
               throw new Error(this.i18n.t("ResourceDialog.RecoveryDenied"));
           }
           this.etag = reply.etag;

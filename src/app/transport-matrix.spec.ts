@@ -5,6 +5,7 @@ import hu from "../assets/i18n/hu.json";
 import { Backend, HttpError } from "./backend.service";
 import { Language, provideWorkspaceTranslations } from "./i18n";
 import { Config } from "./resource";
+import { defined } from "../testing/defined";
 
 /**
  * Every answer the services can give, in both languages, through the one path every Workspace
@@ -113,7 +114,7 @@ function backend(language: Language, answers: Answer[]) {
   const queue = [...answers];
   vi.stubGlobal(
     "fetch",
-    vi.fn((_url: string, init: RequestInit) => (queue.shift() ?? answers[answers.length - 1])(init)),
+    vi.fn((_url: string, init: RequestInit) => defined(queue.shift() ?? answers[answers.length - 1], "queued answer")(init)),
   );
   return api;
 }
