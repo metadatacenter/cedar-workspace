@@ -65,21 +65,24 @@ profile fields, so the two applications do not share these choices.
 The result toolbar switches between the existing list and 106px-high grid cards.
 Both views use the same server-sorted, filtered page and keep selection when switching.
 Click selects; Shift-click and Shift+arrows extend a range; Cmd/Ctrl-click toggles;
-Cmd/Ctrl+A selects the current page. Dragging blank space selects a rectangle.
+Cmd/Ctrl+A selects the current page. Cmd/Ctrl with an arrow key moves focus without
+changing the selection, and Space then adds or removes the focused row. Escape clears
+the selection. Dragging blank space selects a rectangle.
 Grid cards select on click and open on double-click or Enter, including when the
 double-click lands on the icon, version, date or blank card space. Embedded action
 buttons retain their own behavior. List links retain single-click navigation and
 row Enter retains selection.
 
 Drag selected items onto a folder or breadcrumb, use Move to choose a destination,
-or Cut and Paste (also Cmd/Ctrl+X and Cmd/Ctrl+V). Moves recheck server permissions
-and obtain each resource's ETag before writing. The server remains authoritative.
+or Cut and Paste (also Cmd/Ctrl+X and Cmd/Ctrl+V). Cut items stay dimmed until they
+are pasted, and Escape cancels a cut. The keyboard pastes only into a folder listing.
+Moves recheck server permissions and obtain each resource's ETag before writing. The server remains authoritative.
 Group moves are individual conditional requests: partial failures are named, successful
 items are refreshed, and failed items can be explicitly retried. Selected descendants
 travel with selected ancestors; cycles are rejected. Selection clears when the listing
 changes, so operations cannot accidentally include a hidden page.
 
-Angular CDK 22.2.5 is MIT licensed. CDK provides dragging, and Workspace draws the
+Angular CDK is MIT licensed. CDK provides dragging, and Workspace draws the
 selection marquee itself. No commercial file-manager dependency is used.
 The isolated `experiments/` prototype is not part of the production build.
 
@@ -115,9 +118,10 @@ npm test
 npm run lint
 ```
 
-Gulp finishes configuration, CEE staging and the Angular build before starting the
-port-4201 server or completing a server payload. After editing `src/`, run `npm run build` and reload. Assets are built outside
-the served tree, copied first, and the generated index is replaced last; a failed
+`npm start` runs `tools/workspace.mjs`, which writes the configuration, stages CEE and
+builds Angular, then serves Workspace on port 4201. `npm run build:deployment` runs the same
+steps for a server payload and serves nothing. After editing `src/`, run `npm run build`
+and reload. Assets are built outside the served tree, copied first, and the generated index is replaced last; a failed
 build preserves the last working app. Shared Keycloak/configuration files remain at
 their existing URLs. The root entry loads Angular for every route. Unknown and retired routes return to
 `/dashboard`; no RequireJS or AngularJS bootstrap remains.
@@ -171,9 +175,9 @@ cedarcli build split-frontends --server-payload
 ```
 
 That command requires `CEDAR_FRONTEND_BEHAVIOR=server` and exact
-`CEDAR_WORKSPACE_FRONTEND_URL`/`CEDAR_TEMPLATE_DESIGNER_FRONTEND_URL` values. It runs `npm ci`, runs
-Gulp, records `/config/build-info.json`, and exits; host nginx serves this repository's `app`
-directory directly. Docker is not required on staging or production.
+`CEDAR_WORKSPACE_FRONTEND_URL`/`CEDAR_TEMPLATE_DESIGNER_FRONTEND_URL` values. It runs `npm ci` and
+`npm run build:deployment`, records `/config/build-info.json`, and exits; host nginx serves
+this repository's `app` directory directly. Docker is not required on staging or production.
 
 ## Docker deployment
 
@@ -190,7 +194,7 @@ no-store`; deployment acceptance must record it and reject provenance-unknown pa
 ## CEE release consumption
 
 Workspace is a required consumer of every CEE release. `package.json` and `package-lock.json` pin one
-exact `cedar-embeddable-editor` version, and the Gulp build copies its bundle into
+exact `cedar-embeddable-editor` version, and `tools/workspace.mjs` copies its bundle into
 `app/third_party_components/cedar-embeddable-editor/`. CEE propagation is managed with the shared
 seven-consumer gate, which also covers the production monolith and the existing auxiliary/demo hosts:
 
@@ -279,8 +283,8 @@ whether the draft can be saved.
 Action dialogs require explicit recovery after conflicts, lost access or uncertain
 writes. Conditional actions reload the current revision and permissions while keeping
 the draft; uncertain create, copy, draft and publish outcomes require closing the dialog
-and inspecting Workspace before retrying. Settings ignores initialization, version and
-preference callbacks after destruction, including writes to the shared profile cache.
+and inspecting Workspace before retrying. Settings ignores an initialization or CEE version
+result that arrives after the page has closed.
 Failed backend initialization can be retried explicitly; concurrent callers still share
 one pending attempt and successful authentication is reused.
 
@@ -358,11 +362,6 @@ after reload and **Restore draft**. The editor provides no version comparison or
 unsaved edits; cancelling keeps the draft and the save guard. Browser coverage is
 `metadata-conflict.spec.mjs`.
 
-The production initial-bundle budget is 1.04 MB. Exact JSON transport and draft preservation
-add the shared scalar policy bundle. On 2026-10-20, refused controls that keep focus and the
-help that explains them took the measured total past the former 1.03 MB, and the status regions
-of Groups and the description editor took it to 1,031,766 bytes (303 KB estimated transfer). On
-2026-10-21, status regions that stay in the page for toasts and loading statuses, focus that
-returns after group and description changes, and text marked with its language took it to
-1,037,332 bytes (304 KB estimated transfer). The budget keeps about 3 KB of headroom and does not
-include the lazy metadata editor.
+The production build fails when the initial bundle passes 1.05 MB and warns from 900 kB.
+These limits do not cover the metadata editor, which loads only when it opens. Each
+component's styles warn from 12 kB and fail at 16 kB.
