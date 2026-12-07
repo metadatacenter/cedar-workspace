@@ -55,6 +55,12 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
   private touched: HTMLElement[] = [];
   private anchor = "";
   private suppressClick = false;
+  /**
+   * Whether Ctrl or Cmd with an arrow key last moved focus without selecting. Space alone then adds
+   * the focused item or takes it out, as Ctrl or Cmd with Space does, because macOS keeps Cmd+Space
+   * for Spotlight and may keep Ctrl+Space for switching input sources.
+   */
+  private skipping = false;
   private base: string[] = [];
   private elements() {
     return [
@@ -161,9 +167,8 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     this.suppressClick = true;
     setTimeout(() => (this.suppressClick = false), 0);
   }
-  choose(id: string, event: MouseEvent | KeyboardEvent) {
+  choose(id: string, event: MouseEvent | KeyboardEvent, additive = event.metaKey || event.ctrlKey) {
     if (this.selectionDisabled || this.suppressClick) return;
-    const additive = event.metaKey || event.ctrlKey;
     let next: string[];
     if (event.shiftKey) {
       const range = selectionRange(this.order(), this.anchor, id);
@@ -182,6 +187,7 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     if (this.suppressClick || this.selectionDisabled) return;
     const target = event.target as Element;
     if (target.closest("button,a,input,thead")) return;
+    this.skipping = false;
     const item = target.closest<HTMLElement>(".explorer-item");
     if (item) this.choose(item.dataset["resourceId"]!, event);
     else this.selectionChange.emit([]);
@@ -196,12 +202,15 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
       order = this.order();
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
       event.preventDefault();
+      this.skipping = false;
       this.selectionChange.emit(order);
       return;
     }
     if (event.key === "Escape") {
-      if (!document.querySelector('[role="tooltip"], .resource-menu'))
+      if (!document.querySelector('[role="tooltip"], .resource-menu')) {
+        this.skipping = false;
         this.selectionChange.emit([]);
+      }
       return;
     }
     const item = (event.target as Element).closest<HTMLElement>(
@@ -211,14 +220,16 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     const id = item.dataset["resourceId"]!;
     if (event.key === "Enter") {
       event.preventDefault();
+      this.skipping = false;
       if (this.gridView) this.openItem.emit(id);
       else this.choose(id, event);
       return;
     }
-    // Space selects the item, and with Ctrl or Cmd adds it to the selection or takes it out.
+    // Space selects the item. With Ctrl or Cmd, or after Ctrl or Cmd with an arrow key moved focus
+    // alone, it adds the item to the selection or takes it out.
     if (event.key === " ") {
       event.preventDefault();
-      this.choose(id, event);
+      this.choose(id, event, this.skipping || event.metaKey || event.ctrlKey);
       return;
     }
     if (
@@ -260,7 +271,8 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
               ),
             );
     // With Ctrl or Cmd held, the keys move focus alone, so that a selection can skip items.
-    if (!(event.metaKey || event.ctrlKey) || event.shiftKey) this.choose(order[next], event);
+    this.skipping = (event.metaKey || event.ctrlKey) && !event.shiftKey;
+    if (!this.skipping) this.choose(order[next], event);
     elements[next]?.focus();
   }
 }
