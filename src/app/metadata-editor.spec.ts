@@ -13,6 +13,7 @@ import {
   metadataKey,
   metadataFieldLabel,
   metadataFieldLabelParts,
+  metadataFieldHidden,
   metadataWarningMessage,
   metadataRoute,
   workspaceReturn,
@@ -1196,6 +1197,30 @@ describe("metadata field labels", () => {
         ["name"],
       ),
     ).toEqual([{ text: "Name", lang: null }]);
+  });
+  it("finds a field the template hides, or one inside a hidden element", () => {
+    const schema = {
+      properties: {
+        source: { "schema:name": "Sample source", _ui: { inputType: "textfield", hidden: true } },
+        title: { "schema:name": "Title", _ui: { inputType: "textfield" } },
+        // A repeated field states its display in its items.
+        tags: { type: "array", items: { "schema:name": "Tag", _ui: { hidden: true } } },
+        sample: {
+          _ui: { hidden: true },
+          properties: { weight: { "schema:name": "Weight", _ui: {} } },
+        },
+        study: {
+          properties: { weight: { "schema:name": "Weight", _ui: { hidden: false } } },
+        },
+      },
+    };
+    expect(metadataFieldHidden(schema, ["source"])).toBe(true);
+    expect(metadataFieldHidden(schema, ["tags"])).toBe(true);
+    expect(metadataFieldHidden(schema, ["sample", "weight"])).toBe(true);
+    expect(metadataFieldHidden(schema, ["title"])).toBe(false);
+    expect(metadataFieldHidden(schema, ["study", "weight"])).toBe(false);
+    // A key the template does not define hides nothing.
+    expect(metadataFieldHidden(schema, ["other"])).toBe(false);
   });
 });
 

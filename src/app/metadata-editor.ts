@@ -177,6 +177,23 @@ export function metadataFieldLabelParts(
   }
   return parts;
 }
+/**
+ * Whether the template hides the field or element at `path`, or an element that holds it, from
+ * the form. A problem there cannot lead to its field, because CEE does not draw it.
+ */
+export function metadataFieldHidden(template: CeeJsonObject, path: readonly string[]): boolean {
+  let parent = template;
+  for (const key of path) {
+    const property = (parent["properties"] as CeeJsonObject | undefined)?.[key] as
+      | CeeJsonObject
+      | undefined;
+    if (!property) continue;
+    const child = (property["items"] as CeeJsonObject | undefined) || property;
+    if ((child["_ui"] as CeeJsonObject | undefined)?.["hidden"] === true) return true;
+    parent = child;
+  }
+  return false;
+}
 // The minimum a repeated property declares, read where its declaring parent states it.
 function declaredMinItems(
   template: CeeJsonObject,
@@ -248,6 +265,8 @@ export interface MetadataIssue {
   message: string;
   messageLanguage?: string | null;
   problem?: CeeValidationProblem;
+  /** Whether the form hides the problem's field, which the list then says beside the problem. */
+  hidden?: boolean;
   diagnostic?: string;
 }
 interface PendingMetadataUpdate {
@@ -1087,6 +1106,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         message: message.text,
         messageLanguage: message.lang,
         problem: p.path.length ? p : undefined,
+        hidden: metadataFieldHidden(this.template, p.path),
       };
     });
     if (this.missingRequired && !problems.some((p) => p.code === "required"))
@@ -1117,6 +1137,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
               ? p.message
               : undefined,
           problem: p.path.length ? p : undefined,
+          hidden: metadataFieldHidden(this.template, p.path),
         };
       });
     if (

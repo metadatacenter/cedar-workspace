@@ -440,6 +440,7 @@
     "Warnings": "{{count}} warnings — warnings do not block saving",
     "ProblemRequired": "A required value is missing.",
     "ProblemMinItems": "Has {{count}} of a minimum {{min}}.",
+    "FieldHidden": "The field is hidden in this form.",
     "DiscardChanges": "Discard unsaved metadata changes?",
     "SavedWithChanges": "Saved. You have further unsaved changes.",
     "SavedIdentityUnavailable": "Saved, but the stored element identifiers could not be confirmed. Your current edits remain in the editor. Reload metadata before saving again.",

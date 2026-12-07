@@ -440,6 +440,7 @@
     "Warnings": "{{count}} figyelmeztetés – a figyelmeztetések nem akadályozzák a mentést",
     "ProblemRequired": "Egy kötelező érték hiányzik.",
     "ProblemMinItems": "{{count}} van belőle, legalább {{min}} szükséges.",
+    "FieldHidden": "A mező ebben az űrlapban rejtett.",
     "DiscardChanges": "Elveti a metaadatok nem mentett módosításait?",
     "SavedWithChanges": "Mentve. További, nem mentett módosításai vannak.",
     "SavedIdentityUnavailable": "Mentve, de a tárolt elemazonosítók nem ellenőrizhetők. A jelenlegi módosításai a szerkesztőben maradtak. Újabb mentés előtt töltse újra a metaadatokat.",
