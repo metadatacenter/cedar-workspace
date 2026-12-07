@@ -789,3 +789,26 @@ test("every view of the listing has exactly one main heading", async ({ page, ap
     await expect(page.locator("h1")).toHaveCount(1);
   }
 });
+
+// The grid view draws the listing's body, rows and cells as cards, without their table display,
+// which Chromium would otherwise drop from the grid's structure. Only Chromium lets a test read the
+// accessibility tree a browser builds.
+test("the grid view's cards keep the grid's row group, row and cell roles", async ({ page, api, browserName }) => {
+  test.skip(browserName !== "chromium", "Only Chromium exposes its accessibility tree to a test.");
+  await page.goto("/dashboard");
+  await expect(page.locator(".explorer-grid .explorer-item").first()).toBeVisible();
+  const cdp = await page.context().newCDPSession(page);
+  const roles = async (selector) => {
+    const { root } = await cdp.send("DOM.getDocument", { depth: -1 });
+    const { nodeIds } = await cdp.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector });
+    const found = [];
+    for (const nodeId of nodeIds) {
+      const { nodes } = await cdp.send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false });
+      found.push(nodes[0].role.value);
+    }
+    return [...new Set(found)];
+  };
+  expect(await roles(".explorer-grid tbody")).toEqual(["rowgroup"]);
+  expect(await roles(".explorer-grid tbody > tr")).toEqual(["row"]);
+  expect(await roles(".explorer-grid tbody > tr > td")).toEqual(["gridcell"]);
+});
