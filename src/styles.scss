@@ -451,7 +451,7 @@ tr.selected:hover {
   padding: var(--cedar-space-2) var(--cedar-space-4) var(--cedar-space-4);
   overflow-wrap: anywhere;
 }
-.information h1 {
+.information h2 {
   // The panel names the selected item beside a page that already has a title, so it takes a section heading.
   @include patterns.section-heading;
   display: flex;
@@ -459,7 +459,7 @@ tr.selected:hover {
   gap: var(--cedar-space-2);
   margin: 0 0 var(--cedar-space-1);
 }
-.information h1 cedar-icon {
+.information h2 cedar-icon {
   flex: none;
   // One line tall, so the icon centres on the first line and a long name wraps beneath the text.
   height: 1lh;

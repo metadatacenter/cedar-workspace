@@ -166,7 +166,7 @@ async function picker(page, label) {
 /** Select the listing's artifact, which opens it in the Information panel. */
 async function select(page) {
   await page.locator('[data-resource-id="template"] .resource-icon').click();
-  await expect(page.locator(".information h1")).toHaveText(resource["schema:name"]);
+  await expect(page.locator(".information h2")).toHaveText(resource["schema:name"]);
 }
 async function account(page, address) {
   await page.goto(address);

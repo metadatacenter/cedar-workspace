@@ -85,10 +85,10 @@ test("selection updates details but only the toggle opens information", async ({
   await expect(info).toBeHidden();
   await page.getByRole("button", {name: "Expand information", exact: true}).click();
   await expect(info).toBeVisible();
-  await expect(info.locator("h1")).toHaveText("Sample b");
+  await expect(info.locator("h2")).toHaveText("Sample b");
   await page.locator('[data-resource-id="a"] .explorer-name').click();
   await expect(info).toBeVisible();
-  await expect(info.locator("h1")).toHaveText("Sample a");
+  await expect(info.locator("h2")).toHaveText("Sample a");
 });
 test("double-clicking folder actions does not open the folder", async ({page, api}) => {
   await setup(page);

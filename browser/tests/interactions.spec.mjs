@@ -721,7 +721,7 @@ test("Back from a folder opened in the Info panel selects that folder again", as
   await expect(info).toContainText("Select an item to see its details");
   await page.goBack();
   await expect(card).toHaveAttribute("aria-selected", "true");
-  await expect(info.locator("h1")).toHaveText("Study folder");
+  await expect(info.locator("h2")).toHaveText("Study folder");
   await expect(page).not.toHaveURL(/selected=/);
 });
 

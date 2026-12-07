@@ -218,9 +218,8 @@
     }
   </aside>
   <main tabindex="-1" (keydown)="explorerKeys($event)">
-    @if(grid()){
+    <!-- The page's one main heading, in each view. The Information panel's title is a section heading. -->
     <h1 class="sr-only">{{'Common.Workspace' | translate}}</h1>
-    }
     <!-- The toolbars and the listing, which scroll together above paging when the central
          column cannot hold them. -->
     <div class="listing-pane">
@@ -602,11 +601,11 @@
   >
     @if(right()){ @if(selected();as r){
     <!-- The panel's icon links have the same names for every artifact, so the name here describes each. -->
-    <h1>
+    <h2>
       <cedar-icon [name]="r.resourceType" /><span id="information-name"
         >{{title(r)}}</span
       >
-    </h1>
+    </h2>
     <div
       class="tabs"
       role="tablist"

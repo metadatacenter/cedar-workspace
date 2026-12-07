@@ -204,7 +204,7 @@ describe("Angular Workspace", () => {
     await f.whenStable();
     f.detectChanges();
     expect(f.componentInstance.selected()).toBeUndefined();
-    expect(el.querySelector(".information h1")).toBeNull();
+    expect(el.querySelector(".information h2")).toBeNull();
     expect(el.textContent).not.toMatch(/Categories|Tile view|Filter by type/);
   });
   it.each(["folder", "instance", "template", "element", "field"] as const)(

@@ -100,7 +100,7 @@ for (const { type, tab, view, exit, listed } of cases) {
     // panel led there. A versioned artifact returns on the tab it was left on.
     const expected = listed ? opened : fixture.current;
     await expect(page.locator(`[data-resource-id="${expected["@id"]}"]`)).toHaveAttribute("aria-selected", "true");
-    await expect(info.locator("h1")).toContainText(expected["schema:name"]);
+    await expect(info.locator("h2")).toContainText(expected["schema:name"]);
     const shown = TYPES[type].versioned ? tab : "Details";
     await expect(info.getByRole("tab", { name: shown, exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator(".table-scroll")).toHaveClass(view === "grid" ? /explorer-grid/ : /^(?!.*explorer-grid)/);

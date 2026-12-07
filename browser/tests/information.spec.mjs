@@ -50,7 +50,7 @@ for (const readonly of [false, true]) {
       name: "Resource information",
     });
     await expect(info.getByRole("tab").first()).toHaveText("Details");
-    const titleTop = (await info.locator("h1").boundingBox()).y;
+    const titleTop = (await info.locator("h2").boundingBox()).y;
     for (const selector of [".table-toolbar", "#button-create"]) {
       const rowTop = (await page.locator(selector).boundingBox()).y;
       expect(Math.abs(titleTop - rowTop), "Info title aligns with neighbouring top rows").toBeLessThanOrEqual(1);
@@ -68,7 +68,7 @@ for (const readonly of [false, true]) {
     await expect(help).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(help).toHaveCount(0);
-    await info.locator("h1").hover();
+    await info.locator("h2").hover();
     await page.keyboard.press("Tab");
     await folderCopy.focus();
     await expect(help).toHaveText("Copy location");
@@ -111,7 +111,7 @@ for (const readonly of [false, true]) {
     await expect(info.getByText("m1cGPHlsxqZ")).toHaveCount(0);
     // The row states the current user's own access, by the role's name.
     await expect(info.locator('dt:text-is("Your access") + dd')).toHaveText(readonly ? "Viewer" : "—");
-    await info.locator("h1").hover();
+    await info.locator("h2").hover();
     if (comparePixels() && !readonly && browserName === "chromium")
       await expect(info).toHaveScreenshot("information-details.png");
     const edit = info.getByRole("textbox", {
