@@ -5,6 +5,7 @@ import { Backend, HttpError } from "./backend.service";
 import { Confirmation } from "./confirmation";
 import { Groups, CallerMembership } from "./groups";
 import { userDirectory } from "./principal-pages";
+import { host } from "../testing/host";
 import { instance } from "../testing/instance";
 
 const group = { "@id": "team", "schema:name": "Team" };
@@ -49,13 +50,12 @@ async function render(
   fixture.detectChanges();
   await vi.waitFor(() => expect(fixture.componentInstance.ready()).toBe(true));
   await fixture.whenStable();
-  const host = fixture.componentInstance;
   return {
     fixture,
-    host,
+    host: fixture.componentInstance,
     request,
     readMembership,
-    el: instance(fixture.nativeElement, HTMLElement, "fixture root"),
+    el: host(fixture),
   };
 }
 

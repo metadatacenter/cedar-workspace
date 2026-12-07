@@ -6,7 +6,7 @@ import { I18n } from "./i18n";
 import { Backend } from "./backend.service";
 import { Resource } from "./resource";
 import { defined } from "../testing/defined";
-import { instance } from "../testing/instance";
+import { host } from "../testing/host";
 import { testConfig } from "../testing/config";
 
 /**
@@ -92,7 +92,7 @@ describe("OpenView across the row, the menu and the Info panel", () => {
       const expected =
         deployment !== false && (isOpen || (folders ? folders.some((p) => p.isOpen) : isOpenImplicitly));
       const address = `https://openview.example/${kind === "folder" ? "folders" : "templates"}/subject`;
-      const el = instance(f.nativeElement, HTMLElement, "fixture root");
+      const el = host(f);
       const rowLink = el.querySelector(`[data-resource-id="subject"] a[href^="https://openview.example/"]`);
       const panelLink = el.querySelector(".information .open-view a");
       const selected = defined(f.componentInstance.selected(), "selected resource");

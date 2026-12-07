@@ -1,6 +1,8 @@
 import { TestBed } from "@angular/core/testing";
 import { describe, it, expect, vi } from "vitest";
 import { GroupPicker } from "./group-picker";
+import { defined } from "../testing/defined";
+import { host } from "../testing/host";
 import { instance } from "../testing/instance";
 
 describe("Group picker", () => {
@@ -16,7 +18,7 @@ describe("Group picker", () => {
       fixture.componentInstance.picked.subscribe(selected);
       fixture.componentInstance.valueChange.subscribe(changed);
       await fixture.whenStable();
-      const input = instance(fixture.nativeElement.querySelector("input"), HTMLInputElement, "group input");
+      const input = instance(host(fixture).querySelector("input"), HTMLInputElement, "group input");
       input.value = "Research";
       input.dispatchEvent(new Event("input"));
       input.dispatchEvent(
@@ -40,14 +42,14 @@ describe("Group picker", () => {
     const selected = vi.fn();
     fixture.componentInstance.valueChange.subscribe(selected);
     await fixture.whenStable();
-    const input = instance(fixture.nativeElement.querySelector("input"), HTMLInputElement, "group input");
-    expect(fixture.nativeElement.querySelector("label").htmlFor).toBe(input.id);
+    const input = instance(host(fixture).querySelector("input"), HTMLInputElement, "group input");
+    expect(defined(host(fixture).querySelector("label"), "label").htmlFor).toBe(input.id);
     input.value = "User 2";
     input.dispatchEvent(new Event("input"));
     await fixture.whenStable();
     expect(selected).toHaveBeenLastCalledWith("");
     expect(
-      fixture.nativeElement.querySelectorAll('[role="option"]').length,
+      host(fixture).querySelectorAll('[role="option"]').length,
     ).toBe(1);
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", cancelable: true }),

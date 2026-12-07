@@ -5,6 +5,7 @@ import {
   iconStyle,
 } from "@org.metadatacenter/cedar-design-tokens/icons";
 import { Icon } from "./icon";
+import { host } from "../testing/host";
 import { instance } from "../testing/instance";
 
 describe("shared icon adapter", () => {
@@ -13,7 +14,7 @@ describe("shared icon adapter", () => {
     for (const name of iconNames) {
       fixture.componentRef.setInput("name", name);
       fixture.detectChanges();
-      const svg = instance(fixture.nativeElement.querySelector("svg"), SVGElement, "icon");
+      const svg = instance(host(fixture).querySelector("svg"), SVGElement, "icon");
       const reference = document.createElementNS(
         "http://www.w3.org/2000/svg",
         "svg",
@@ -35,7 +36,7 @@ describe("shared icon adapter", () => {
     const fixture = TestBed.createComponent(Icon);
     fixture.componentRef.setInput("name", "folder");
     fixture.detectChanges();
-    const svg = instance(fixture.nativeElement.querySelector("svg"), SVGElement, "icon");
+    const svg = instance(host(fixture).querySelector("svg"), SVGElement, "icon");
     const shape = svg.firstElementChild;
     expect(shape).not.toBeNull();
     fixture.componentRef.setInput("size", "large");

@@ -19,7 +19,7 @@ describe("principal paging", () => {
       "Invalid response",
     );
     expect(result.data.users.map((x) => x["@id"])).toEqual(["a", "b"]);
-    expect(request.mock.calls.map((x) => x[0])).toEqual([
+    expect(request.mock.calls.map(([path]: unknown[]) => path)).toEqual([
       "/users",
       "/users?offset=1&limit=1",
     ]);

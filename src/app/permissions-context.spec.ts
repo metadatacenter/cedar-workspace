@@ -22,17 +22,19 @@ for (const phase of ["read", "write", "confirmation"])
   for (const writable of [true, false])
     it(`a rebound resource ignores the old ${phase}, writable=${writable}`, async () => {
       const {host, api} = await rig();
-      const pending = deferred<any>();
+      const reply = deferred<{ data: typeof acl; etag: string }>();
+      const confirmation = deferred<boolean>();
       let work: Promise<unknown>;
       const closed = vi.spyOn(host.closed, "emit");
-      if (phase === "read") { api.request.mockReturnValueOnce(pending.promise); work = host.load(); }
-      else if (phase === "write") { api.request.mockReturnValueOnce(pending.promise); work = host.changeRole(defined(host.grants[0], "first grant"), "editor"); }
-      else { vi.spyOn(TestBed.inject(Confirmation), "confirm").mockReturnValueOnce(pending.promise); work = host.transfer(defined(host.grants[0], "first grant")); }
+      if (phase === "read") { api.request.mockReturnValueOnce(reply.promise); work = host.load(); }
+      else if (phase === "write") { api.request.mockReturnValueOnce(reply.promise); work = host.changeRole(defined(host.grants[0], "first grant"), "editor"); }
+      else { vi.spyOn(TestBed.inject(Confirmation), "confirm").mockReturnValueOnce(confirmation.promise); work = host.transfer(defined(host.grants[0], "first grant")); }
       host.resource = r("b", writable);
       expect(host.current()).toBeNull();
       expect(host.etag).toBeNull();
       await vi.waitFor(() => expect(host.busy()).toBe(false));
-      pending.resolve(phase === "confirmation" ? true : {data: acl, etag: '"old"'});
+      if (phase === "confirmation") confirmation.resolve(true);
+      else reply.resolve({data: acl, etag: '"old"'});
       await work;
       expect(host.current()?.["@id"]).toBe("b");
       expect(host.etag).toBe('"b"');

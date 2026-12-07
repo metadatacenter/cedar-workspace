@@ -2,6 +2,7 @@ import { TestBed } from "@angular/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyFilters } from "./listing-filters";
 import { ResourceFilters } from "./resource-filters";
+import { host } from "../testing/host";
 import { instance } from "../testing/instance";
 
 describe("Workspace filter popover", () => {
@@ -18,7 +19,7 @@ describe("Workspace filter popover", () => {
       fixture.componentInstance.toggle(kind);
       fixture.detectChanges();
       const popup = instance(
-        instance(fixture.nativeElement, HTMLElement, "fixture root").querySelector('[role="dialog"]'),
+        host(fixture).querySelector('[role="dialog"]'),
         HTMLElement,
         "filter popover",
       );

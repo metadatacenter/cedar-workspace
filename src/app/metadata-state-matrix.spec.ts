@@ -17,6 +17,14 @@ import { CeeLoader } from "./cee-loader";
 import { Confirmation } from "./confirmation";
 import { useDeploymentDomain } from "./resource-address";
 import { defined } from "../testing/defined";
+import { isJsonObject } from "../testing/json-object";
+/** A request to the server, whose answers these specs vary beyond what a valid answer holds. */
+type Request = (
+  path: string,
+  method?: string,
+  body?: unknown,
+  etag?: string | null,
+) => Promise<{ data: unknown; etag: string | null }>;
 
 const good = {
   isValid: true,
@@ -288,7 +296,7 @@ describe("metadata save and recovery matrix", () => {
     ...nested(3, true, "repeated").template,
   };
   let host: MetadataEditor, cee: CedarEmbeddableEditorElement;
-  const request = vi.fn(),
+  const request = vi.fn<Request>(),
     navigate = vi.fn(),
     confirm = vi.fn();
   let route: {
@@ -309,10 +317,10 @@ describe("metadata save and recovery matrix", () => {
     request
       .mockReset()
       .mockImplementation(
-        async (path: string, method = "GET", body?: { "@id"?: string }) => ({
+        async (path, method = "GET", body) => ({
           data:
             method !== "GET"
-              ? { "@id": body?.["@id"] ?? "instance" }
+              ? { "@id": (isJsonObject(body) ? body["@id"] : undefined) ?? "instance" }
               : path === "/templates/template"
                 ? template
                 : path.endsWith("/report") || path.startsWith("/folders/")

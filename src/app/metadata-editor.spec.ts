@@ -24,8 +24,8 @@ import { CeeLoader } from "./cee-loader";
 import { provideWorkspaceTranslations } from "./i18n";
 import { useDeploymentDomain } from "./resource-address";
 import { defined } from "../testing/defined";
-import { isJsonObject, jsonObject } from "../testing/json-object";
-import type { CedarEmbeddableEditorElement } from "cedar-embeddable-editor";
+import { ceeJsonObject, isJsonObject, jsonObject } from "../testing/json-object";
+import type { CedarEmbeddableEditorElement, CeeSaveSnapshot } from "cedar-embeddable-editor";
 
 /** What the resource server answers a request with, as the page reads it. */
 interface Reply {
@@ -214,9 +214,10 @@ describe("Modern metadata host", () => {
     await edit();
     cee.currentMetadata["Element"] = {"@id": null, Answer: {"@value": "Submitted"}};
     const snapshot = structuredClone(cee.currentMetadata);
-    const acknowledge = vi.fn((stored) => {
-      jsonObject(cee.currentMetadata["Element"], "element instance")["@id"] = stored.Element["@id"];
-      return {...snapshot, Element: stored.Element};
+    const acknowledge = vi.fn<CeeSaveSnapshot["acknowledge"]>((stored) => {
+      const element = ceeJsonObject(stored["Element"], "stored element");
+      jsonObject(cee.currentMetadata["Element"], "element instance")["@id"] = element["@id"];
+      return {...snapshot, Element: element};
     });
     Object.assign(cee, {captureSave: () => ({metadata: snapshot, needsElementIds: true, acknowledge})});
     let submitted: Record<string, unknown> = {};
@@ -538,9 +539,10 @@ describe("Modern metadata host", () => {
     await host.ngAfterViewInit();
     cee.currentMetadata["Element"] = {"@id": null};
     const submitted = structuredClone(cee.currentMetadata);
-    const acknowledge = vi.fn((stored) => {
-      cee.currentMetadata["Element"] = stored.Element;
-      return {...submitted, Element: stored.Element};
+    const acknowledge = vi.fn<CeeSaveSnapshot["acknowledge"]>((stored) => {
+      const element = defined(stored["Element"], "stored element");
+      cee.currentMetadata["Element"] = element;
+      return {...submitted, Element: element};
     });
     Object.assign(cee, {captureSave: () => ({metadata: submitted, needsElementIds: true, acknowledge})});
     let id = "";
@@ -566,10 +568,11 @@ describe("Modern metadata host", () => {
       await host.ngAfterViewInit();
       cee.currentMetadata["Element"] = {"@id": null};
       const submitted = structuredClone(cee.currentMetadata);
-      const acknowledge = vi.fn((stored) => {
+      const acknowledge = vi.fn<CeeSaveSnapshot["acknowledge"]>((stored) => {
         if (!readable) throw new Error("Invalid identities");
-        cee.currentMetadata["Element"] = stored.Element;
-        return {...submitted, Element: stored.Element};
+        const element = defined(stored["Element"], "stored element");
+        cee.currentMetadata["Element"] = element;
+        return {...submitted, Element: element};
       });
       Object.assign(cee, {captureSave: () => ({metadata: submitted, needsElementIds: true, acknowledge})});
       let stored: Record<string, unknown> | undefined;
@@ -646,9 +649,10 @@ describe("Modern metadata host", () => {
       const original = defined(api.request.getMockImplementation(), "server");
       cee.currentMetadata["Element"] = {"@id": null};
       const snapshot = structuredClone(cee.currentMetadata);
-      const acknowledge = vi.fn(stored => {
-        cee.currentMetadata["Element"] = stored.Element;
-        return {...snapshot, Element: stored.Element};
+      const acknowledge = vi.fn<CeeSaveSnapshot["acknowledge"]>((stored) => {
+        const element = defined(stored["Element"], "stored element");
+        cee.currentMetadata["Element"] = element;
+        return {...snapshot, Element: element};
       });
       Object.assign(cee, {captureSave: () => ({metadata: snapshot, needsElementIds: true, acknowledge})});
       let checking = false;

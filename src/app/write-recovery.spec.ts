@@ -6,7 +6,7 @@ import { RevisionCoordinator } from "./revision-coordinator";
 import { useDeploymentDomain } from "./resource-address";
 import { metadataCreateRig, metadataRig } from "./testing/metadata-fixture";
 import { defined } from "../testing/defined";
-import { jsonObject } from "../testing/json-object";
+import { ceeJsonObject } from "../testing/json-object";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -201,7 +201,7 @@ describe("a metadata create under a minted identity", () => {
         await m.host.save();
         await m.host.checkSaveStatus();
         // The first attempt commits after the check found nothing.
-        const first = jsonObject(defined(m.creates()[0], "first create")[2], "created instance");
+        const first = ceeJsonObject(defined(m.creates()[0], "first create")[2], "created instance");
         m.world.stored = structuredClone(first);
         m.world.refuse = status;
         m.host.name = "Newer";

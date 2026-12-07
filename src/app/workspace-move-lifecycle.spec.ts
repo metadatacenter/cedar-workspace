@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { workspaceRig, resource, deferred } from "./testing/workspace-fixture";
 import { defined } from "../testing/defined";
+import { host } from "../testing/host";
 import { instance } from "../testing/instance";
 
 for (const transition of ["destroy", "navigate", "none"])
@@ -62,7 +63,7 @@ it("dims cut items and names them to a screen reader until the cut ends", async 
   const m = await workspaceRig();
   await vi.waitFor(() => expect(m.host.rows()).toHaveLength(1));
   const row = () =>
-    instance(m.fixture.nativeElement.querySelector('[data-resource-id="item"]'), HTMLElement, "item row");
+    instance(host(m.fixture).querySelector('[data-resource-id="item"]'), HTMLElement, "item row");
   m.fixture.detectChanges();
   expect(row().classList).not.toContain("explorer-cut");
   m.host.cutItems.set([resource("item", "template")]);

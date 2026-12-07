@@ -11,6 +11,7 @@ import { provideWorkspaceTranslations } from "./i18n";
 import en from "../assets/i18n/en.json";
 import hu from "../assets/i18n/hu.json";
 import { defined } from "../testing/defined";
+import { jsonObject } from "../testing/json-object";
 const item = (id: string): Resource => ({
   "@id": id,
   resourceType: "instance",
@@ -21,30 +22,36 @@ const target: Resource = {
   resourceType: "folder",
   currentUserPermissions: { capabilities: ["moveIntoFolder"] },
 };
+/**
+ * The server calls a move makes, answering with the target folder and each resource where it was
+ * found. A spec can answer with a body no valid answer holds.
+ */
+const backend = (revision: (r: Resource) => string) => ({
+  request: vi
+    .fn<(path: string, method?: string, body?: unknown, etag?: string | null) => Promise<{ data: unknown }>>()
+    .mockResolvedValue({ data: target }),
+  report: vi.fn<(r: Resource) => Promise<{ data: unknown }>>(async (r) => ({
+    data: {
+      ...r,
+      pathInfo: r.pathInfo ?? [{ "@id": "home", resourceType: "folder" }],
+    },
+  })),
+  snapshot: vi.fn<(r: Resource) => Promise<{ data: unknown; etag: string | null }>>(async (r) => ({
+    data: r,
+    etag: revision(r),
+  })),
+});
 describe("group resource moves", () => {
-  let api: {
-    request: ReturnType<typeof vi.fn>;
-    report: ReturnType<typeof vi.fn>;
-    snapshot: ReturnType<typeof vi.fn>;
-  };
+  let api: ReturnType<typeof backend>;
   beforeEach(() => {
-    api = {
-      request: vi.fn().mockResolvedValue({ data: target }),
-      report: vi.fn(async (r) => ({
-        data: {
-          ...r,
-          pathInfo: r.pathInfo ?? [{ "@id": "home", resourceType: "folder" }],
-        },
-      })),
-      snapshot: vi.fn(async (r) => ({ data: r, etag: '"' + r["@id"] + '"' })),
-    };
+    api = backend((r) => '"' + r["@id"] + '"');
     TestBed.configureTestingModule({
       providers: [{ provide: Backend, useValue: api }],
     });
   });
   it("uses each resource revision and reports partial failure without retrying", async () => {
     api.request.mockImplementation(async (path, method, body) => {
-      if (method === "POST" && body["@id"] === "b")
+      if (method === "POST" && jsonObject(body, "move command")["@id"] === "b")
         throw new Error("stale revision");
       return { data: target };
     });
@@ -175,7 +182,7 @@ describe("group resource moves", () => {
     expect(
       api.request.mock.calls
         .filter((c) => c[1] === "POST")
-        .map((c) => c[2]["@id"]),
+        .map((c) => jsonObject(c[2], "move command")["@id"]),
     ).toEqual(["parent", "other"]);
     expect(result.moved).toEqual(["parent", "child", "other"]);
   });
@@ -206,16 +213,7 @@ it.each([false, true])(
       ],
     };
     const child: Resource = { ...item("child"), pathInfo: [parent] };
-    const api = {
-      request: vi.fn().mockResolvedValue({ data: target }),
-      report: vi.fn(async (r) => ({
-        data: {
-          ...r,
-          pathInfo: r.pathInfo ?? [{ "@id": "home", resourceType: "folder" }],
-        },
-      })),
-      snapshot: vi.fn(async (r) => ({ data: r, etag: '"revision"' })),
-    };
+    const api = backend(() => '"revision"');
     TestBed.configureTestingModule({
       providers: [{ provide: Backend, useValue: api }],
     });

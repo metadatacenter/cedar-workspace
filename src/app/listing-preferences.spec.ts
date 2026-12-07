@@ -1,5 +1,5 @@
 import type {} from "./settings";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { TestBed } from "@angular/core/testing";
 import { Router, provideRouter } from "@angular/router";
 import { Backend } from "./backend.service";
@@ -16,6 +16,8 @@ import {
 } from "./listing-preferences";
 import type { Resource } from "./resource";
 import { defined } from "../testing/defined";
+/** A request to the server. A save's answer carries nothing the page reads. */
+type Request = (path: string, method?: string, body?: unknown) => Promise<unknown>;
 
 const chosen: ListingPreferences = {
   resourceTypes: ["folder", "template"],
@@ -86,10 +88,10 @@ describe("Saved listing", () => {
   let api: {
     profile: { homeFolderId: string; uiPreferences?: { workspace?: unknown } };
     userPath: string;
-    request: ReturnType<typeof vi.fn>;
+    request: Mock<Request>;
   };
   beforeEach(() => {
-    api = { profile: { homeFolderId: "home" }, userPath: "/users/me", request: vi.fn() };
+    api = { profile: { homeFolderId: "home" }, userPath: "/users/me", request: vi.fn<Request>() };
     TestBed.configureTestingModule({ providers: [{ provide: Backend, useValue: api }] });
   });
   it("writes one choice at a time, and only the latest of those made meanwhile", async () => {

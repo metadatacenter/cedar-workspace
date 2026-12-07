@@ -1,11 +1,19 @@
 import { defined } from "../testing/defined";
+import { instance } from "../testing/instance";
+import { jsonObject } from "../testing/json-object";
 import { testConfig } from "../testing/config";
 import { TestBed } from "@angular/core/testing";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { Backend, HttpError, failureText, refusedRead } from "./backend.service";
 import { I18n } from "./i18n";
 import { ServerText } from "./server-text";
 import { uncertainWrite } from "./write-failure";
+/** The options of one `fetch` call that `fetcher` recorded. */
+const options = (fetcher: Mock<typeof fetch>, call: number): RequestInit =>
+  defined(defined(fetcher.mock.calls[call], `fetch call ${call}`)[1], `options of fetch call ${call}`);
+/** The headers of one `fetch` call, which Workspace sends as a plain object. */
+const headers = (fetcher: Mock<typeof fetch>, call: number) =>
+  jsonObject(options(fetcher, call).headers, `headers of fetch call ${call}`);
 const config = testConfig({
   resourceRestAPI: "https://resource.example",
   userRestAPI: "https://user.example",
@@ -13,21 +21,21 @@ const config = testConfig({
 });
 describe("Authorized backend", () => {
   let api: Backend;
-  let fetcher: ReturnType<typeof vi.fn>;
-  let renew: ReturnType<typeof vi.fn>;
+  let fetcher: Mock<typeof fetch>;
+  let renew: Mock<(seconds: number, ok: () => void, fail: () => void) => void>;
   beforeEach(() => {
     api = TestBed.runInInjectionContext(() => new Backend());
     api.config = config;
     // A forced refresh, as after a 401, issues a new token; any other leaves the current one.
     let token = "first-token";
-    renew = vi.fn((seconds: number, ok: () => void) => {
+    renew = vi.fn((seconds, ok) => {
       if (seconds === -1) token = "refreshed-token";
       ok();
     });
     Object.assign(api, {
       auth: { refreshToken: renew, getToken: () => token },
     });
-    fetcher = vi.fn();
+    fetcher = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetcher);
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -43,8 +51,9 @@ describe("Authorized backend", () => {
   });
   it("cancels a report already in flight without suppressing unrelated network failures", async () => {
     const controller = new AbortController();
-    fetcher.mockImplementation((_url, options) => new Promise((_resolve, reject) => {
-      options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
+    fetcher.mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+      const signal = instance(init?.signal, AbortSignal, "request signal");
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     }));
     const pending = api.report({ "@id": "id", resourceType: "template" }, controller.signal);
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
@@ -65,7 +74,7 @@ describe("Authorized backend", () => {
     fetcher.mockImplementation(() => Promise.resolve(new Response(source)));
     const loaded = await api.request("/template-instances/id");
     await api.request("/template-instances/id", "PUT", loaded.data, '"1"');
-    expect(defined(fetcher.mock.calls[1], "fetch call 1")[1].body).toBe(source);
+    expect(options(fetcher, 1).body).toBe(source);
     fetcher.mockResolvedValue(new Response('{"a":1,"\\u0061":2}'));
     await expect(api.request("/template-instances/id")).rejects.toThrow();
   });
@@ -79,7 +88,7 @@ describe("Authorized backend", () => {
       { "@id": "id" },
       '"original"',
     );
-    expect(defined(fetcher.mock.calls[0], "fetch call 0")[1].headers["If-Match"]).toBe('"original"');
+    expect(headers(fetcher, 0)["If-Match"]).toBe('"original"');
     expect(result.etag).toBe('"next"');
   });
   it("does not silently retry conflicting writes", async () => {
@@ -111,19 +120,19 @@ describe("Authorized backend", () => {
       expect.any(Function),
       expect.any(Function),
     );
-    expect(defined(fetcher.mock.calls[1], "fetch call 1")[1].headers["If-Match"]).toBe('"etag"');
+    expect(headers(fetcher, 1)["If-Match"]).toBe('"etag"');
     // The retry carries the token the refresh issued, not the one the server refused.
-    expect(defined(fetcher.mock.calls[0], "fetch call 0")[1].headers.Authorization).toBe("Bearer first-token");
-    expect(defined(fetcher.mock.calls[1], "fetch call 1")[1].headers.Authorization).toBe("Bearer refreshed-token");
+    expect(headers(fetcher, 0)["Authorization"]).toBe("Bearer first-token");
+    expect(headers(fetcher, 1)["Authorization"]).toBe("Bearer refreshed-token");
   });
   for (const afterRefusal of [false, true])
     it(`an expired session is a confirmed refusal, after server refusal=${afterRefusal}`, async () => {
-      renew.mockImplementation((seconds: number, ok: () => void, fail: () => void) => {
+      renew.mockImplementation((seconds, ok, fail) => {
         if (afterRefusal && seconds !== -1) ok();
         else fail();
       });
       fetcher.mockResolvedValue(new Response("", { status: 401 }));
-      const error = await api.request("/template-instances", "POST", {}).catch(e => e);
+      const error = await api.request("/template-instances", "POST", {}).catch((e: unknown) => e);
       expect(error).toMatchObject({status: 401});
       expect(uncertainWrite(error)).toBe(false);
       expect(fetcher).toHaveBeenCalledTimes(afterRefusal ? 1 : 0);
@@ -151,7 +160,7 @@ describe("Authorized backend", () => {
     it(`sends credentials to ${base} itself`, async () => {
       fetcher.mockResolvedValue(new Response("{}"));
       await api.request(base + "/data");
-      expect(defined(fetcher.mock.calls[0], "fetch call 0")[1].headers.Authorization).toBe("Bearer first-token");
+      expect(headers(fetcher, 0)["Authorization"]).toBe("Bearer first-token");
     });
   }
   it("notes a server's own message, which it writes in English, and not a message of Workspace's", async () => {
@@ -202,7 +211,7 @@ describe("Authorized backend", () => {
         status: 403,
       }),
     );
-    const bare = await api.request("/folders/id/deletion").catch((e) => e);
+    const bare = instance(await api.request("/folders/id/deletion").catch((e: unknown) => e), HttpError, "refusal");
     expect(bare.code).toBeUndefined();
   });
   it("keeps the structured objects a refusal carries", async () => {
@@ -234,7 +243,7 @@ describe("Authorized backend", () => {
           status: 409,
         }),
       );
-      const error = await api.request("/folders/id/deletion").catch((e) => e);
+      const error = instance(await api.request("/folders/id/deletion").catch((e: unknown) => e), HttpError, "refusal");
       expect(error.objects).toEqual({});
     }
   });
@@ -292,7 +301,7 @@ describe("Backend failure classification", () => {
 
 describe("Backend identities and requests", () => {
   let api: Backend;
-  let fetcher: ReturnType<typeof vi.fn>;
+  let fetcher: Mock<typeof fetch>;
   const login = vi.fn();
   beforeEach(() => {
     api = TestBed.runInInjectionContext(() => new Backend());
@@ -306,11 +315,11 @@ describe("Backend identities and requests", () => {
         doLogin: login,
       },
     });
-    fetcher = vi.fn(async () => new Response("{}"));
+    fetcher = vi.fn<typeof fetch>(async () => new Response("{}"));
     vi.stubGlobal("fetch", fetcher);
   });
   afterEach(() => vi.unstubAllGlobals());
-  const sent = (call = 0) => ({ url: defined(fetcher.mock.calls[call], "fetch call call")[0], ...defined(fetcher.mock.calls[call], "fetch call call")[1] });
+  const sent = (call = 0) => ({ url: defined(fetcher.mock.calls[call], `fetch call ${call}`)[0], ...options(fetcher, call) });
 
   it("reads the user's identity from the token", () => {
     expect(api.userId).toBe("user one");
@@ -333,15 +342,17 @@ describe("Backend identities and requests", () => {
   it("sends a read to the resource API with JSON headers and no body headers", async () => {
     await api.request("/folders/f");
     expect(sent()).toMatchObject({ url: "https://resource.example/folders/f", method: "GET", body: undefined });
+    // Vitest types a matcher as `any`, so the spec holds it as `unknown` before placing it in an object.
+    const session: unknown = expect.any(String);
     expect(sent().headers).toEqual({
       Authorization: "Bearer token",
       Accept: "application/json",
-      "CEDAR-Client-Session-Id": expect.any(String),
+      "CEDAR-Client-Session-Id": session,
     });
   });
   it("marks a body as JSON and sends a revision only when there is one", async () => {
     await api.request("/folders/f", "PUT", { a: 1 });
-    expect(sent().headers["Content-Type"]).toBe("application/json");
+    expect(headers(fetcher, 0)["Content-Type"]).toBe("application/json");
     expect(sent().headers).not.toHaveProperty("If-Match");
     expect(sent().body).toBe('{"a":1}');
     await api.request("/folders/f", "PUT", { a: 1 }, null);
@@ -360,7 +371,7 @@ describe("Backend identities and requests", () => {
     fetcher.mockResolvedValue(
       new Response(JSON.stringify({ error: "Bad input", errorKey: 7 }), { status: 400 }),
     );
-    const error = await api.request("/folders/f").catch((e) => e);
+    const error = await api.request("/folders/f").catch((e: unknown) => e);
     expect(error).toMatchObject({ status: 400, message: "Bad input", code: undefined, deleted: false });
     expect(serverText.wrote("Bad input")).toBe(true);
   });
@@ -382,7 +393,7 @@ describe("Backend identities and requests", () => {
     await api.snapshot({ "@id": id, resourceType: "element" }, true);
     await api.snapshot({ "@id": id, resourceType: "folder" });
     const enc = encodeURIComponent(id);
-    expect(fetcher.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+    expect(fetcher.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
       [`https://resource.example/templates/${enc}/report`, "GET"],
       [`https://resource.example/folders/${enc}`, "GET"],
       [`https://resource.example/template-elements/${enc}/details`, "GET"],

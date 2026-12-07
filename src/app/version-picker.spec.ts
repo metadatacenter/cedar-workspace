@@ -1,5 +1,5 @@
 import { defined } from "../testing/defined";
-import { instance } from "../testing/instance";
+import { host } from "../testing/host";
 import { TestBed } from "@angular/core/testing";
 import { describe, expect, it } from "vitest";
 import {
@@ -36,8 +36,8 @@ describe("Version picker", () => {
     fixture.componentRef.setInput("value", value);
     fixture.componentRef.setInput("labelledBy", "version-label");
     await fixture.whenStable();
-    const host = instance(fixture.nativeElement, HTMLElement, "version picker");
-    const boxes = [...host.querySelectorAll("input")];
+    const element = host(fixture);
+    const boxes = [...element.querySelectorAll("input")];
     const current = () => fixture.componentInstance.value();
     const key = async (box: HTMLInputElement, key: string) => {
       const event = new KeyboardEvent("keydown", { key, cancelable: true });
@@ -50,7 +50,7 @@ describe("Version picker", () => {
       box.dispatchEvent(new Event("input"));
       await fixture.whenStable();
     };
-    return { fixture, host, boxes, current, key, type };
+    return { fixture, host: element, boxes, current, key, type };
   }
 
   it("labels each part and the group", async () => {
@@ -82,12 +82,12 @@ describe("Version picker", () => {
 
   it("moves to the next part on a dot", async () => {
     const { fixture, boxes, key } = await picker();
-    document.body.append(fixture.nativeElement);
+    document.body.append(host(fixture));
     defined(boxes[0], "box 0").focus();
     expect(await key(defined(boxes[0], "box 0"), ".")).toBe(true);
     expect(document.activeElement).toBe(defined(boxes[1], "box 1"));
     expect(await key(defined(boxes[2], "box 2"), ".")).toBe(true);
-    fixture.nativeElement.remove();
+    host(fixture).remove();
   });
 
   it("steps the focused part with the arrow keys", async () => {

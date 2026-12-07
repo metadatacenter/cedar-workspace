@@ -1,5 +1,5 @@
 import { TestBed } from "@angular/core/testing";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ResourceDialog } from "./resource-dialog";
 import { Backend, HttpError } from "./backend.service";
 import { Confirmation } from "./confirmation";
@@ -7,8 +7,19 @@ import { Resource } from "./resource";
 import { useDeploymentDomain } from "./resource-address";
 import { provideWorkspaceTranslations } from "./i18n";
 import { defined } from "../testing/defined";
+import { host } from "../testing/host";
 import { instance } from "../testing/instance";
-const minted = (collection: string) =>
+import { jsonObject } from "../testing/json-object";
+import { text } from "../testing/text";
+/** A request to the server, whose answers these specs vary beyond what a valid answer holds. */
+type Request = (
+  path: string,
+  method?: string,
+  body?: unknown,
+  etag?: string | null,
+) => Promise<{ data: unknown; etag?: string | null }>;
+/** A matcher for an identity minted in `collection`, held as `unknown` because Vitest types it `any`. */
+const minted = (collection: string): unknown =>
   expect.stringMatching(
     new RegExp(`^https://repo\\.example/${collection}/[0-9a-f-]{36}$`),
   );
@@ -20,19 +31,19 @@ const resource: Resource = {
 };
 describe("Conditional action dialogs", () => {
   let api: {
-    snapshot: ReturnType<typeof vi.fn>;
-    request: ReturnType<typeof vi.fn>;
-    path: ReturnType<typeof vi.fn>;
+    snapshot: Mock<(r: Resource) => Promise<{ data: unknown; etag: string | null }>>;
+    request: Mock<Request>;
+    path: Mock<(r: Resource) => string>;
   };
   afterEach(() => useDeploymentDomain(null));
   beforeEach(() => {
     useDeploymentDomain("example");
     api = {
       snapshot: vi
-        .fn()
+        .fn<(r: Resource) => Promise<{ data: unknown; etag: string | null }>>()
         .mockResolvedValue({ data: resource, etag: '"read-revision"' }),
-      request: vi.fn(),
-      path: vi.fn().mockReturnValue("/templates/id"),
+      request: vi.fn<Request>(),
+      path: vi.fn<(r: Resource) => string>().mockReturnValue("/templates/id"),
     };
     TestBed.configureTestingModule({
       providers: [{ provide: Backend, useValue: api }],
@@ -60,7 +71,7 @@ describe("Conditional action dialogs", () => {
       description: "New folder",
     });
     expect([path, method]).toEqual([
-      "/folders/" + body["@id"].split("/").at(-1),
+      "/folders/" + text(jsonObject(body, "new folder")["@id"], "folder identity").split("/").at(-1),
       "PUT",
     ]);
   });
@@ -332,7 +343,7 @@ describe("the Retry control of an action whose outcome is unknown", () => {
     else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
   });
   it("appears only while a new folder's outcome is unknown, and the status names it", async () => {
-    const request = vi.fn();
+    const request = vi.fn<Request>();
     TestBed.configureTestingModule({
       providers: [
         {
@@ -354,7 +365,7 @@ describe("the Retry control of an action whose outcome is unknown", () => {
       expect(fixture.componentInstance.preparing()).toBe(false),
     );
     fixture.detectChanges();
-    const page = instance(fixture.nativeElement, HTMLElement, "fixture root");
+    const page = host(fixture);
     const retry = () =>
       [...page.querySelectorAll("button")].filter(
         (button) => button.textContent?.trim() === "Retry",
@@ -380,14 +391,14 @@ describe("the Retry control of an action whose outcome is unknown", () => {
       expect(retry()).toHaveLength(0);
     });
     expect(request.mock.lastCall?.[0]).toBe(
-      "/folders/" + body["@id"].split("/").at(-1),
+      "/folders/" + text(jsonObject(body, "new folder")["@id"], "folder identity").split("/").at(-1),
     );
     expect(page.textContent).not.toContain("Use Retry");
     expect(submit().disabled).toBe(false);
     fixture.destroy();
   });
   it("sends the copy's identity with Copy", async () => {
-    const request = vi.fn().mockResolvedValue({
+    const request = vi.fn<Request>().mockResolvedValue({
       data: { resources: [], totalCount: 0, pathInfo: [] },
     });
     TestBed.configureTestingModule({
@@ -440,7 +451,7 @@ describe("a dialog action while the deployment's base is unknown", () => {
     else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
   });
   it("creates a folder by POST and offers no Retry for an unknown outcome", async () => {
-    const request = vi.fn().mockRejectedValue(new HttpError(0, "No reply"));
+    const request = vi.fn<Request>().mockRejectedValue(new HttpError(0, "No reply"));
     TestBed.configureTestingModule({
       providers: [
         {
@@ -469,7 +480,7 @@ describe("a dialog action while the deployment's base is unknown", () => {
       name: "Results",
       description: "Results",
     });
-    const page = instance(fixture.nativeElement, HTMLElement, "fixture root");
+    const page = host(fixture);
     expect(fixture.componentInstance.inspectionRequired()).toBe(true);
     expect(fixture.componentInstance.settles).toBe(false);
     expect(
@@ -484,7 +495,7 @@ describe("a dialog action while the deployment's base is unknown", () => {
     fixture.destroy();
   });
   it.each(["copy", "draft"])("sends %s without an identity", async (action) => {
-    const request = vi.fn().mockResolvedValue({
+    const request = vi.fn<Request>().mockResolvedValue({
       data: { resources: [], totalCount: 0, pathInfo: [] },
     });
     TestBed.configureTestingModule({
@@ -501,7 +512,7 @@ describe("a dialog action while the deployment's base is unknown", () => {
       currentUserPermissions: { capabilities: ["copyIntoFolder"] },
     };
     await d.submit();
-    const body = request.mock.lastCall?.[2];
+    const body = jsonObject(request.mock.lastCall?.[2], "command");
     expect(body).not.toHaveProperty("copyId");
     expect(body).not.toHaveProperty("draftId");
     expect(body["@id"]).toBe("id");
@@ -574,7 +585,7 @@ describe("Publish and Create Draft refused by the server", () => {
       expect(fixture.componentInstance.preparing()).toBe(false),
     );
     fixture.detectChanges();
-    const page = instance(fixture.nativeElement, HTMLElement, "fixture root");
+    const page = host(fixture);
     return {
       fixture,
       request,

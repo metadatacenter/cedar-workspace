@@ -5,6 +5,7 @@ import { ResourceDialog } from "./resource-dialog";
 import { resource } from "./testing/workspace-fixture";
 import { useDeploymentDomain } from "./resource-address";
 import { defined } from "../testing/defined";
+import { jsonObject } from "../testing/json-object";
 
 // The deployment's base is module state that outlives a test.
 afterEach(() => useDeploymentDomain(null));
@@ -361,7 +362,7 @@ describe("dialog actions settled by a lookup", () => {
   };
   const retained = () =>
     Object.keys(sessionStorage).map((key) =>
-      JSON.parse(defined(sessionStorage.getItem(key), "retained entry")),
+      jsonObject(JSON.parse(defined(sessionStorage.getItem(key), "retained entry")), "retained entry"),
     );
   for (const action of ["publish", "draft"]) {
     it(`${action}: a refusal to anyone but the owner keeps nothing and offers no Retry`, async () => {
@@ -470,7 +471,10 @@ describe("dialog actions settled by a lookup", () => {
     await first.submit();
     first.ngOnDestroy();
     const [key] = Object.keys(sessionStorage);
-    const entry = JSON.parse(defined(sessionStorage.getItem(defined(key, "storage key")), "stored entry"));
+    const entry = jsonObject(
+      JSON.parse(defined(sessionStorage.getItem(defined(key, "storage key")), "stored entry")),
+      "stored entry",
+    );
     for (const scope of [
       ["https://resource.example", "someone-else", "copy", "item", "home"],
       ["https://resource.example", "owner", "copy", "other-item", "home"],

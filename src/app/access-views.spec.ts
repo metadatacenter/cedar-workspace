@@ -10,6 +10,7 @@ import { Resource } from "./resource";
 import { Backend } from "./backend.service";
 import { userDirectory } from "./principal-pages";
 import { defined } from "../testing/defined";
+import { host } from "../testing/host";
 import { instance } from "../testing/instance";
 
 const owner = {
@@ -91,7 +92,7 @@ describe("Groups legacy view contracts", () => {
     return {
       fixture,
       host: fixture.componentInstance,
-      el: instance(fixture.nativeElement, HTMLElement, "fixture root"),
+      el: host(fixture),
       request,
     };
   }
@@ -303,7 +304,7 @@ describe("Permissions legacy view contracts", () => {
     return {
       fixture,
       host: fixture.componentInstance,
-      el: instance(fixture.nativeElement, HTMLElement, "fixture root"),
+      el: host(fixture),
       request,
     };
   }

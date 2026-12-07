@@ -3,6 +3,7 @@ import { TestBed } from "@angular/core/testing";
 import { describe, expect, it } from "vitest";
 import { CloseOnFocusOut, focusLeaves } from "./menu-focus";
 import { defined } from "../testing/defined";
+import { host } from "../testing/host";
 import { instance } from "../testing/instance";
 
 @Component({
@@ -26,7 +27,7 @@ describe("closing a menu when focus leaves it", () => {
   function render() {
     const fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
-    const el = instance(fixture.nativeElement, HTMLElement, "fixture root");
+    const el = host(fixture);
     return {
       menu: defined(el.querySelector("details"), "menu"),
       first: defined(el.querySelector('a[href="/one"]'), "first link"),

@@ -2,6 +2,8 @@ import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, expect, it, vi } from "vitest";
 import { PinBelow } from "./pin-below";
+import { defined } from "../testing/defined";
+import { host } from "../testing/host";
 import { instance } from "../testing/instance";
 
 @Component({
@@ -36,12 +38,13 @@ async function fixture(top = 90, modal = false) {
   const f = TestBed.createComponent(Host);
   f.detectChanges();
   await f.whenStable();
-  const bar = f.nativeElement.querySelector("header"),
-    issues = f.nativeElement.querySelector("main > div");
+  const page = host(f);
+  const bar = defined(page.querySelector("header"), "header"),
+    issues = defined(page.querySelector("main > div"), "issue controls");
   Object.defineProperty(bar, "offsetHeight", { value: 68 });
   Object.defineProperty(issues, "offsetHeight", { value: 38 });
   resize();
-  const section = f.nativeElement.querySelector("section");
+  const section = defined(page.querySelector("section"), "section");
   const shadow = section.attachShadow({ mode: "open" });
   shadow.innerHTML = modal ? '<div role="dialog"><input></div>' : "<input>";
   const input = instance(shadow.querySelector("input"), HTMLInputElement, "shadow input");
@@ -69,14 +72,14 @@ it("leaves modal focus to the modal", async () => {
 it("does not scroll the sticky issue controls themselves", async () => {
   const { f } = await fixture();
   const button = document.createElement("button");
-  f.nativeElement.querySelector("main > div").append(button);
+  defined(host(f).querySelector("main > div"), "issue controls").append(button);
   vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 68, 200, 38));
   button.focus();
   expect(document.documentElement.scrollTop).toBe(200);
 });
 it("does not scroll identity controls before the issues and removes its listener on destroy", async () => {
   const { f, input } = await fixture();
-  f.nativeElement.querySelector("#name").focus();
+  instance(host(f).querySelector("#name"), HTMLInputElement, "name input").focus();
   expect(document.documentElement.scrollTop).toBe(200);
   f.destroy();
   input.dispatchEvent(

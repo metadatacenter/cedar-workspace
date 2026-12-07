@@ -15,6 +15,15 @@ import { CeeLoader } from "../cee-loader";
 import { Confirmation } from "../confirmation";
 import { useDeploymentDomain } from "../resource-address";
 import { defined } from "../../testing/defined";
+import { ceeJsonObject, isCeeJsonObject } from "../../testing/json-object";
+import { text } from "../../testing/text";
+/** A request to the server, answered with a document as CEE holds one. */
+type Request = (
+  path: string,
+  method?: string,
+  body?: unknown,
+  etag?: string | null,
+) => Promise<{ data: CeeJsonObject; etag: string | null }>;
 const quality = {
   isValid: true,
   requiredFieldValueCount: 0,
@@ -35,18 +44,13 @@ export async function metadataRig(mode = "edit", recovery = false) {
   let writable = true;
   let revision = '"revision"';
   const signIn = vi.fn();
-  const confirm = vi.fn().mockResolvedValue(true);
-  const request = vi.fn(
-    async (
-      path: string,
-      method = "GET",
-      body?: unknown,
-      _etag?: string | null,
-    ): Promise<{ data: CeeJsonObject; etag: string | null }> => ({
+  const confirm = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
+  const request = vi.fn<Request>(
+    async (path, method = "GET", body) => ({
       // A write answers with the identity it was sent under: a create's own, or the instance's.
       data:
         method !== "GET"
-          ? { "@id": (body as CeeJsonObject | undefined)?.["@id"] ?? "instance" }
+          ? { "@id": (isCeeJsonObject(body) ? body["@id"] : undefined) ?? "instance" }
           : path === "/templates/template"
             ? { "@id": "template", "schema:name": "Study" }
             : path.endsWith("/report") || path.startsWith("/folders/")
@@ -203,7 +207,7 @@ export async function metadataRig(mode = "edit", recovery = false) {
     loader,
     confirm,
     setValue: (editor: CedarEmbeddableEditorElement, value: string | null) =>
-      setValues.get(editor)!(value),
+      defined(setValues.get(editor), "CEE form")(value),
     access: (value: boolean) => {
       writable = value;
     },
@@ -228,7 +232,7 @@ export async function metadataRig(mode = "edit", recovery = false) {
     },
     /** Changes CEE's own content in the first form, as filling in one of its fields does. */
     editContent: (value: string) =>
-      setValues.get(host.editor.nativeElement)!(value),
+      defined(setValues.get(host.editor.nativeElement), "CEE form")(value),
   };
 }
 
@@ -239,29 +243,36 @@ export async function metadataRig(mode = "edit", recovery = false) {
  */
 export async function metadataCreateRig() {
   const m = await metadataRig("create", true);
-  const server = m.request.getMockImplementation()!;
-  const world = {
-    stored: null as Record<string, unknown> | null,
-    lookup: null as number | null,
+  const server = defined(m.request.getMockImplementation(), "server");
+  const world: {
+    stored: CeeJsonObject | null;
+    lookup: number | null;
+    lost: boolean;
+    commit: boolean;
+    refuse: number | null;
+  } = {
+    stored: null,
+    lookup: null,
     lost: true,
     commit: true,
-    refuse: null as number | null,
+    refuse: null,
   };
   m.request.mockImplementation(async (path, method = "GET", body, etag) => {
     if (method === "PUT" && String(path).includes("?folder_id=")) {
       // The server refuses a second create under an identity it already holds.
       if (world.stored) throw new HttpError(world.refuse ?? 412, "Taken");
+      const created = ceeJsonObject(body, "created instance");
       // The server stamps the provenance of what it creates.
       if (world.commit)
         world.stored = {
-          ...structuredClone(body as Record<string, unknown>),
+          ...structuredClone(created),
           "pav:createdOn": "2026-10-16T12:00:00-07:00",
           "pav:createdBy": "https://metadatacenter.org/users/owner",
           "pav:lastUpdatedOn": "2026-10-16T12:00:00-07:00",
           "oslc:modifiedBy": "https://metadatacenter.org/users/owner",
         };
       if (world.lost) throw new HttpError(0, "No reply");
-      return { data: { "@id": (body as { "@id": string })["@id"] }, etag: '"1"' };
+      return { data: { "@id": text(created["@id"], "created identity") }, etag: '"1"' };
     }
     if (method === "GET" && /^\/template-instances\/[0-9a-f-]{36}/.test(path)) {
       if (world.lookup) throw new HttpError(world.lookup, "Refused");
@@ -271,7 +282,7 @@ export async function metadataCreateRig() {
             data: { currentUserPermissions: { capabilities: ["updateResource"] } },
             etag: '"1"',
           }
-        : { data: structuredClone(world.stored) as never, etag: '"1"' };
+        : { data: structuredClone(world.stored), etag: '"1"' };
     }
     return server(path, method, body, etag);
   });
@@ -280,6 +291,6 @@ export async function metadataCreateRig() {
       (call) => call[1] === "PUT" && String(call[0]).includes("?folder_id="),
     );
   const identities = () =>
-    new Set(creates().map((call) => (call[2] as { "@id": string })["@id"]));
+    new Set(creates().map((call) => text(ceeJsonObject(call[2], "created instance")["@id"], "created identity")));
   return { ...m, world, creates, identities };
 }

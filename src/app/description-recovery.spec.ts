@@ -4,6 +4,8 @@ import { Backend, HttpError } from "./backend.service";
 import { DescriptionEditor } from "./description-editor";
 import { Resource } from "./resource";
 import { defined } from "../testing/defined";
+import { host } from "../testing/host";
+import { instance } from "../testing/instance";
 
 for (const status of [0, 200, 403, 409, 412, 428, 500]) {
   it(`description recovery after ${status} keeps the draft and replaces the rejected revision`, async () => {
@@ -32,10 +34,10 @@ for (const status of [0, 200, 403, 409, 412, 428, 500]) {
     await editor.save();
     expect(api.request).toHaveBeenCalledTimes(1);
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector("button.primary").disabled).toBe(
-      true,
-    );
-    expect(fixture.nativeElement.textContent).toContain("Retry");
+    expect(
+      instance(host(fixture).querySelector("button.primary"), HTMLButtonElement, "primary button").disabled,
+    ).toBe(true);
+    expect(host(fixture).textContent).toContain("Retry");
     api.snapshot.mockRejectedValueOnce(new Error("Offline"));
     await editor.load(true);
     await editor.save();

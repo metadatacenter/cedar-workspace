@@ -1,3 +1,5 @@
+import { isJsonObject } from "./json-object";
+
 /** Deterministic command histories with deletion shrinking; no production helpers in the oracle. */
 export interface Command {
   op: number;
@@ -25,19 +27,23 @@ export function commands(
 
 /** Fixed CI seeds; larger local explorations and exact single-seed replay are opt-in. */
 export function historySeeds(defaultRuns = 200): number[] {
-  const env =
-    (globalThis as { process?: { env: Record<string, string | undefined> } })
-      .process?.env ?? {};
+  // Specs run under Node, whose process environment the browser types used here do not declare.
+  const process: unknown = Reflect.get(globalThis, "process");
+  const env = isJsonObject(process) && isJsonObject(process["env"]) ? process["env"] : {};
+  const setting = (name: string) => {
+    const value = env[name];
+    return typeof value === "string" ? value : undefined;
+  };
   const positive = (text: string, name: string) => {
     const value = Number(text);
     if (!Number.isSafeInteger(value) || value < 1 || value > 1_000_000)
       throw new Error(`Invalid ${name}: ${text}`);
     return value;
   };
-  if (env["CEDAR_FUZZ_SEED"])
-    return [positive(env["CEDAR_FUZZ_SEED"], "CEDAR_FUZZ_SEED")];
+  const seed = setting("CEDAR_FUZZ_SEED");
+  if (seed) return [positive(seed, "CEDAR_FUZZ_SEED")];
   const count = positive(
-    env["CEDAR_FUZZ_RUNS"] ?? String(defaultRuns),
+    setting("CEDAR_FUZZ_RUNS") ?? String(defaultRuns),
     "CEDAR_FUZZ_RUNS",
   );
   return Array.from({ length: count }, (_, index) => index + 1);

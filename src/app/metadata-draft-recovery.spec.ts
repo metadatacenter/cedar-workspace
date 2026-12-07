@@ -125,13 +125,12 @@ for (const status of [0, 401, 403, 503])
     expect(next.name).toBe("Unsaved");
     m.request.mockImplementation(server);
     await next.save();
-    expect(lastWrite(m)).toEqual({
-      body: expect.objectContaining({
-        "schema:name": "Unsaved",
-        Value: { "@value": "Unsaved value" },
-      }),
-      etag: '"revision"',
+    // Vitest types a matcher as `any`, so the spec holds it as `unknown` before placing it in an object.
+    const body: unknown = expect.objectContaining({
+      "schema:name": "Unsaved",
+      Value: { "@value": "Unsaved value" },
     });
+    expect(lastWrite(m)).toEqual({ body, etag: '"revision"' });
     next.ngOnDestroy();
   });
 
