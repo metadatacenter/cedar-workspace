@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { workspaceRig, resource, deferred } from "./testing/workspace-fixture";
 
 for (const transition of ["destroy", "navigate", "none"])
@@ -32,3 +32,26 @@ for (const transition of ["destroy", "navigate", "none"])
       expect(m.api.request).not.toHaveBeenCalled();
       expect(m.move).toHaveBeenCalledTimes(1);
     });
+
+// Search results, shared items and community folders show no one folder. The Home folder they fall
+// back to is not on screen, so the keyboard paste has nowhere visible to put the cut items.
+for (const [listing, value] of [
+  ["folderId", "home"],
+  ["search", "study"],
+  ["sharing", "shared-with-me"],
+  ["viewMode", "view-special-folders"],
+])
+  it(`pastes cut items with the keyboard only into a shown folder (${listing})`, async () => {
+    const m = await workspaceRig();
+    const moveItems = vi.spyOn(m.host, "moveItems").mockResolvedValue();
+    m.host.cutItems.set([resource("item")]);
+    m.host.params.set(listing, value);
+    const paste = new KeyboardEvent("keydown", { key: "v", ctrlKey: true, cancelable: true });
+    Object.defineProperty(paste, "target", { value: document.createElement("div") });
+    m.host.explorerKeys(paste);
+    if (listing === "folderId")
+      expect(moveItems).toHaveBeenCalledExactlyOnceWith([resource("item")], "home");
+    else expect(moveItems).not.toHaveBeenCalled();
+    expect(paste.defaultPrevented).toBe(listing === "folderId");
+    m.fixture.destroy();
+  });

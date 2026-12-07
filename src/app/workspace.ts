@@ -537,10 +537,7 @@ export class Workspace {
     this.instancesLoaded.set(false);
     // Another page, sort or filter of the same folder keeps its breadcrumb while the page loads,
     // since the location has not changed. Any other listing clears it.
-    const folder =
-      this.params.has("search") || this.params.has("sharing") || this.params.has("viewMode")
-        ? null
-        : this.folder;
+    const folder = this.folderListing ? this.folder : null;
     if (!refresh && (folder === null || folder !== this.pathFolder)) {
       this.path.set([]);
       this.pathFolder = null;
@@ -1007,6 +1004,13 @@ export class Workspace {
       if (operation.current()) this.moving.set(false);
     }
   }
+  /**
+   * Whether the listing shows one folder's contents. Search results, shared items and community folders
+   * show none, and `folder` then holds only the Home folder they fall back to.
+   */
+  get folderListing() {
+    return !this.params.has("search") && !this.params.has("sharing") && !this.params.has("viewMode");
+  }
   explorerKeys(event: KeyboardEvent) {
     if (
       (event.target as Element).closest("input,textarea,select") ||
@@ -1019,6 +1023,7 @@ export class Workspace {
     }
     if (
       event.key.toLowerCase() === "v" &&
+      this.folderListing &&
       this.cutItems().length &&
       can(this.currentFolder(), "moveIntoFolder")
     ) {
