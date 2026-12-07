@@ -426,6 +426,13 @@ export class Workspace {
   } | null>(null);
   readonly menu = signal<string | null>(null);
   tab: InfoTab = "info";
+  /** The artifact whose Info panel stays in place, hidden, while its Version tab is open. */
+  infoKept = "";
+  /** Open the Version tab. An Info panel open until now stays in place behind it. */
+  openVersionTab(r: Resource) {
+    if (this.tab === "info") this.infoKept = r["@id"];
+    this.tab = "version";
+  }
   search = "";
   sort = "name";
   folder = "";

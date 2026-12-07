@@ -550,17 +550,20 @@
         aria-controls="information-panel"
         [attr.aria-selected]="tab==='version'"
         [attr.tabindex]="tab==='version' ? 0 : -1"
-        (click)="tab='version'"
+        (click)="openVersionTab(r)"
       >
         {{'Common.Version' | translate}}
       </button>
       }
     </div>
-    @if(tab==='info'){
+    <!-- Once shown, the Info panel stays in place behind the Version tab, so an unsaved description
+         and a save under way survive a look at the version. Hidden, it is no panel. -->
+    @if(tab==='info' || infoKept===r['@id']){
     <div
-      role="tabpanel"
-      id="information-panel"
+      [attr.role]="tab==='info' ? 'tabpanel' : null"
+      [attr.id]="tab==='info' ? 'information-panel' : null"
       aria-labelledby="information-details-tab"
+      [hidden]="tab!=='info'"
     >
     <dl>
       <dt>{{'Common.Type' | translate}}</dt>
@@ -804,7 +807,7 @@
       }
     </section>
     </div>
-    } @else {
+    } @if(tab==='version'){
     <div
       role="tabpanel"
       id="information-panel"

@@ -554,3 +554,24 @@ test("the panel's icon links are described by the artifact they open", async ({ 
     }
   }
 });
+
+test("an unsaved description survives a look at the Version tab", async ({page, api}) => {
+  const published = {...resource, 'pav:version':'1.2.0', 'bibo:status':'bibo:published'};
+  await page.route('**/templates/template/report', route => route.fulfill({json: {...published, numberOfInstances: 0, versions: [published]}}));
+  await dashboard(page);
+  await page.locator('tbody tr').first().press('Enter');
+  const info = page.getByRole('complementary', {name: 'Resource information'});
+  const description = info.getByRole('textbox', {name: 'Description', exact: true});
+  await expect(description).toBeEnabled();
+  await description.fill('Unsaved description');
+  await info.getByRole('tab', {name: 'Version', exact: true}).click();
+  // Only the Version panel shows, and only it is a panel a screen reader finds.
+  await expect(info.getByRole('tabpanel')).toHaveCount(1);
+  await expect(info.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'information-version-tab');
+  await expect(description).toBeHidden();
+  await info.getByRole('tab', {name: 'Details', exact: true}).click();
+  await expect(description).toHaveValue('Unsaved description');
+  await info.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect.poll(() => api.requests.find(r => r.method === 'PATCH' && r.path.endsWith('/templates/template'))?.body)
+    .toEqual({'schema:description': 'Unsaved description'});
+});
