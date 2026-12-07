@@ -81,6 +81,7 @@ import { ServerText, TextPart, serverLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
 import { NoticeRepeater } from "./notice-repeater";
 import { returnFocus } from "./focus-return";
+import { TabList } from "./tab-list";
 export interface Action {
   id: string;
   label: string;
@@ -195,6 +196,7 @@ type InfoTab = "info" | "version";
     ResourceFilters,
     SortMenu,
     CloseOnFocusOut,
+    TabList,
     DescriptionEditor,
     CopyButton,
     FormsModule,

@@ -121,8 +121,8 @@ test("with an item selected, Tab goes on from its row into the Information panel
     'link "Populate template"',
     'button "Preview Study metadata"',
     'button "Actions for Study metadata"',
+    // The tab row is one Tab stop, the selected tab. The arrow keys reach the others.
     'tab "Details"',
-    'tab "Version"',
     'link "template"',
     'button "Preview Study metadata"',
     'button "Copy identifier"',
@@ -251,9 +251,8 @@ test("Groups' Tab order runs header, the way back, the tabs, then the selected g
     'summary "User menu"',
     'summary "Actions menu"',
     'link "Back to Workspace"',
+    // The tab row is one Tab stop, the selected tab. The arrow keys reach the others.
     'tab "Manage groups"',
-    'tab "Create group"',
-    'tab "Delete group"',
   ];
   await loaded(page, "/groups");
   expect(await cycle(page)).toEqual([
@@ -286,8 +285,7 @@ test("Groups' Tab order runs header, the way back, the tabs, then the selected g
   ]);
   await page.getByRole("tab", { name: "Create group", exact: true }).click();
   await expect(page.getByLabel("Group name", { exact: true })).toBeVisible();
-  expect(await tabSequence(page, 2)).toEqual([
-    'tab "Delete group"',
+  expect(await tabSequence(page, 1)).toEqual([
     'textbox "Group name"',
   ]);
   await page.getByRole("tab", { name: "Delete group", exact: true }).click();

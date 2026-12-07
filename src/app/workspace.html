@@ -614,6 +614,7 @@
     <div
       class="tabs"
       role="tablist"
+      cedarTabList
       [attr.aria-label]="'Dashboard.Details' | translate"
     >
       <button
@@ -621,6 +622,7 @@
         id="information-details-tab"
         aria-controls="information-panel"
         [attr.aria-selected]="tab==='info'"
+        [attr.tabindex]="tab==='info' ? 0 : -1"
         (click)="tab='info'"
       >
         {{'Dashboard.Info' | translate}}
@@ -631,6 +633,7 @@
         id="information-version-tab"
         aria-controls="information-panel"
         [attr.aria-selected]="tab==='version'"
+        [attr.tabindex]="tab==='version' ? 0 : -1"
         (click)="tab='version'"
       >
         {{'Common.Version' | translate}}

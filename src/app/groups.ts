@@ -33,6 +33,7 @@ import { ServerLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
 import { returnFocus } from "./focus-return";
 import { CloseOnFocusOut } from "./menu-focus";
+import { TabList } from "./tab-list";
 export interface Group {
   "@id": string;
   "schema:name": string;
@@ -63,6 +64,7 @@ export const userName = (u: GroupUser, i18n: Pick<I18n, "t">) =>
   imports: [
     Tooltip,
     Toast,
+    TabList,
     WorkspaceReturn,
     FormsModule,
     NgTemplateOutlet,

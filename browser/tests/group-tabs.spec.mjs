@@ -329,3 +329,38 @@ test("recovering a group conflict keeps the draft and refreshes the save revisio
   await expect(page.locator(".groups-announcement")).toContainText("saved");
   expect(revisions).toEqual(['"old"', '"fresh"']);
 });
+
+// The tab row is one Tab stop, the selected tab, and only that tab names a panel, the one shown.
+test("the group tabs are one Tab stop, and the arrow keys move between them and open them", async ({
+  page,
+  api,
+}) => {
+  await page.goto("/groups");
+  const tab = (name) => page.getByRole("tab", { name, exact: true });
+  const [manage, create, remove] = [tab("Manage groups"), tab("Create group"), tab("Delete group")];
+  const opened = async (selected, panel) => {
+    await expect(selected).toBeFocused();
+    await expect(selected).toHaveAttribute("aria-selected", "true");
+    await expect(selected).toHaveAttribute("tabindex", "0");
+    await expect(selected).toHaveAttribute("aria-controls", panel);
+    await expect(page.locator(`#${panel}`)).toBeVisible();
+    for (const other of [manage, create, remove].filter((t) => t !== selected)) {
+      await expect(other).toHaveAttribute("tabindex", "-1");
+      await expect(other).not.toHaveAttribute("aria-controls");
+    }
+  };
+  await manage.focus();
+  await opened(manage, "manage-groups-panel");
+  await page.keyboard.press("ArrowRight");
+  await opened(create, "create-group-panel");
+  await page.keyboard.press("End");
+  await opened(remove, "delete-group-panel");
+  await page.keyboard.press("ArrowRight");
+  await opened(manage, "manage-groups-panel");
+  await page.keyboard.press("ArrowLeft");
+  await opened(remove, "delete-group-panel");
+  await page.keyboard.press("Home");
+  await opened(manage, "manage-groups-panel");
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement.getAttribute("role"))).not.toBe("tab");
+});

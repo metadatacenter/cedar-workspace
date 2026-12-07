@@ -216,6 +216,40 @@ test("version details and instances have concise labels and identifier copy cont
   await expect(info.getByText('Previous versions', {exact:true})).toHaveCount(0);
 });
 
+// The tab row is one Tab stop, the selected tab, and the arrow keys move between its tabs.
+test("the arrow keys move between the Details and Version tabs and open them", async ({page, api}) => {
+  const published = {...resource, 'pav:version':'1.2.0', 'bibo:status':'bibo:published'};
+  await page.route('**/templates/template/report', route => route.fulfill({json: {...published, numberOfInstances: 0, versions: [published]}}));
+  await dashboard(page);
+  await page.locator('tbody tr').first().press('Enter');
+  const info = page.getByRole('complementary', {name:'Resource information'});
+  const details = info.getByRole('tab', {name:'Details', exact:true});
+  const version = info.getByRole('tab', {name:'Version', exact:true});
+  const opened = async (selected, other) => {
+    await expect(selected).toBeFocused();
+    await expect(selected).toHaveAttribute('aria-selected', 'true');
+    await expect(selected).toHaveAttribute('tabindex', '0');
+    await expect(other).toHaveAttribute('aria-selected', 'false');
+    await expect(other).toHaveAttribute('tabindex', '-1');
+  };
+  await details.focus();
+  await opened(details, version);
+  await page.keyboard.press('ArrowRight');
+  await opened(version, details);
+  await expect(info.locator('.version dt')).toHaveText(['Type', 'Version', 'Status']);
+  await page.keyboard.press('ArrowRight');
+  await opened(details, version);
+  await page.keyboard.press('End');
+  await opened(version, details);
+  await page.keyboard.press('Home');
+  await opened(details, version);
+  await page.keyboard.press('ArrowLeft');
+  await opened(version, details);
+  await page.keyboard.press('Shift+Tab');
+  await expect(details).not.toBeFocused();
+  await expect(version).not.toBeFocused();
+});
+
 test("a template with no instances says so under the Instances heading", async ({page, api}) => {
   await page.route('**/templates/template/report', route => route.fulfill({json: {...resource, numberOfInstances: 0}}));
   await dashboard(page);
