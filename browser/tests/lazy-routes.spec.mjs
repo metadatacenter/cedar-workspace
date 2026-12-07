@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { test, expect } from './fixtures.mjs';
 
-const stats = JSON.parse(readFileSync(new URL('../../app/workspace-build/browser-stats.json', import.meta.url)));
+// The build's module graph stays beside the build, which the test server serves, and is not staged.
+const stats = JSON.parse(readFileSync(new URL('../../.workspace-build/browser-stats.json', import.meta.url)));
 const routeScripts = Object.entries(stats.outputs)
   .filter(([, output]) => /src\/app\/(groups|profile|settings|privacy|logout)\.ts$/.test(output.entryPoint ?? ''))
   .map(([file]) => basename(file));

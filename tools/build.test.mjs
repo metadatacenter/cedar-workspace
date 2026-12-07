@@ -187,6 +187,41 @@ test("staging preserves the served entry when a build lacks its entry document",
     await rm(dir, { recursive: true, force: true });
   }
 });
+test("staging serves the build without its module graph, which stays beside the build", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cedar-workspace-stage-"));
+  try {
+    await mkdir(join(dir, "tools"));
+    await cp(
+      join(root, "tools/stage-workspace.mjs"),
+      join(dir, "tools/stage-workspace.mjs"),
+    );
+    await mkdir(join(dir, ".workspace-build"));
+    await mkdir(join(dir, "app/workspace-build"), { recursive: true });
+    // An earlier staging published the graph.
+    await writeFile(join(dir, "app/workspace-build/browser-stats.json"), "{}");
+    await writeFile(join(dir, ".workspace-build/browser-stats.json"), "{}");
+    await writeFile(join(dir, ".workspace-build/main-new.js"), "new asset");
+    await writeFile(
+      join(dir, ".workspace-build/index.html"),
+      '<script src="main-new.js"></script>',
+    );
+    execFileSync(process.execPath, [join(dir, "tools/stage-workspace.mjs")]);
+    assert.equal(
+      await readFile(join(dir, "app/workspace-build/main-new.js"), "utf8"),
+      "new asset",
+    );
+    await assert.rejects(
+      readFile(join(dir, "app/workspace-build/browser-stats.json")),
+      { code: "ENOENT" },
+    );
+    assert.equal(
+      await readFile(join(dir, ".workspace-build/browser-stats.json"), "utf8"),
+      "{}",
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 test("installed lock and packed source contain no retired runtime or vendor tree", async () => {
   const lock = JSON.parse(
     await readFile(join(root, "package-lock.json"), "utf8"),
