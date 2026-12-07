@@ -1,6 +1,7 @@
 import { resourcePathId } from "./resource-address";
 import { OperationCoordinator } from "./operation-coordinator";
 import { Tooltip } from "./tooltip";
+import { DialogKeyboard } from "./dialog-keyboard";
 import {
   AfterViewInit,
   Component,
@@ -49,10 +50,11 @@ export function previewElement(element: CeeJsonObject): CeeJsonObject {
 
 @Component({
   selector: "cedar-artifact-preview",
-  imports: [Tooltip, Icon, TranslatePipe, FriendlyDatePipe, StatusRegion],
+  imports: [Tooltip, DialogKeyboard, Icon, TranslatePipe, FriendlyDatePipe, StatusRegion],
   template: `
     <dialog
       #dialog
+      cedarDialogKeyboard
       class="artifact-preview"
       [class.is-preparing]="loading()"
       [attr.aria-label]="name"
