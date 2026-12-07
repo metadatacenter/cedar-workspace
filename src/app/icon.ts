@@ -35,8 +35,14 @@ export class Icon {
   get definition() {
     return getIcon(this.name);
   }
+  private rendered?: { body: string; html: SafeHtml };
   get body(): SafeHtml {
-    // Only geometry from the shared, build-validated registry is trusted.
-    return this.sanitizer.bypassSecurityTrustHtml(this.definition.body);
+    // Only geometry from the shared, build-validated registry is trusted. The trusted value is
+    // made once for each geometry. Angular writes the markup again whenever the bound value is
+    // another object, so a new one on every check would redraw the icon though nothing changed.
+    const body = this.definition.body;
+    if (this.rendered?.body !== body)
+      this.rendered = { body, html: this.sanitizer.bypassSecurityTrustHtml(body) };
+    return this.rendered.html;
   }
 }

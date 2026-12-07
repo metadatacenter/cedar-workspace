@@ -29,6 +29,24 @@ describe("shared icon adapter", () => {
       expect(svg.getAttribute("width")).toBe(String(iconStyle.default));
     }
   });
+  // A check of the page redraws nothing an icon shows unless its name changes.
+  it("keeps its drawn shapes through checks, and redraws them for another name", () => {
+    const fixture = TestBed.createComponent(Icon);
+    fixture.componentRef.setInput("name", "folder");
+    fixture.detectChanges();
+    const svg = fixture.nativeElement.querySelector("svg") as SVGElement;
+    const shape = svg.firstElementChild;
+    expect(shape).not.toBeNull();
+    fixture.componentRef.setInput("size", "large");
+    fixture.detectChanges();
+    fixture.detectChanges();
+    expect(svg.firstElementChild).toBe(shape);
+    expect(svg.getAttribute("width")).toBe(String(iconStyle.large));
+    fixture.componentRef.setInput("name", "template");
+    fixture.detectChanges();
+    expect(svg.firstElementChild).not.toBe(shape);
+    expect(svg.getAttribute("data-cedar-icon")).toBe(getIcon("template").name);
+  });
   it("rejects unknown names and markup before trusting HTML", () => {
     const fixture = TestBed.createComponent(Icon);
     for (const name of [
