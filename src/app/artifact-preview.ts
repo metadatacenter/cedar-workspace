@@ -24,6 +24,7 @@ import type {
 } from "cedar-embeddable-editor";
 import { Backend, refusedRead } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
+import { JsonSourcePolicy } from "./json-policy";
 import { I18n, fallbackLanguage } from "./i18n";
 import { FriendlyDatePipe } from "./friendly-date";
 import { Icon } from "./icon";
@@ -267,22 +268,32 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
   }
   private mountViewer() {
     const operation = this.state.begin("viewer");
-    // Each mode starts from an isolated copy; trial edits never alter the fetched artifact.
-    const { artifact, template, config } = structuredClone(this.source!);
+    // Each mode starts from an isolated copy, so trial edits never alter the fetched artifact. The
+    // copies of the artifact keep its exact numbers, which a structured clone turns into plain
+    // objects.
+    const source = this.source!;
+    const artifact = JsonSourcePolicy.clone(source.artifact);
+    const template = JsonSourcePolicy.clone(source.template);
+    const config = structuredClone(source.config);
     const field = this.resource.resourceType === "field";
     const tag = field ? "cedar-embeddable-field" : "cedar-embeddable-editor";
     if (!customElements.get(tag)) throw new Error();
     const viewer = document.createElement(tag) as
       CedarEmbeddableEditorElement | CedarEmbeddableFieldElement;
+    let shown = false;
     viewer.eventHandler = {
       ready: () => {
         if (!operation.current() || !this.alive || this.error()) return;
+        shown = true;
         operation.finish();
         clearTimeout(this.timer);
         this.reveal();
       },
+      // An error before the form is drawn means the artifact cannot be shown. One after it concerns
+      // something inside the shown form, such as a terminology search, and leaves the form usable,
+      // as the metadata editor leaves it too.
       error: (message) => {
-        if (!operation.current()) return;
+        if (!operation.current() || shown) return;
         operation.fail(message);
         this.fail();
       },
