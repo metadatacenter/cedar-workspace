@@ -1,4 +1,5 @@
 import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
 import { Confirmation } from "./confirmation";
 import { TestBed } from "@angular/core/testing";
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
@@ -204,14 +205,14 @@ describe("Groups", () => {
     expect(host.canAdmin).toBe(false);
   });
   it("ignores a late selection response", async () => {
-    let resolve!: (value: unknown) => void;
+    const selection = deferredCall<unknown>("group request");
     request
-      .mockImplementationOnce(() => new Promise((r) => (resolve = r)))
+      .mockImplementationOnce(selection.answer)
       .mockResolvedValueOnce({ data: { ...g, "@id": "new" }, etag: '"new"' })
       .mockResolvedValueOnce({ data: { users: [me] }, etag: '"newMembers"' });
     const first = host.select(g);
     await host.select({ ...g, "@id": "new" });
-    resolve({ data: g, etag: '"old"' });
+    selection.resolve({ data: g, etag: '"old"' });
     await first;
     expect(host.selected()?.["@id"]).toBe("new");
     expect(host.groupEtag).toBe('"new"');
@@ -300,13 +301,13 @@ describe("Groups", () => {
     expect(host.userName(user)).toBe("Unnamed user");
   });
   it("serializes creation, retains failed input, and requires reading back an uncertain outcome", async () => {
-    let reject!: (e: Error) => void;
+    const creation = deferredCall<unknown>("creation request");
     host.newName = "Researchers";
-    request.mockImplementationOnce(() => new Promise((_, r) => (reject = r)));
+    request.mockImplementationOnce(creation.answer);
     const pending = host.create();
     await host.create();
     expect(request).toHaveBeenCalledTimes(1);
-    reject(new Error("Unavailable"));
+    creation.reject(new Error("Unavailable"));
     await pending;
     expect(host.newName).toBe("Researchers");
     await host.create();
@@ -345,12 +346,10 @@ describe("Groups", () => {
   it("keeps Manage intact until the returning Create group and roster are both ready", async () => {
     const created = { ...g, "@id": "created", "schema:name": "New" };
     host.createdGroup = created;
-    let resolveRoster!: (value: unknown) => void;
+    const roster = deferredCall<unknown>("roster request");
     request
       .mockResolvedValueOnce({ data: created, etag: '"g2"' })
-      .mockImplementationOnce(
-        () => new Promise((resolve) => (resolveRoster = resolve)),
-      );
+      .mockImplementationOnce(roster.answer);
     const pending = host.selectTab("create");
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     expect(host.activeTab).toBe("manage");
@@ -360,7 +359,7 @@ describe("Groups", () => {
     expect(host.selecting()).toBe(false);
     await host.save();
     expect(request).toHaveBeenCalledTimes(2);
-    resolveRoster({ data: { users: [me, other] }, etag: '"m2"' });
+    roster.resolve({ data: { users: [me, other] }, etag: '"m2"' });
     await pending;
     expect(host.activeTab).toBe("create");
     expect(host.selected()).toEqual(created);
@@ -481,14 +480,14 @@ describe("Groups", () => {
   it("serializes membership edits and prevents a tab or selection change while saving", async () => {
     host.members.set([me, other]);
     host.users.set([me.user, other.user]);
-    let resolve!: (value: unknown) => void;
-    request.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const removal = deferredCall<unknown>("removal request");
+    request.mockImplementationOnce(removal.answer);
     const pending = host.removeMember(other);
     await host.toggleAdmin(other);
     await host.selectTab("create");
     expect(host.activeTab).toBe("manage");
     expect(request).toHaveBeenCalledTimes(1);
-    resolve({ data: { users: [me] }, etag: '"m2"' });
+    removal.resolve({ data: { users: [me] }, etag: '"m2"' });
     await pending;
     host.newMember = "other";
     request.mockResolvedValue({ data: { users: [me, other] }, etag: '"m3"' });
@@ -501,9 +500,9 @@ describe("Groups", () => {
     await host.removeMember(other);
     await host.toggleAdmin(other);
     expect(request).toHaveBeenCalledTimes(1);
-    let resolve!: (value: unknown) => void;
+    const selection = deferredCall<unknown>("group request");
     request
-      .mockImplementationOnce(() => new Promise((r) => (resolve = r)))
+      .mockImplementationOnce(selection.answer)
       .mockResolvedValueOnce({
         data: { users: [me, other] },
         etag: '"new-members"',
@@ -511,7 +510,7 @@ describe("Groups", () => {
     const reload = host.select(g);
     await host.toggleAdmin(other);
     expect(request).toHaveBeenCalledTimes(2);
-    resolve({ data: g, etag: '"new-group"' });
+    selection.resolve({ data: g, etag: '"new-group"' });
     await reload;
     request.mockResolvedValueOnce({
       data: { users: [me] },
@@ -633,14 +632,8 @@ describe("Groups", () => {
         host.newName = "New";
         host.users.set([other.user]);
         host.newMember = "other";
-        let resolve!: (v: unknown) => void, reject!: (e: Error) => void;
-        request.mockImplementationOnce(
-          () =>
-            new Promise((yes, no) => {
-              resolve = yes;
-              reject = no;
-            }),
-        );
+        const write = deferredCall<unknown>("write request");
+        request.mockImplementationOnce(write.answer);
         const pending =
           action === "details"
             ? host.save()
@@ -649,7 +642,7 @@ describe("Groups", () => {
               : action === "create"
                 ? host.create()
                 : host.remove();
-        await vi.waitFor(() => expect(resolve).toBeDefined());
+        await vi.waitFor(() => expect(write.called()).toBe(true));
         host.ngOnDestroy();
         const state = [
           host.selected(),
@@ -659,14 +652,14 @@ describe("Groups", () => {
           host.error(),
         ];
         if (outcome === "success")
-          resolve({
+          write.resolve({
             data:
               action === "members"
                 ? { users: [me, other] }
                 : { ...g, "schema:name": "New" },
             etag: '"next"',
           });
-        else reject(new Error("Late failure"));
+        else write.reject(new Error("Late failure"));
         await pending;
         expect([
           host.selected(),
@@ -683,10 +676,8 @@ describe("Groups", () => {
     for (const transition of ["destroy", "reload", "failed-write", "tab"]) {
       it(`${action} confirmation expires after ${transition}`, async () => {
         host.members.set([me, other]);
-        let decide!: (value: boolean) => void;
-        vi.mocked(TestBed.inject(Confirmation).confirm).mockImplementationOnce(
-          () => new Promise((resolve) => (decide = resolve)),
-        );
+        const decision = deferredCall<boolean>("confirmation");
+        vi.mocked(TestBed.inject(Confirmation).confirm).mockImplementationOnce(decision.answer);
         const pending =
           action === "delete"
             ? host.remove()
@@ -709,7 +700,7 @@ describe("Groups", () => {
           await host.save();
         }
         request.mockClear();
-        decide(true);
+        decision.resolve(true);
         await pending;
         expect(request).not.toHaveBeenCalled();
       });

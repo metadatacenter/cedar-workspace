@@ -34,18 +34,6 @@ export const resource = (
     ],
   },
 });
-/** A promise with the functions that settle it, for a spec that decides when an answer arrives. */
-export function deferred<T>() {
-  const settle: { resolve?: (value: T) => void; reject?: (error: unknown) => void } = {};
-  const promise = new Promise<T>((resolve, reject) => {
-    settle.resolve = resolve;
-    settle.reject = reject;
-  });
-  const { resolve, reject } = settle;
-  // A promise runs its executor before its constructor returns, so both are set here.
-  if (!resolve || !reject) throw new Error("Expected the promise to hand over its settling functions");
-  return { promise, resolve, reject };
-}
 export async function workspaceRig(
   report: Mock<Report> = vi.fn<Report>().mockResolvedValue({ data: resource("item", "template") }),
 ) {

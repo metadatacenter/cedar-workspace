@@ -7,6 +7,7 @@ import { canChangeKey } from "./api-key-state";
 import { ApiKey } from "./account-types";
 import { statusRegionDelay } from "./status-region";
 import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
 describe("Profile", () => {
   let host: Profile;
   let request: ReturnType<typeof vi.fn>;
@@ -92,12 +93,12 @@ describe("Profile", () => {
   });
   it("prevents concurrent writes and preserves input after failure", async () => {
     host.description = "Keep";
-    let reject!: (e: Error) => void;
-    request.mockImplementation(() => new Promise((_r, j) => (reject = j)));
+    const write = deferredCall<unknown>("key request");
+    request.mockImplementation(write.answer);
     const saving = host.mutate("create");
     await host.mutate("create");
     expect(request).toHaveBeenCalledTimes(1);
-    reject(new Error("Unavailable"));
+    write.reject(new Error("Unavailable"));
     await saving;
     expect(host.description).toBe("Keep");
     expect(host.busy()).toBe(false);
@@ -162,22 +163,16 @@ describe("Profile", () => {
       it(`${action} ignores ${outcome} after page destruction`, async () => {
         const keys = [key, { ...key, id: "other" }];
         host.keys.set(keys);
-        let resolve!: (v: unknown) => void, reject!: (e: Error) => void;
-        request.mockImplementationOnce(
-          () =>
-            new Promise((yes, no) => {
-              resolve = yes;
-              reject = no;
-            }),
-        );
+        const reply = deferredCall<unknown>("key request");
+        request.mockImplementationOnce(reply.answer);
         const pending = host.mutate(
           action,
           action === "create" ? undefined : key,
         );
-        await vi.waitFor(() => expect(resolve).toBeDefined());
+        await vi.waitFor(() => expect(reply.called()).toBe(true));
         host.ngOnDestroy();
-        if (outcome === "success") resolve({ data: { apiKeys: [] } });
-        else reject(new Error("Late failure"));
+        if (outcome === "success") reply.resolve({ data: { apiKeys: [] } });
+        else reply.reject(new Error("Late failure"));
         await pending;
         expect(host.keys()).toBe(keys);
         expect(host.notice()).toBe("");
@@ -190,10 +185,8 @@ describe("Profile", () => {
     for (const transition of ["destroy", "reload", "write", "replacement"]) {
       it(`${action} confirmation cannot survive ${transition}`, async () => {
         host.keys.set([key, { ...key, id: "other" }]);
-        let decide!: (v: boolean) => void;
-        vi.mocked(TestBed.inject(Confirmation).confirm).mockImplementationOnce(
-          () => new Promise((resolve) => (decide = resolve)),
-        );
+        const decision = deferredCall<boolean>("confirmation");
+        vi.mocked(TestBed.inject(Confirmation).confirm).mockImplementationOnce(decision.answer);
         const pending = host.mutate(action, key);
         if (transition === "destroy") host.ngOnDestroy();
         if (transition === "reload") {
@@ -211,7 +204,7 @@ describe("Profile", () => {
         if (transition === "replacement")
           host.keys.set([{ ...key }, { ...key, id: "other" }]);
         request.mockClear();
-        decide(true);
+        decision.resolve(true);
         await pending;
         expect(request).not.toHaveBeenCalled();
       });
@@ -244,13 +237,11 @@ describe("Profile", () => {
   }
   it("preserves description edits made after a creation starts", async () => {
     host.description = "Submitted";
-    let finish!: (v: unknown) => void;
-    request.mockImplementationOnce(
-      () => new Promise((resolve) => (finish = resolve)),
-    );
+    const creation = deferredCall<unknown>("creation request");
+    request.mockImplementationOnce(creation.answer);
     const pending = host.mutate("create");
     host.description = "Next key";
-    finish({ data: { apiKeys: [key] } });
+    creation.resolve({ data: { apiKeys: [key] } });
     await pending;
     expect(host.description).toBe("Next key");
     expect(host.keys()).toEqual([key]);

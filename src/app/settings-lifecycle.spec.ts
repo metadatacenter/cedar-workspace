@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Backend } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
 import { Settings } from "./settings";
-import { deferred } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
 
 function setup() {
   const api = { init: vi.fn(async () => true) };

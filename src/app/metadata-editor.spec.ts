@@ -24,6 +24,7 @@ import { CeeLoader } from "./cee-loader";
 import { provideWorkspaceTranslations } from "./i18n";
 import { useDeploymentDomain } from "./resource-address";
 import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
 import { ceeJsonObject, isJsonObject, jsonObject } from "../testing/json-object";
 import type { CedarEmbeddableEditorElement, CeeSaveSnapshot } from "cedar-embeddable-editor";
 
@@ -194,14 +195,14 @@ describe("Modern metadata host", () => {
       return original(path, method);
     });
     await host.save();
-    let release!: (value: Reply) => void;
-    api.request.mockImplementation((path) => path.endsWith("/report") ? original(path) : new Promise(resolve => {release = resolve;}));
+    const lookup = deferredCall<Reply>("save status lookup");
+    api.request.mockImplementation((path) => path.endsWith("/report") ? original(path) : lookup.answer());
     const checking = host.checkSaveStatus();
     expect(host.checkingSave()).toBe(true);
     await host.checkSaveStatus();
     cee.currentMetadata["Notes"] = {"@value": "During recovery"}; host.changed();
     host.ngOnDestroy();
-    release({data: submitted, etag: '\"confirmed\"'});
+    lookup.resolve({data: submitted, etag: '\"confirmed\"'});
     await checking;
     expect(cee.currentMetadata["Notes"]).toEqual({"@value": "During recovery"});
     expect(host.state.reloadRequired()).toBe(true);
@@ -780,17 +781,15 @@ describe("Modern metadata host", () => {
   });
   it("keeps edits made while a save is pending dirty and prevents double submission", async () => {
     await edit();
-    let resolve!: (value: Reply) => void;
-    api.request.mockImplementation(
-      () => new Promise((done) => (resolve = done)),
-    );
+    const write = deferredCall<Reply>("write");
+    api.request.mockImplementation(write.answer);
     const pending = host.save();
     const calls = api.request.mock.calls.length;
     await host.save();
     expect(api.request.mock.calls.length).toBe(calls);
     host.name = "Typed during save";
     host.changed();
-    resolve({ data: { "@id": "instance-id" }, etag: '"i2"' });
+    write.resolve({ data: { "@id": "instance-id" }, etag: '"i2"' });
     await pending;
     expect(host.name).toBe("Typed during save");
     expect(host.dirty()).toBe(true);
@@ -804,15 +803,14 @@ describe("Modern metadata host", () => {
           if (mode === "edit") await edit();
           else await host.ngAfterViewInit();
           let stored: Record<string, unknown> = {};
-          let settle!: () => void;
+          const write = deferredCall<Reply>("write");
+          const settle = () => lostReply
+            ? write.reject(new HttpError(503, "Lost reply"))
+            : write.resolve({data: {"@id": stored["@id"]}, etag: '"saved"'});
           api.request.mockImplementation((path, method = "GET", body) => {
             if (method === "PUT" || method === "POST") {
               stored = structuredClone(jsonObject(body, "written instance"));
-              return new Promise((resolve, reject) => {
-                settle = () => lostReply
-                  ? reject(new HttpError(503, "Lost reply"))
-                  : resolve({data: {"@id": stored["@id"]}, etag: '"saved"'});
-              });
+              return write.answer();
             }
             if (path.endsWith("/report"))
               return Promise.resolve({data: {currentUserPermissions: {capabilities: ["updateResource"]}}});

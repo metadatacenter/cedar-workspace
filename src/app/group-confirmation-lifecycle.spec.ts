@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Backend } from "./backend.service";
 import { Confirmation } from "./confirmation";
 import { Groups } from "./groups";
-import { deferred } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
 
 const group = { "@id": "team", "schema:name": "Team" };
 const me = { user: { "@id": "me" }, administrator: true, member: true };

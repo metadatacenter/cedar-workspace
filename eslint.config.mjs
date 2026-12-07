@@ -14,6 +14,11 @@
  * compiler checks nothing read from them. The rules for specs refuse every use of an `any`
  * value, so a spec reads such a value through a guard from `src/testing/`.
  *
+ * Specs also declare no definite assignment, such as `let resolve!: () => void`. Its `!` asserts
+ * that the value is set before it is read, and the compiler takes that on trust. A spec that
+ * settles a promise later takes it from `deferred()` or `deferredCall()` in
+ * `src/testing/deferred.ts`, and reads any other value set in a callback through `defined()`.
+ *
  * `.mjs` rather than `.js` because package.json declares no `type`, so a bare `.js` would be
  * parsed as CommonJS and these imports would fail.
  */
@@ -41,6 +46,17 @@ export default tseslint.config(
       "@typescript-eslint/no-unsafe-call": "error",
       "@typescript-eslint/no-unsafe-member-access": "error",
       "@typescript-eslint/no-unsafe-return": "error",
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "VariableDeclarator[definite=true]",
+          message: "Settle a later value through deferred() or deferredCall(), or check it with defined().",
+        },
+        {
+          selector: "PropertyDefinition[definite=true]",
+          message: "Give the field a value, or declare it optional and check it with defined().",
+        },
+      ],
     },
   },
   {

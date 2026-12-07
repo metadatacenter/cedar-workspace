@@ -2,7 +2,8 @@ import { TestBed } from "@angular/core/testing";
 import { expect, it, vi } from "vitest";
 import { Resource } from "./resource";
 import { Workspace } from "./workspace";
-import { resource, workspaceRig, deferred } from "./testing/workspace-fixture";
+import { resource, workspaceRig } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
 import { defined } from "../testing/defined";
 import { clickOn } from "../testing/click";
 

@@ -5,6 +5,7 @@ import { DeletionPlan, FolderDeletionDialog } from "./folder-deletion-dialog";
 import { validDeletionPlan, validDeletionOutcome } from "./deletion-validation";
 import { emptyCounts } from "./selection-deletion";
 import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
 import { dialogRef } from "../testing/dialog";
 
 function inventory(depth = 1): DeletionPlan {
@@ -177,20 +178,14 @@ for (const bulk of [false, true]) {
             request.mockResolvedValueOnce({ data: inventory() });
             await host.load();
           }
-          let resolve!: (v: unknown) => void, reject!: (e: Error) => void;
-          request.mockImplementationOnce(
-            () =>
-              new Promise((yes, no) => {
-                resolve = yes;
-                reject = no;
-              }),
-          );
+          const reply = deferredCall<unknown>("deletion request");
+          request.mockImplementationOnce(reply.answer);
           const pending = phase === "read" ? host.load() : host.confirm();
           host.ngOnDestroy();
           const saved = vi.spyOn(host.saved, "emit"),
             changed = vi.spyOn(host.changed, "emit");
           if (outcome === "success")
-            resolve({
+            reply.resolve({
               data:
                 phase === "read"
                   ? inventory()
@@ -200,7 +195,7 @@ for (const bulk of [false, true]) {
                       remaining: 0,
                     },
             });
-          else reject(new Error("Late failure"));
+          else reply.reject(new Error("Late failure"));
           await pending;
           await host.confirm();
           await host.load();

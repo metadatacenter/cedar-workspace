@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { Backend } from "./backend.service";
 import { PermissionsDialog } from "./permissions-dialog";
 import { Confirmation } from "./confirmation";
-import { deferred } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
 import { userDirectory } from "./principal-pages";
 import type { Resource } from "./resource";
 import { defined } from "../testing/defined";

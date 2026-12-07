@@ -10,6 +10,8 @@ import {
   MetadataDraftStore,
 } from "./metadata-draft";
 import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
+import type { CeeJsonObject } from "cedar-embeddable-editor";
 import { jsonObject } from "../testing/json-object";
 
 afterEach(() => {
@@ -161,12 +163,10 @@ it("journals a create before dispatch and blocks duplicate creation after reload
   const m = await metadataRig("create", true);
   m.edit();
   const server = defined(m.request.getMockImplementation(), "server");
-  let resolve!: (value: { data: Record<string, string>; etag: string }) => void;
+  const create = deferredCall<{ data: CeeJsonObject; etag: string | null }>("create");
   m.request.mockImplementation((...args) =>
     args[1] === "PUT"
-      ? new Promise((done) => {
-          resolve = done;
-        })
+      ? create.answer()
       : server(...args),
   );
   const save = m.host.save();
@@ -191,7 +191,7 @@ it("journals a create before dispatch and blocks duplicate creation after reload
     m.request.mock.calls.filter((call) => call[1] === "PUT"),
   ).toHaveLength(1);
   expect(next.recoveryDraft()).toBeNull();
-  resolve({ data: { "@id": "created" }, etag: '"new"' });
+  create.resolve({ data: { "@id": "created" }, etag: '"new"' });
   await save;
   next.ngOnDestroy();
 });

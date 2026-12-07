@@ -7,6 +7,7 @@ import { Resource, ResourceType } from "./resource";
 import { I18n, provideWorkspaceTranslations } from "./i18n";
 import hu from "../assets/i18n/hu.json";
 import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
 import { dialogRef } from "../testing/dialog";
 const resource = (id: string, type: ResourceType = "instance"): Resource => ({
   "@id": id,
@@ -301,13 +302,8 @@ describe("selection confirmation", () => {
     const { host, request } = setup();
     host.resources = [a];
     await host.load();
-    let finish!: () => void;
-    request.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = () => resolve({ data: undefined });
-        }),
-    );
+    const deletion = deferredCall<Reply<unknown>>("deletion request");
+    request.mockImplementation(deletion.answer);
     host.dialog = dialogRef();
     const closed = vi.fn(),
       saved = vi.fn();
@@ -318,7 +314,7 @@ describe("selection confirmation", () => {
     host.close();
     expect(request).toHaveBeenCalledTimes(1);
     expect(closed).not.toHaveBeenCalled();
-    finish();
+    deletion.resolve({ data: undefined });
     await pending;
     expect(saved).toHaveBeenCalledOnce();
   });

@@ -10,6 +10,7 @@ import { statusRegionDelay } from "./status-region";
 import { By } from "@angular/platform-browser";
 import { ResourceDialog } from "./resource-dialog";
 import { defined } from "../testing/defined";
+import { deferred } from "../testing/deferred";
 import { host } from "../testing/host";
 import { instance, instances } from "../testing/instance";
 import { testConfig } from "../testing/config";
@@ -301,15 +302,15 @@ describe("Angular Workspace", () => {
   });
   it("ignores late detail responses when a newer item is selected", async () => {
     const f = await render();
-    let resolve!: (value: unknown) => void;
+    const report = deferred<{ data: Resource }>();
     api.report
-      .mockReturnValueOnce(new Promise((r) => (resolve = r)))
+      .mockReturnValueOnce(report.promise)
       .mockResolvedValueOnce({
         data: { ...template, "@id": "newer", "schema:name": "Newer" },
       });
     const old = f.componentInstance.select(template);
     await f.componentInstance.select({ ...template, "@id": "newer" });
-    resolve({ data: template });
+    report.resolve({ data: template });
     await old;
     expect(f.componentInstance.selected()?.["@id"]).toBe("newer");
   });

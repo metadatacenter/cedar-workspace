@@ -1,6 +1,7 @@
 import { HttpError } from "./backend.service";
 import { expect, it, vi } from "vitest";
-import { deferred, resource, workspaceRig } from "./testing/workspace-fixture";
+import { resource, workspaceRig } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
 import { defined } from "../testing/defined";
 import { instance } from "../testing/instance";
 

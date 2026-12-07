@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, convertToParamMap } from "@angular/router";
 import { provideWorkspaceTranslations } from "./i18n";
 import { HttpError } from "./backend.service";
 import { metadataRig } from "./testing/metadata-fixture";
-import { deferred } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
 import { defined } from "../testing/defined";
 import { jsonObject } from "../testing/json-object";
 import {
@@ -50,11 +50,31 @@ async function replay(mode: "create" | "edit", history: Command[]) {
     epoch = 0,
     generation = 0;
   let routeMode = mode;
-  let draft!: Draft, baseline!: Draft;
-  let revision!: string | null, saved!: boolean, writable!: boolean;
-  let recovery!: boolean,
-    uncertain!: boolean,
-    saving!: boolean,
+  /** The reference state of a freshly opened page, given the route and what the server holds. */
+  const freshReference = (): {
+    draft: Draft;
+    baseline: Draft;
+    saved: boolean;
+    revision: string | null;
+    writable: boolean;
+  } => {
+    const draft: Draft =
+      routeMode === "edit"
+        ? { ...server }
+        : { name: "Study metadata", value: null };
+    const saved = routeMode === "edit";
+    return {
+      draft,
+      baseline: { ...draft },
+      saved,
+      revision: saved ? `"v${version}"` : null,
+      writable: serverWritable,
+    };
+  };
+  let { draft, baseline, saved, revision, writable } = freshReference();
+  let recovery = false,
+    uncertain = false,
+    saving = false,
     rejected: Draft | undefined;
   const writes: Array<{
     reply: ReturnType<typeof deferred<Reply>>;
@@ -73,20 +93,12 @@ async function replay(mode: "create" | "edit", history: Command[]) {
     action: "leave" | "reload";
   }> = [];
   const resetReference = () => {
-    draft =
-      routeMode === "edit"
-        ? { ...server }
-        : { name: "Study metadata", value: null };
-    baseline = { ...draft };
-    saved = routeMode === "edit";
-    revision = saved ? `"v${version}"` : null;
-    writable = serverWritable;
+    ({ draft, baseline, saved, revision, writable } = freshReference());
     recovery = uncertain = saving = false;
     rejected = undefined;
     // A new page without a journal starts a new create series.
     series = undefined;
   };
-  resetReference();
   rig.revision('"v1"');
   // The initial edit fixture was read before its revision was changed above.
   if (mode === "edit") revision = '"revision"';

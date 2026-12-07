@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { HttpError } from "./backend.service";
 import { metadataRig } from "./testing/metadata-fixture";
-import { deferred } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
 
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -17,6 +17,7 @@ import { CeeLoader } from "./cee-loader";
 import { Confirmation } from "./confirmation";
 import { useDeploymentDomain } from "./resource-address";
 import { defined } from "../testing/defined";
+import { deferred } from "../testing/deferred";
 import { isJsonObject } from "../testing/json-object";
 /** A request to the server, whose answers these specs vary beyond what a valid answer holds. */
 type Request = (
@@ -393,19 +394,15 @@ describe("metadata save and recovery matrix", () => {
         await host.ngAfterViewInit();
         host.name = "Unsaved";
         host.changed();
-        let reject!: (error: unknown) => void;
-        request.mockReturnValueOnce(
-          new Promise((_resolve, no) => {
-            reject = no;
-          }),
-        );
+        const write = deferred<{ data: unknown; etag: string | null }>();
+        request.mockReturnValueOnce(write.promise);
         const saving = host.save();
         if (transition === "edited") {
           host.name = "Newer edit";
           host.changed();
         }
         if (transition === "destroyed") host.ngOnDestroy();
-        reject(
+        write.reject(
           new HttpError(status, "Server rejected", "invalidData", {
             errors: [
               {

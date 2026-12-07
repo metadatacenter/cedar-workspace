@@ -3,7 +3,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ResourceDialog } from "./resource-dialog";
 import { Backend, HttpError } from "./backend.service";
 import { Confirmation } from "./confirmation";
-import { deferred, resource } from "./testing/workspace-fixture";
+import { resource } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
 import { useDeploymentDomain } from "./resource-address";
 
 // A new folder is created under an identity minted on the deployment's base.

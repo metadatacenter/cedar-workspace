@@ -1,4 +1,5 @@
 import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
 import { Confirmation } from "./confirmation";
 import { TestBed } from "@angular/core/testing";
 import { beforeEach, afterEach, describe, expect, it, vi, type Mock } from "vitest";
@@ -177,18 +178,16 @@ describe("Permissions dialog", () => {
       data: { ...initial, userPermissions: [{ user, role: "viewer" }] },
       etag: '"revision-2"',
     });
-    let refresh!: (value: Reply) => void;
-    api.report.mockImplementationOnce(
-      () => new Promise((resolve) => (refresh = resolve)),
-    );
+    const refresh = deferredCall<{ data: unknown }>("privilege refresh");
+    api.report.mockImplementationOnce(refresh.answer);
     const adding = host.add();
-    await vi.waitFor(() => expect(refresh).toBeDefined());
+    await vi.waitFor(() => expect(refresh.called()).toBe(true));
     expect(host.current()).toBe(resource);
     expect(host.canManage).toBe(true);
     expect(host.busy()).toBe(true);
     await host.remove(defined(host.grants[0], "grant 0"));
     expect(api.request).toHaveBeenCalledTimes(1);
-    refresh({
+    refresh.resolve({
       data: {
         ...resource,
         currentUserPermissions: { capabilities: ["readResource"] },
@@ -353,41 +352,41 @@ describe("Permissions dialog", () => {
     expect(host.title(host.resource)).toBe("Next");
   });
   it("ignores old report responses after a subsequent load", async () => {
-    let resolve!: (value: Reply) => void;
-    api.report.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const report = deferredCall<{ data: unknown }>("report");
+    api.report.mockImplementationOnce(report.answer);
     const previous = host.load();
     const next = { ...resource, "@id": "next" };
     host.resource = next;
     api.report.mockResolvedValueOnce({ data: next });
     await host.load();
-    resolve({ data: resource });
+    report.resolve({ data: resource });
     await previous;
     expect(host.current()?.["@id"]).toBe("next");
   });
   it("ignores an old user-directory response after a new load", async () => {
-    let resolve!: (value: Reply) => void;
+    const directory = deferredCall<Reply>("user directory request");
     api.request
       .mockImplementationOnce(async () => ({ data: initial, etag: '"old"' }))
       .mockImplementationOnce(async () => ({ data: { groups: [] } }))
-      .mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+      .mockImplementationOnce(directory.answer);
     const previous = host.load();
-    await vi.waitFor(() => expect(resolve).toBeDefined());
+    await vi.waitFor(() => expect(directory.called()).toBe(true));
     api.request
       .mockResolvedValueOnce({ data: initial, etag: '"next"' })
       .mockResolvedValueOnce({ data: { groups: [] } })
       .mockResolvedValueOnce({ data: { users: [] } });
     await host.load();
-    resolve({ data: { users: [user] } });
+    directory.resolve({ data: { users: [user] } });
     await previous;
     expect(host.people()).toEqual([]);
     expect(host.etag).toBe('"next"');
   });
   it("does not update a destroyed dialog when a late read completes", async () => {
-    let resolve!: (value: Reply) => void;
-    api.report.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const report = deferredCall<{ data: unknown }>("report");
+    api.report.mockImplementationOnce(report.answer);
     const loading = host.load();
     host.ngOnDestroy();
-    resolve({ data: resource });
+    report.resolve({ data: resource });
     await loading;
     expect(host.permissions()).toBeNull();
     expect(host.current()).toBeNull();
@@ -421,8 +420,8 @@ describe("Permissions dialog", () => {
     });
     const u = defined(host.grants[0], "grant 0");
     const g = defined(host.grants[1], "grant 1");
-    let resolve!: (value: Reply) => void;
-    api.request.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const removal = deferredCall<Reply>("removal request");
+    api.request.mockImplementationOnce(removal.answer);
     const pending = host.remove(g);
     await vi.waitFor(() => expect(api.request).toHaveBeenCalledTimes(1));
     vi.mocked(TestBed.inject(Confirmation).confirm).mockClear();
@@ -432,7 +431,7 @@ describe("Permissions dialog", () => {
     expect(api.request).toHaveBeenCalledTimes(1);
     expect(TestBed.inject(Confirmation).confirm).not.toHaveBeenCalled();
     expect(host.grants).toHaveLength(2);
-    resolve({
+    removal.resolve({
       data: { ...initial, userPermissions: [{ user, role: "viewer" }] },
       etag: '"next"',
     });
@@ -536,8 +535,8 @@ describe("Permissions dialog", () => {
     await host.remove(grant);
     await host.changeRole(grant, "editor");
     expect(api.request).toHaveBeenCalledTimes(1);
-    let resolve!: (value: Reply) => void;
-    api.report.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const report = deferredCall<{ data: unknown }>("report");
+    api.report.mockImplementationOnce(report.answer);
     api.request
       .mockResolvedValueOnce({
         data: { ...initial, userPermissions: [{ user, role: "viewer" }] },
@@ -548,7 +547,7 @@ describe("Permissions dialog", () => {
     const recovery = host.load();
     await host.remove(grant);
     expect(api.request).toHaveBeenCalledTimes(3);
-    resolve({ data: resource });
+    report.resolve({ data: resource });
     await recovery;
     api.request.mockResolvedValueOnce({ data: initial, etag: '"next"' });
     await host.remove(grant);
@@ -690,10 +689,8 @@ describe("Permissions dialog", () => {
         ...initial,
         userPermissions: [{ user, role: "viewer" }],
       });
-      let decide!: (value: boolean) => void;
-      vi.mocked(TestBed.inject(Confirmation).confirm).mockImplementationOnce(
-        () => new Promise((resolve) => (decide = resolve)),
-      );
+      const decision = deferredCall<boolean>("confirmation");
+      vi.mocked(TestBed.inject(Confirmation).confirm).mockImplementationOnce(decision.answer);
       const transfer = host.transfer(defined(host.grants[0], "grant 0"));
       if (transition === "reload") await host.load();
       else if (transition === "destroy") host.ngOnDestroy();
@@ -701,7 +698,7 @@ describe("Permissions dialog", () => {
         api.request.mockRejectedValueOnce(new HttpError(400, "Rejected"));
         await host.changeRole(defined(host.grants[0], "grant 0"), "editor");
       }
-      decide(true);
+      decision.resolve(true);
       await transfer;
       expect(
         api.request.mock.calls.some(
@@ -716,10 +713,8 @@ describe("Permissions dialog", () => {
         ...initial,
         userPermissions: [{ user, role: "viewer" }],
       });
-      let decide!: (value: boolean) => void;
-      vi.mocked(TestBed.inject(Confirmation).confirm).mockImplementationOnce(
-        () => new Promise((resolve) => (decide = resolve)),
-      );
+      const decision = deferredCall<boolean>("confirmation");
+      vi.mocked(TestBed.inject(Confirmation).confirm).mockImplementationOnce(decision.answer);
       const removal = host.remove(defined(host.grants[0], "grant 0"));
       if (transition === "reload") await host.load();
       else if (transition === "destroy") host.ngOnDestroy();
@@ -728,7 +723,7 @@ describe("Permissions dialog", () => {
         await host.changeRole(defined(host.grants[0], "grant 0"), "editor");
       }
       api.request.mockClear();
-      decide(true);
+      decision.resolve(true);
       await removal;
       expect(api.request).not.toHaveBeenCalled();
     });
@@ -750,14 +745,12 @@ describe("Permissions dialog", () => {
   }
   it("does not let a reload overlap a pending grant write", async () => {
     host.selectPerson("user");
-    let finish!: (value: Reply) => void;
-    api.request.mockImplementationOnce(
-      () => new Promise((resolve) => (finish = resolve)),
-    );
+    const addition = deferredCall<Reply>("addition request");
+    api.request.mockImplementationOnce(addition.answer);
     const adding = host.add();
     await host.load();
     expect(api.request).toHaveBeenCalledTimes(1);
-    finish({
+    addition.resolve({
       data: { ...initial, userPermissions: [{ user, role: "viewer" }] },
       etag: '"next"',
     });

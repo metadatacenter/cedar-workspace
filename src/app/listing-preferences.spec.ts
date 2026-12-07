@@ -16,6 +16,7 @@ import {
 } from "./listing-preferences";
 import type { Resource } from "./resource";
 import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
 /** A request to the server. A save's answer carries nothing the page reads. */
 type Request = (path: string, method?: string, body?: unknown) => Promise<unknown>;
 
@@ -95,8 +96,8 @@ describe("Saved listing", () => {
     TestBed.configureTestingModule({ providers: [{ provide: Backend, useValue: api }] });
   });
   it("writes one choice at a time, and only the latest of those made meanwhile", async () => {
-    let finish!: () => void;
-    api.request.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    const firstWrite = deferredCall<void>("first write");
+    api.request.mockImplementationOnce(firstWrite.answer);
     api.request.mockResolvedValue({ data: {} });
     const saved = TestBed.inject(SavedListing);
     saved.save({ ...defaultPreferences(), viewMode: "list" });
@@ -104,7 +105,7 @@ describe("Saved listing", () => {
     saved.save({ ...defaultPreferences(), version: "latest" });
     expect(api.request).toHaveBeenCalledTimes(1);
     expect(saved.current()).toEqual({ ...defaultPreferences(), version: "latest" });
-    finish();
+    firstWrite.resolve();
     await vi.waitFor(() => expect(api.request).toHaveBeenCalledTimes(2));
     expect(api.request.mock.calls.map((call) => call[2])).toEqual([
       { "uiPreferences.workspace": { ...defaultPreferences(), viewMode: "list" } },

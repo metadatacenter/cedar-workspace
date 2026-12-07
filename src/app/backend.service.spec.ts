@@ -40,12 +40,12 @@ describe("Authorized backend", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
   it("does not start a report fetch after navigation aborts a pending token refresh", async () => {
-    let refreshed!: () => void;
+    let refreshed: (() => void) | undefined;
     renew.mockImplementation((_seconds: number, ok: () => void) => { refreshed = ok; });
     const controller = new AbortController();
     const pending = api.report({ "@id": "id", resourceType: "template" }, controller.signal);
     controller.abort();
-    refreshed();
+    defined(refreshed, "token refresh callback")();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     expect(fetcher).not.toHaveBeenCalled();
   });

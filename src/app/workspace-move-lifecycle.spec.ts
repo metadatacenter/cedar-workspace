@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { workspaceRig, resource, deferred } from "./testing/workspace-fixture";
+import { workspaceRig, resource } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
 import { defined } from "../testing/defined";
 import { host } from "../testing/host";
 import { instance } from "../testing/instance";

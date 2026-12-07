@@ -6,6 +6,7 @@ import { Confirmation } from "./confirmation";
 import { Groups, CallerMembership } from "./groups";
 import { userDirectory } from "./principal-pages";
 import { host } from "../testing/host";
+import { deferredCall } from "../testing/deferred";
 import { instance } from "../testing/instance";
 
 const group = { "@id": "team", "schema:name": "Team" };
@@ -133,19 +134,14 @@ describe("the caller's group membership", () => {
   it("does not carry membership into another group or accept a late reply", async () => {
     const { host, readMembership } = await render();
     await host.select(group);
-    let resolve!: (value: CallerMembership) => void;
-    readMembership.mockImplementationOnce(
-      () =>
-        new Promise((r) => {
-          resolve = r;
-        }),
-    );
+    const membership = deferredCall<CallerMembership>("membership read");
+    readMembership.mockImplementationOnce(membership.answer);
     const oldSelection = host.select(group);
-    await vi.waitFor(() => expect(resolve).toBeDefined());
+    await vi.waitFor(() => expect(membership.called()).toBe(true));
     expect(host.callerMembership()).toBeNull();
     readMembership.mockResolvedValue({ member: true, administrator: false });
     await host.select(otherGroup);
-    resolve({ member: false, administrator: false });
+    membership.resolve({ member: false, administrator: false });
     await oldSelection;
     expect(host.selected()).toEqual(otherGroup);
     expect(host.callerMembership()).toEqual({
