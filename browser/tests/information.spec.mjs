@@ -133,11 +133,11 @@ for (const readonly of [false, true]) {
         .toMatchObject({
           method: "PATCH",
           revision: '"fixture-revision"',
-          body: {
-            "schema:name": "Study metadata",
-            "schema:description": "Updated description",
-          },
         });
+      // The description alone, so the save leaves the stored name as it is.
+      expect(
+        api.requests.find((r) => r.method === "PATCH" && r.path.endsWith("/templates/template")).body,
+      ).toEqual({ "schema:description": "Updated description" });
     }
   });
 }

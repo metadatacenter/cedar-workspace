@@ -202,9 +202,9 @@ describe("Listing replies", () => {
 });
 
 describe("Resource names and folders", () => {
-  it("names a resource without a name Untitled", () => {
-    expect(title({ "@id": "a", resourceType: "folder" })).toBe("Untitled");
-    expect(title({ "@id": "a", resourceType: "folder", name: "Short" })).toBe("Short");
+  it("names a resource without a name with the word the screen gives", () => {
+    expect(title({ "@id": "a", resourceType: "folder" }, "Névtelen")).toBe("Névtelen");
+    expect(title({ "@id": "a", resourceType: "folder", name: "Short" }, "Névtelen")).toBe("Short");
   });
   it("lists the open folders above a resource, leaving out the resource itself", () => {
     const r: Resource = {

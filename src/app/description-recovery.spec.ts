@@ -53,3 +53,34 @@ for (const status of [0, 200, 403, 409, 412, 428, 500]) {
     fixture.destroy();
   });
 }
+
+it("saves the description alone, so a resource without a name keeps none", async () => {
+  const resource: Resource = {
+    "@id": "item",
+    resourceType: "element",
+    "schema:description": "original",
+    currentUserPermissions: { capabilities: ["updateResource"] },
+  };
+  const api = {
+    path: Backend.prototype.path,
+    snapshot: vi.fn().mockResolvedValue({ data: resource, etag: '"old"' }),
+    request: vi.fn().mockResolvedValue({ data: resource, etag: '"saved"' }),
+  };
+  TestBed.configureTestingModule({
+    providers: [{ provide: Backend, useValue: api }],
+  });
+  const fixture = TestBed.createComponent(DescriptionEditor);
+  fixture.componentRef.setInput("resource", resource);
+  fixture.detectChanges();
+  const editor = fixture.componentInstance;
+  await vi.waitFor(() => expect(editor.snapshot()).not.toBeNull());
+  editor.draft.set("Edited");
+  await editor.save();
+  expect(api.request).toHaveBeenCalledWith(
+    expect.any(String),
+    "PATCH",
+    { "schema:description": "Edited" },
+    '"old"',
+  );
+  fixture.destroy();
+});

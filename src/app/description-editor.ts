@@ -15,7 +15,7 @@ import {
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, Reply, failureText } from "./backend.service";
-import { Resource, can, title } from "./resource";
+import { Resource, can } from "./resource";
 import { ServerLanguage } from "./server-text";
 import { returnFocus } from "./focus-return";
 import { statusRegionDelay } from "./status-region";
@@ -218,10 +218,8 @@ export class DescriptionEditor {
       const reply = await this.api.request<Resource>(
         this.api.path(updated),
         "PATCH",
-        {
-          "schema:name": title(updated),
-          "schema:description": this.draft(),
-        },
+        // The description alone. The name stays as stored, and a resource without one keeps none.
+        { "schema:description": this.draft() },
         snapshot.etag,
       );
       if (!operation.current()) return;
