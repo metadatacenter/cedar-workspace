@@ -24,6 +24,13 @@ describe("Unconfirmed metadata comparison", () => {
     const data = saved(); Object.assign(data, change);
     expect(metadataUpdateOutcome(pending, {data, etag: '\"2\"'}, template)).toBe("unresolved");
   });
+  // A form created on this page and saved again sends the null provenance of an unsaved instance,
+  // and the server keeps the provenance it stamped when it created the instance.
+  it("recognizes an update sent with the provenance of an unsaved instance", () => {
+    const unsaved = {...structuredClone(submitted), "pav:createdOn": null, "pav:createdBy": null};
+    const stored = {...saved(), "pav:createdOn": "then", "pav:createdBy": "urn:me"};
+    expect(metadataUpdateOutcome({...pending, submitted: unsaved}, {data: stored, etag: '\"2\"'}, template)).toBe("saved");
+  });
   it("never substitutes existing element IDs or accepts an unexplained identity change", () => {
     const prior = {...pending, submitted: saved()};
     const changed = saved(); changed["Visits"] = [{"@id": "urn:other", Term: {"@id": "urn:term"}}];

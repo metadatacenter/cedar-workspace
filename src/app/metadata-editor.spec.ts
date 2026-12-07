@@ -223,6 +223,37 @@ describe("Modern metadata host", () => {
     expect(cee.currentMetadata["Element"]).toEqual({"@id": "urn:minted", Answer: {"@value": "Newer"}});
     expect(host.dirty()).toBe(true); expect(host.state.reloadRequired()).toBe(false);
   });
+  // CEE writes the creation provenance of an instance it never saved as null, and the form created
+  // on this page keeps writing it so. The server keeps the provenance it stamped at creation.
+  it("confirms a lost update to an instance created on this page", async () => {
+    Object.assign(cee.currentMetadata, {"pav:createdOn": null, "pav:createdBy": null});
+    await host.ngAfterViewInit();
+    await host.save();
+    const id = created(api.request.mock.lastCall![2]);
+    const path = `/template-instances/${id.split("/").at(-1)}`;
+    const original = api.request.getMockImplementation()! as (path: string, method?: string) => Promise<{data: Record<string, unknown>; etag: string}>;
+    let stored: Record<string, unknown> = {};
+    api.request.mockImplementation(async (requested, method = "GET", body) => {
+      if (method === "PUT") {
+        stored = {...structuredClone(body), "pav:createdOn": "2026-12-06T10:00:00-08:00",
+          "pav:createdBy": "https://metadatacenter.org/users/owner", "pav:lastUpdatedOn": "2026-12-06T10:05:00-08:00"};
+        throw new HttpError(0, "Lost reply");
+      }
+      if (requested === path) return {data: structuredClone(stored), etag: '\"i3\"'};
+      return original(requested, method);
+    });
+    cee.currentMetadata["Notes"] = {"@value": "Second save"}; host.changed();
+    await host.save();
+    expect(host.canCheckSave()).toBe(true);
+    expect(stored["pav:createdOn"]).toBe("2026-12-06T10:00:00-08:00");
+    await host.checkSaveStatus();
+    expect(host.error()).toBe("");
+    expect(host.notice()).toBe(
+      "The stored version matches your submitted changes. Your current edits have been kept.",
+    );
+    expect(host.state.reloadRequired()).toBe(false);
+    expect(host.canCheckSave()).toBe(false);
+  });
   it.each([401,403])("rechecks access after %s without replacing the refused metadata draft", async status => {
     await edit();
     const original = api.request.getMockImplementation()! as (path: string, method?: string) => Promise<{data: Record<string, unknown>; etag: string}>;

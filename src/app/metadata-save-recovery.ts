@@ -9,8 +9,13 @@ export function sameStoredRevision(expected: string, actual: string | null): boo
   return saved !== undefined && saved === revision(actual);
 }
 const object = (value: unknown): value is CeeJsonObject => !!value && typeof value === "object" && !Array.isArray(value) && !ExactDecimal.isExact(value);
+// The server stamps the four provenance properties on every write. It keeps the stored creation
+// provenance whatever a write sends, and an instance never saved, such as one created on this
+// page, writes it as null. None of them says what the instance holds.
 function contentKey(document: CeeJsonObject) {
   const content = JsonSourcePolicy.clone(document);
+  delete content["pav:createdOn"];
+  delete content["pav:createdBy"];
   delete content["pav:lastUpdatedOn"];
   delete content["oslc:modifiedBy"];
   return canonicalJson(content);
@@ -48,17 +53,11 @@ export function metadataCreateOutcome(
   if (!latest.etag || !object(latest.data) || latest.data["@id"] !== creation.id ||
     latest.data["schema:isBasedOn"] !== template["@id"]) return "unresolved";
   if (!creation.attempt) return "changed";
-  // The server stamps the creation provenance, which an instance never saved writes as null, and
-  // mints the identities of new elements. Anything else that differs makes the stored instance
-  // another one than this attempt sent.
+  // The server mints the identities of new elements. Anything else that differs, provenance aside,
+  // makes the stored instance another one than this attempt sent.
   const submitted = JsonSourcePolicy.clone(creation.attempt.submitted);
   bindNewElementIds(submitted, latest.data, template);
-  const stored = JsonSourcePolicy.clone(latest.data);
-  for (const document of [submitted, stored]) {
-    delete document["pav:createdOn"];
-    delete document["pav:createdBy"];
-  }
-  return contentKey(submitted) === contentKey(stored) ? "saved" : "changed";
+  return contentKey(submitted) === contentKey(latest.data) ? "saved" : "changed";
 }
 export function metadataUpdateOutcome(
   pending: {opened: CeeJsonObject; submitted: CeeJsonObject; etag: string},
