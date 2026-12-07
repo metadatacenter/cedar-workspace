@@ -18,6 +18,18 @@
               "browser": ""
             },
             "deployUrl": "/workspace-build/",
+            "assets": [
+              {
+                "glob": "{keycloak,deprecations,keycloak-dpop}.js",
+                "input": "node_modules/keycloak-js/lib",
+                "output": "keycloak"
+              },
+              {
+                "glob": "LICENSE.txt",
+                "input": "node_modules/keycloak-js",
+                "output": "keycloak"
+              }
+            ],
             "styles": [
               "node_modules/@org.metadatacenter/cedar-design-tokens/dist/fonts-hosted.css",
               "src/styles.scss"

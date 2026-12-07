@@ -19,8 +19,10 @@ policy wording. No AngularJS runtime or styles load on any of these routes.
 Messaging has been removed; its old URL returns to Workspace.
 Logout also runs in Angular and does not depend on the profile service.
 All routes now use the Angular application. The AngularJS shell, Bower vendors, old
-icon fonts, RequireJS and obsolete build/test packages are removed. The retained
-Keycloak adapter and bundle are plain JavaScript used by Angular.
+icon fonts, RequireJS and obsolete build/test packages are removed. Angular signs in
+through a small plain-JavaScript handler, `app/scripts/handlers/KeycloakUserHandler.js`. The
+handler imports the Keycloak adapter, keycloak-js from npm, which the Angular build copies to
+`/workspace-build/keycloak/`.
 The combined `cedar-template-editor` application is unchanged.
 
 ## Listing filters
@@ -138,8 +140,8 @@ navigation and includes changes made while a save is pending. Return links are
 restricted to the same-origin workspace. The former AngularJS controllers, services, dialogs, filters and templates are removed.
 
 `npm test` covers the modern Angular components, navigation, permission decisions,
-REST authentication and conditional writes, plus the retained plain-JavaScript Keycloak
-adapter. Node checks also verify generated deployment configuration, atomic asset
+REST authentication and conditional writes, plus the plain-JavaScript Keycloak
+handler. Node checks also verify generated deployment configuration, atomic asset
 staging and the npm package contents. `npm run lint` checks every component template,
 inline ones included, against angular-eslint's recommended and accessibility rules, and
 CI runs it too. With the native stack running and profile sourced, run

@@ -268,7 +268,7 @@ test("installed lock and packed source contain no retired runtime or vendor tree
     files.filter(
       (file) =>
         file.startsWith("app/scripts/") &&
-        !/^app\/scripts\/(handlers\/KeycloakUserHandler\.js|keycloak\/keycloak\.min\.js(?:\.map)?)$/.test(
+        !/^app\/scripts\/handlers\/KeycloakUserHandler\.js$/.test(
           file,
         ),
     ),
@@ -287,7 +287,6 @@ test("installed lock and packed source contain no retired runtime or vendor tree
     "app/config/src/embeddable-editor-config.json",
     "app/index.html",
     "app/scripts/handlers/KeycloakUserHandler.js",
-    "app/scripts/keycloak/keycloak.min.js",
     "app/silent-check-sso.html",
     "app/img/cedar-logo-main.png",
   ])

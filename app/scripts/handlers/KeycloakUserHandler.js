@@ -1,3 +1,6 @@
+// The Keycloak adapter is keycloak-js from npm, which the Angular build copies beside the bundle.
+import Keycloak from "/workspace-build/keycloak/keycloak.js";
+
 function getCedarAuthUrl() {
   var configuredUrl = window.cedarAuthUrl;
   if (configuredUrl) {
@@ -8,7 +11,7 @@ function getCedarAuthUrl() {
 
 function KeycloakUserHandler() {
 
-  const keycloak = Keycloak({
+  const keycloak = new Keycloak({
     "realm"   : "CEDAR",
     "url"     : getCedarAuthUrl(),
     "clientId": "cedar-angular-app"
@@ -54,3 +57,6 @@ function KeycloakUserHandler() {
     });
   };
 }
+
+// The application reads the handler from the window, where a test can put a stand-in.
+window.KeycloakUserHandler = KeycloakUserHandler;

@@ -40,8 +40,8 @@ them as baseline debt, and require every newly introduced or migrated test to pa
 Workspace is a standalone Angular 22 application. All its routes, account pages and
 CEE host use `src/`. Messaging has been removed; unknown and retired routes return to
 `/dashboard`. The AngularJS shell, controllers, directives, services, templates,
-styles and Karma harness are removed. The plain-JavaScript Keycloak adapter remains
-because the modern application uses it; it has a Node test suite.
+styles and Karma harness are removed. The application signs in through a plain-JavaScript
+handler, which imports keycloak-js from npm and has a Node test suite.
 
 Workspace owns browsing, resource actions, Profile, Settings, Groups, Privacy, logout,
 and metadata persistence through CEE. Designer owns template/element/field authoring.

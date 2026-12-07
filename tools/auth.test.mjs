@@ -2,10 +2,14 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-const source = await readFile(
+const module = await readFile(
   new URL("../app/scripts/handlers/KeycloakUserHandler.js", import.meta.url),
   "utf8",
 );
+// The handler imports the adapter the Angular build copies from keycloak-js. Each test supplies a
+// stand-in for that import, so the handler runs as a script with Keycloak already in scope.
+const adapterImport = 'import Keycloak from "/workspace-build/keycloak/keycloak.js";\n';
+const source = module.replace(adapterImport, "");
 function setup() {
   const calls = { errors: [] };
   const keycloak = {
@@ -29,14 +33,27 @@ function setup() {
       cedarAuthUrl: "https://auth.example/",
       location: { origin: "https://workspace.example" },
     },
-    Keycloak: (options) => {
+    Keycloak: function (options) {
+      if (!new.target) throw new TypeError("keycloak-js 26 is a class");
       calls.options = options;
       return keycloak;
     },
   };
   vm.runInNewContext(source, context);
-  return { handler: new context.KeycloakUserHandler(), calls, keycloak };
+  return { handler: new context.window.KeycloakUserHandler(), calls, keycloak };
 }
+test("the handler imports keycloak-js from where the Angular build puts it", async () => {
+  assert.ok(module.includes(adapterImport));
+  const angular = JSON.parse(
+    await readFile(new URL("../angular.json", import.meta.url), "utf8"),
+  );
+  const assets = Object.values(angular.projects)[0].architect.build.options.assets;
+  const adapter = assets.find((asset) => asset.input === "node_modules/keycloak-js/lib");
+  assert.equal(adapter.output, "keycloak");
+  assert.match(adapter.glob, /\bkeycloak\b/);
+  assert.equal(angular.projects[Object.keys(angular.projects)[0]].architect.build.options.deployUrl,
+    "/workspace-build/");
+});
 test("auth URL trims the slash and silent SSO stays on the Workspace origin", async () => {
   const { handler, calls } = setup();
   let authenticated;
