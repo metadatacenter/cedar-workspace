@@ -82,6 +82,8 @@ textarea {
   background: var(--cedar-surface-raised);
   color: var(--cedar-text-primary);
   border-bottom: 1px solid var(--cedar-border-rule);
+  // The header and its menus keep the same spacing on every page, whatever line height the page sets.
+  line-height: normal;
 }
 .brand {
   display: flex;

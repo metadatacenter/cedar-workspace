@@ -1,0 +1,92 @@
+<ng-content select="[cedarHeaderStart]" />
+<!-- Named by its hidden text, which repeats the visible label and stays when a narrow layout hides it. -->
+<a routerLink="/dashboard" [queryParams]="brandQuery()" class="brand"
+  ><img src="/img/cedar-mark.png" alt="" /><span class="sr-only">{{ 'Header.Brand' | translate }}</span
+  ><span class="brand-label" aria-hidden="true"
+    >{{'Header.Brand' | translate}}<small class="brand-version"
+      >{{ cedarVersion }}</small
+    ></span
+  ></a
+>
+<form class="search" (ngSubmit)="submit()">
+  <input
+    spellcheck="false"
+    autocomplete="off"
+    autocorrect="off"
+    autocapitalize="off"
+    [attr.aria-label]="'Header.SearchWorkspace' | translate"
+    name="search"
+    [(ngModel)]="search"
+    [placeholder]="'Header.SearchPlaceholder' | translate"
+  /><button
+    [attr.aria-label]="'Header.Search' | translate"
+    [cedarTooltip]="'Header.Search' | translate"
+    type="submit"
+  >
+    <cedar-icon name="search" />
+  </button>
+</form>
+<details class="header-menu" cedarCloseOnFocusOut>
+  <summary
+    [attr.aria-label]="'Header.UserMenu' | translate"
+    [cedarTooltip]="'Header.UserMenu' | translate"
+  >
+    <cedar-icon name="user" />
+  </summary>
+  <nav>
+    <a href="/profile"
+      ><cedar-icon name="user" /><span
+        >{{'Header.Profile' | translate}}</span
+      ></a
+    ><a href="/settings"
+      ><cedar-icon name="tuning" /><span
+        >{{'Header.Settings' | translate}}</span
+      ></a
+    ><a routerLink="/logout"
+      ><cedar-icon name="sign-out" /><span
+        >{{'Header.Logout' | translate}}</span
+      ></a
+    >
+  </nav>
+</details>
+<details class="header-menu" cedarCloseOnFocusOut>
+  <summary
+    [attr.aria-label]="'Header.ActionsMenu' | translate"
+    [cedarTooltip]="'Header.ActionsMenu' | translate"
+  >
+    <cedar-icon name="more" />
+  </summary>
+  <nav>
+    <a href="/groups"
+      ><cedar-icon name="groups" /><span
+        >{{'Header.Groups' | translate}}</span
+      ></a
+    ><a href="/privacy"
+      ><cedar-icon name="permissions" /><span
+        >{{'Header.Privacy' | translate}}</span
+      ></a
+    >@if(ready() && api.monitoringAllowed){<a
+      [href]="api.config.monitoringFrontend"
+      target="_blank"
+      rel="noopener"
+      ><cedar-icon name="activity" /><span
+        >{{'Header.Monitoring' | translate}}</span
+      ></a
+    >}<a
+      href="https://metadatacenter.org/help/#subscribe"
+      target="_blank"
+      rel="noopener"
+      ><cedar-icon name="external" /><span
+        >{{'Header.Help' | translate}}</span
+      ></a
+    ><a
+      href="https://metadatacenter.org/#about"
+      target="_blank"
+      rel="noopener"
+      ><cedar-icon name="external" /><span
+        >{{'Header.About' | translate}}</span
+      ></a
+    >
+  </nav>
+</details>
+<ng-content select="[cedarHeaderEnd]" />

@@ -32,8 +32,9 @@ import { I18n } from "./i18n";
 import { ServerLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
 import { returnFocus } from "./focus-return";
-import { CloseOnFocusOut } from "./menu-focus";
+import { Router } from "@angular/router";
 import { TabList } from "./tab-list";
+import { AppHeader } from "./app-header";
 export interface Group {
   "@id": string;
   "schema:name": string;
@@ -62,6 +63,7 @@ export const userName = (u: GroupUser, i18n: Pick<I18n, "t">) =>
 @Component({
   selector: "cedar-groups-page",
   imports: [
+    AppHeader,
     Tooltip,
     Toast,
     TabList,
@@ -73,7 +75,6 @@ export const userName = (u: GroupUser, i18n: Pick<I18n, "t">) =>
     TranslatePipe,
     ServerLanguage,
     StatusRegion,
-    CloseOnFocusOut,
   ],
   styleUrl: "./groups.scss",
   templateUrl: "./groups.html",
@@ -85,7 +86,11 @@ export class Groups implements OnInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, {
     optional: true,
   });
-  readonly cedarVersion = window.cedarVersion || this.i18n.t("Common.Unknown");
+  private readonly router = inject(Router);
+  /** A search from the header lists its results in Workspace. */
+  searchWorkspace(search: string) {
+    void this.router.navigate(["/dashboard"], search ? { queryParams: { search } } : {});
+  }
   readonly confirmation = inject(Confirmation);
   readonly api = inject(Backend);
   readonly loading = signal(true);

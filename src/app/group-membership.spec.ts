@@ -1,4 +1,5 @@
 import { TestBed } from "@angular/core/testing";
+import { provideRouter } from "@angular/router";
 import { describe, expect, it, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { Confirmation } from "./confirmation";
@@ -30,6 +31,8 @@ async function render(
   );
   TestBed.configureTestingModule({
     providers: [
+      // The page's header links to the listing.
+      provideRouter([]),
       {
         provide: Backend,
         useValue: {

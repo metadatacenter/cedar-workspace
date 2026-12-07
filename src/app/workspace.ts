@@ -82,6 +82,7 @@ import { StatusRegion } from "./status-region";
 import { NoticeRepeater } from "./notice-repeater";
 import { returnFocus } from "./focus-return";
 import { TabList } from "./tab-list";
+import { AppHeader } from "./app-header";
 export interface Action {
   id: string;
   label: string;
@@ -195,6 +196,7 @@ type InfoTab = "info" | "version";
     Toast,
     ResourceFilters,
     SortMenu,
+    AppHeader,
     CloseOnFocusOut,
     TabList,
     DescriptionEditor,
@@ -215,7 +217,6 @@ type InfoTab = "info" | "version";
 export class Workspace {
   private readonly tooltips = inject(TooltipController);
   protected readonly i18n = inject(I18n);
-  readonly cedarVersion = window.cedarVersion || this.i18n.t("Common.Unknown");
   readonly api = inject(Backend);
   private router = inject(Router);
   private route = inject(ActivatedRoute);

@@ -2,6 +2,7 @@
 // cedar-share.directive_test.js. Bootstrap visibility/template-string checks
 // become native dialog, event, and DOM assertions in the Angular application.
 import { TestBed } from "@angular/core/testing";
+import { provideRouter } from "@angular/router";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { Groups } from "./groups";
 import { PermissionsDialog } from "./permissions-dialog";
@@ -66,6 +67,8 @@ describe("Groups legacy view contracts", () => {
     });
     TestBed.configureTestingModule({
       providers: [
+        // The page's header links to the listing.
+        provideRouter([]),
         {
           provide: Backend,
           useValue: {

@@ -268,7 +268,7 @@ for (const route of ["dashboard", "groups"]) {
           : [
               ["Groups", "groups"],
               ["Privacy", "permissions"],
-              ...(route === "dashboard" ? [["Monitoring", "activity"]] : []),
+              ["Monitoring", "activity"],
               ["Help", "external"],
               ["About", "external"],
             ];
