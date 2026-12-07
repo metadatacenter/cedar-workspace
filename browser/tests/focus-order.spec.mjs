@@ -549,6 +549,44 @@ test("the list is one Tab stop: Tab reaches one row and its controls, and the ar
   await expect.poll(() => tabStops(page)).toEqual(["a"]);
 });
 
+// As in the multi-select pattern of WAI-ARIA, Ctrl or Cmd with an arrow key moves focus alone, so
+// that a selection can skip rows, and Ctrl or Cmd with Space adds the focused row or takes it out.
+test("Ctrl or Cmd moves focus without selecting, Space then chooses the row, and Escape clears", async ({
+  page,
+  api,
+}) => {
+  await records3(page);
+  const selected = async () => {
+    const result = [];
+    for (const id of ["a", "b", "c"])
+      if ((await page.locator(`[data-resource-id="${id}"]`).getAttribute("aria-selected")) === "true")
+        result.push(id);
+    return result;
+  };
+  await page.locator('[data-resource-id="a"]').focus();
+  await page.keyboard.press("Space");
+  await expect.poll(selected).toEqual(["a"]);
+  await page.keyboard.press("ControlOrMeta+ArrowDown");
+  await expect.poll(() => focusedControl(page)).toBe(row("b"));
+  await page.keyboard.press("ControlOrMeta+ArrowDown");
+  await expect.poll(() => focusedControl(page)).toBe(row("c"));
+  await expect.poll(selected).toEqual(["a"]);
+  await page.keyboard.press("ControlOrMeta+Space");
+  await expect.poll(selected).toEqual(["a", "c"]);
+  await page.keyboard.press("ControlOrMeta+Home");
+  await expect.poll(() => focusedControl(page)).toBe(row("a"));
+  await page.keyboard.press("ControlOrMeta+Space");
+  await expect.poll(selected).toEqual(["c"]);
+  // The list's rows sit one above another, so Left and Right do nothing.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  expect(await focusedControl(page)).toBe(row("a"));
+  await expect.poll(selected).toEqual(["c"]);
+  await page.keyboard.press("Escape");
+  await expect.poll(selected).toEqual([]);
+  expect(await focusedControl(page)).toBe(row("a"));
+});
+
 // A cut item stays dimmed and named as cut until a paste moves it or Escape cancels the cut.
 test("Ctrl or Cmd+X marks the cut rows until Escape cancels the cut", async ({ page, api }) => {
   await records3(page);

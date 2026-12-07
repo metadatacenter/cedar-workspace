@@ -200,10 +200,7 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
       return;
     }
     if (event.key === "Escape") {
-      if (
-        this.gridView &&
-        !document.querySelector('[role="tooltip"], .resource-menu')
-      )
+      if (!document.querySelector('[role="tooltip"], .resource-menu'))
         this.selectionChange.emit([]);
       return;
     }
@@ -218,6 +215,7 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
       else this.choose(id, event);
       return;
     }
+    // Space selects the item, and with Ctrl or Cmd adds it to the selection or takes it out.
     if (event.key === " ") {
       event.preventDefault();
       this.choose(id, event);
@@ -231,7 +229,9 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
         "ArrowDown",
         "Home",
         "End",
-      ].includes(event.key)
+      ].includes(event.key) ||
+      // The list's rows sit one above another, so only the cards of the grid have neighbours.
+      (!this.gridView && ["ArrowLeft", "ArrowRight"].includes(event.key))
     )
       return;
     event.preventDefault();
@@ -259,7 +259,8 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
                   }[event.key] || 0),
               ),
             );
-    this.choose(order[next], event);
+    // With Ctrl or Cmd held, the keys move focus alone, so that a selection can skip items.
+    if (!(event.metaKey || event.ctrlKey) || event.shiftKey) this.choose(order[next], event);
     elements[next]?.focus();
   }
 }
