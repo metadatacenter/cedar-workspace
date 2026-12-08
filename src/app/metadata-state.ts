@@ -286,6 +286,7 @@ export class MetadataState extends OperationCoordinator<
       problems,
       canSave:
         this.local.canSave !== false &&
+        this.local.structurallyValid !== false &&
         !problems.some((p) => problemSeverity(p) === "error"),
       structurallyValid:
         this.local.structurallyValid !== false &&

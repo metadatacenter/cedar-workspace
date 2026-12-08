@@ -32,6 +32,7 @@
 </header>
 <main class="metadata-content">
   <cedar-status [text]="recoveryDraft() ? ('Metadata.DraftAvailable' | translate) : ''" />
+  <cedar-status [text]="revealNotice()" />
   @if(draftStorageError()) {
   <p role="alert" class="alert">
     {{'Metadata.DraftStorageFailed' | translate}}

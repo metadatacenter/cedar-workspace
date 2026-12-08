@@ -496,3 +496,59 @@ test("a development start records the commit, dirty state and served tree it ser
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("configure rejects malformed, insecure or credential-bearing deployment origins", async () => {
+  const { configure } = await import("./workspace.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "workspace-bad-url-"));
+  try {
+    await cp(join(root, "app/config/src"), join(dir, "app/config/src"), {
+      recursive: true,
+    });
+    const base = {
+      CEDAR_FRONTEND_BEHAVIOR: "server",
+      CEDAR_FRONTEND_TARGET: "prod",
+      CEDAR_FRONTEND_prod_UI_HOST: "ui.example",
+      CEDAR_FRONTEND_prod_REST_HOST: "api.example",
+      CEDAR_VERSION: "1.2.3-test",
+      CEDAR_VERSION_MODIFIER: "",
+      CEDAR_GA4_TRACKING_ID: "",
+      CEDAR_SOURCE_COMMIT: "1".repeat(40),
+    };
+    await assert.rejects(
+      configure(dir, { ...base, CEDAR_WORKSPACE_FRONTEND_URL: "http://workspace.example" }),
+      /Invalid CEDAR_WORKSPACE_FRONTEND_URL protocol/,
+    );
+    await assert.rejects(
+      configure(dir, { ...base, CEDAR_WORKSPACE_FRONTEND_URL: "https://u:p@workspace.example" }),
+      /Invalid CEDAR_WORKSPACE_FRONTEND_URL/,
+    );
+    await assert.rejects(
+      configure(dir, { ...base, CEDAR_AUTH_URL: "not-a-url" }),
+      /Invalid CEDAR_AUTH_URL/,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("clean staging prunes even the replaced build for deterministic deployment payloads", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "workspace-stage-clean-"));
+  try {
+    await mkdir(join(dir, "tools"), { recursive: true });
+    await cp(join(root, "tools/stage-workspace.mjs"), join(dir, "tools/stage-workspace.mjs"));
+    const build = async (chunk) => {
+      await rm(join(dir, ".workspace-build"), { recursive: true, force: true });
+      await mkdir(join(dir, ".workspace-build"), { recursive: true });
+      await writeFile(join(dir, ".workspace-build/index.html"), `<script src="${chunk}"></script>`);
+      await writeFile(join(dir, ".workspace-build", chunk), chunk);
+    };
+    await build("chunk-old.js");
+    execFileSync(process.execPath, [join(dir, "tools/stage-workspace.mjs")]);
+    await build("chunk-new.js");
+    execFileSync(process.execPath, [join(dir, "tools/stage-workspace.mjs"), "--clean"]);
+    assert.equal(await readFile(join(dir, "app/workspace-build/chunk-new.js"), "utf8"), "chunk-new.js");
+    await assert.rejects(readFile(join(dir, "app/workspace-build/chunk-old.js")), { code: "ENOENT" });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

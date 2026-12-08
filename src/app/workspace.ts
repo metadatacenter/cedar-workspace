@@ -375,9 +375,21 @@ export class Workspace {
       this.selection().length > 0 &&
       this.selection().every((r) => can(r, "moveResource")),
   );
+  private readonly rowIdSet = computed(
+    () => new Set(this.rows().map((r) => r["@id"])),
+  );
+  private readonly selectedIdSet = computed(() => new Set(this.selectionIds()));
+  private readonly canDragSelection = computed(
+    () =>
+      this.selection().length > 0 &&
+      this.selection().every(
+        (item) => can(item, "moveResource") || can(item, "deleteResource"),
+      ),
+  );
   canDrag(r: Resource) {
-    const items = this.selectionIds().includes(r["@id"]) ? this.selection() : [r];
-    return items.length > 0 && items.every(item => can(item, "moveResource") || can(item, "deleteResource"));
+    return this.selectedIdSet().has(r["@id"])
+      ? this.canDragSelection()
+      : can(r, "moveResource") || can(r, "deleteResource");
   }
   readonly selected = signal<Resource | undefined>(undefined);
   readonly instances = signal<Resource[]>([]);
@@ -500,6 +512,7 @@ export class Workspace {
             }
           }
           this.params = new URLSearchParams();
+          this.pendingPreferences = undefined;
           // The view changes how the listing is shown, not what it holds, so it is not part of its key.
           this.grid.set(map.get(VIEW_PARAM) !== "list");
           map.keys
@@ -712,9 +725,7 @@ export class Workspace {
    */
   private returnHere(opened?: Resource) {
     const listed =
-      opened && this.rows().some((row) => row["@id"] === opened["@id"])
-        ? opened
-        : undefined;
+      opened && this.rowIdSet().has(opened["@id"]) ? opened : undefined;
     const selection = this.selection();
     const keep = listed ?? (selection.length === 1 ? selection[0] : undefined);
     // The query is edited as text: URLSearchParams would re-encode every other
@@ -801,19 +812,22 @@ export class Workspace {
           owner.current() ? this.api.report(resource, controller.signal) : Promise.resolve(null)),
       );
       if (!operation.current()) return;
+      const updates = new Map<string, Resource>();
       for (const [index, report] of reports.entries()) {
         const claim = batch[index];
         if (claim?.owner.current() && report.status === "fulfilled" && report.value) {
           try {
             this.checkReport(claim.resource, report.value.data);
-            this.publishReport(claim.resource, report.value.data);
+            updates.set(claim.resource["@id"], report.value.data);
           } catch (e) {
+            if (updates.size) this.publishReports(updates);
             operation.fail(e);
             this.fail(e);
             return;
           }
         }
       }
+      if (updates.size) this.publishReports(updates);
       // WebKit can reject in-flight fetches before pagehide arrives. A transport failure
       // ends this background batch: starting another in the departing document produces
       // spurious CORS errors. An ordinary HTTP refusal concerns one item, so it does not
@@ -834,9 +848,7 @@ export class Workspace {
     const target = event.target as Element;
     if (!target.closest(".row-actions")) this.menu.set(null);
     document
-      .querySelectorAll<HTMLDetailsElement>(
-        ".new-menu[open], .header-menu[open]",
-      )
+      .querySelectorAll<HTMLDetailsElement>(".new-menu[open]")
       .forEach((menu) => {
         if (!menu.contains(target)) menu.open = false;
       });
@@ -1209,9 +1221,12 @@ export class Workspace {
   private preferences(): ListingPreferences {
     return preferencesFromParams(this.params, this.grid());
   }
+  private pendingPreferences?: ListingPreferences;
   /** Keep a preference the person has just chosen, with the others the address names. */
   private remember(change: Partial<ListingPreferences>) {
-    this.savedListing.save({ ...this.preferences(), ...change });
+    const next = { ...(this.pendingPreferences ?? this.preferences()), ...change };
+    this.pendingPreferences = next;
+    this.savedListing.save(next);
   }
   setView(grid: boolean) {
     this.remember({ viewMode: grid ? "grid" : "list" });
@@ -1234,8 +1249,12 @@ export class Workspace {
       }),
     });
   }
+  private cachedFilters?: { key: string; value: ListingFilters };
   get filters(): ListingFilters {
-    return filtersFromParams(this.params);
+    const key = this.params.toString();
+    if (this.cachedFilters?.key !== key)
+      this.cachedFilters = { key, value: filtersFromParams(this.params) };
+    return this.cachedFilters.value;
   }
   changeFilters(filters: ListingFilters) {
     this.remember(filterPreferences(filters));
@@ -1282,12 +1301,20 @@ export class Workspace {
     if (!validResourceReport(data, expected)) throw new Error(this.i18n.t("Errors.InvalidResourceReport"));
   }
   private publishReport(resource: Resource, data: Resource) {
-    if (this.selected()?.["@id"] === resource["@id"])
-      this.selected.update((current) => ({ ...current!, ...data }));
+    this.publishReports(new Map([[resource["@id"], data]]));
+  }
+  private publishReports(updates: Map<string, Resource>) {
+    const currentSelected = this.selected();
+    const selectedUpdate = currentSelected
+      ? updates.get(currentSelected["@id"])
+      : undefined;
+    if (selectedUpdate)
+      this.selected.update((current) => ({ ...current!, ...selectedUpdate }));
     this.rows.update((rows) =>
-      rows.map((row) =>
-        row["@id"] === resource["@id"] ? { ...row, ...data } : row,
-      ),
+      rows.map((row) => {
+        const update = updates.get(row["@id"]);
+        return update ? { ...row, ...update } : row;
+      }),
     );
   }
   setSort(sort: string) {

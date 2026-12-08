@@ -57,7 +57,10 @@ export class Profile implements OnInit, OnDestroy {
   readonly reloadRequired = this.coordinator.reloadRequired;
   readonly ready = signal(false);
   readonly loading = signal(true);
+  private summaryAbort?: AbortController;
   ngOnDestroy() {
+    this.summaryAbort?.abort();
+    this.notices.cancel();
     this.coordinator.dispose();
     this.revealed.set(new Set());
   }
@@ -106,8 +109,14 @@ export class Profile implements OnInit, OnDestroy {
       operation.finish();
       this.loading.set(false);
       try {
+        this.summaryAbort?.abort();
+        this.summaryAbort = new AbortController();
         const summary = await this.api.request<{ createdTimestamp: number }>(
           this.api.userPath + "/summary",
+          "GET",
+          undefined,
+          undefined,
+          this.summaryAbort.signal,
         );
         if (operation.current())
           this.memberSince.set(this.date(summary.data?.createdTimestamp));
@@ -242,7 +251,7 @@ export class Profile implements OnInit, OnDestroy {
       if (action === "create" && this.description === description)
         this.description = "";
       operation.finish();
-      this.notice.set(
+      this.notices.show(
         this.i18n.t(
           action === "create"
             ? "Account.Profile.KeyCreated"

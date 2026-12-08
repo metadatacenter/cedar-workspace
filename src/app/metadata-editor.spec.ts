@@ -1,5 +1,5 @@
 import { Confirmation } from "./confirmation";
-import { EMPTY } from "rxjs";
+import { EMPTY, Subject } from "rxjs";
 import { TestBed } from "@angular/core/testing";
 import { ElementRef, Provider } from "@angular/core";
 import {
@@ -922,6 +922,16 @@ describe("Modern metadata host", () => {
       // Validation alone leaves the status as it was.
       expect(host.saveStatus).toBe("Metadata.UnmodifiedStatus");
     });
+    it("cancels a waiting save when the user edits the draft before validation settles", async () => {
+      await host.save();
+      expect(host.saveStatus).toBe("Metadata.Validating");
+      host.name = "Half-typed edit";
+      host.changed();
+      expect(host.saveWaiting()).toBe(false);
+      validating(false);
+      await Promise.resolve();
+      expect(writes()).toHaveLength(0);
+    });
     it("holds a requested save until validation finishes, then saves once", async () => {
       await host.save();
       expect(host.saveStatus).toBe("Metadata.Validating");
@@ -977,9 +987,24 @@ describe("Modern metadata host", () => {
         report(false, [...problems]);
         expect(host.validationErrors).toEqual([]);
         expect(host.saveRefused).toBe(true);
+        expect(host.saveDisabled).toBe(true);
         await host.save();
         expect(writes()).toHaveLength(0);
       });
+    it("does not synthesize a blocking error when canSave is true and isValid is false with no problems", async () => {
+      host.name = "Changed record";
+      host.changed();
+      Object.assign(cee.dataQualityReport, {
+        isValid: false,
+        canSave: true,
+        pendingValidation: false,
+        problems: [],
+      });
+      host.validated();
+      expect(host.validationErrors).toEqual([]);
+      expect(host.saveRefused).toBe(false);
+      expect(host.saveDisabled).toBeFalsy();
+    });
     it("refuses a save CEE allows when its report lists an error", async () => {
       report(true, [error]);
       expect(host.validationErrors).toHaveLength(1);
@@ -1035,8 +1060,8 @@ describe("Modern metadata host", () => {
     expect(firstError.diagnostic).toBe("The answer must be a string.");
     // Each listed problem leads to its field.
     const reveal = vi.fn().mockResolvedValue(true);
-    Object.defineProperty(cee, "reveal", { value: reveal });
-    host.reveal(firstError);
+    Object.defineProperty(cee, "reveal", { value: reveal, configurable: true });
+    await host.reveal(firstError);
     // The fields an older report leaves out arrive with their empty values.
     expect(reveal).toHaveBeenCalledWith({
       ...cee.dataQualityReport.problems[1],
@@ -1044,6 +1069,10 @@ describe("Modern metadata host", () => {
       inputType: null,
       severity: "error",
     });
+    expect(host.revealNotice()).toBe("");
+    reveal.mockResolvedValueOnce(false);
+    await host.reveal(firstError);
+    expect(host.revealNotice()).toBe("This field is not shown in the form.");
     api.request.mockClear();
     await host.save();
     expect(api.request).not.toHaveBeenCalled();
@@ -1081,9 +1110,78 @@ describe("Modern metadata host", () => {
     expect(metadataKey({ a: 1, b: 2 })).toBe(metadataKey({ b: 2, a: 1 }));
     expect(metadataKey([1, 2])).not.toBe(metadataKey([2, 1]));
   });
+  it("pins trustTemplateRichText to false even when served config enables it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ trustTemplateRichText: true, showDownloadMenu: false })),
+      ),
+    );
+    await edit();
+    expect(cee.config?.trustTemplateRichText).toBe(false);
+  });
+  it("reloads when direct instance route parameters change on the reused editor", async () => {
+    const paramMap$ = new Subject<ReturnType<typeof convertToParamMap>>();
+    const queryParamMap$ = new Subject<ReturnType<typeof convertToParamMap>>();
+    const reactiveRoute = {
+      snapshot: {
+        paramMap: convertToParamMap({ mode: "edit", id: "instance-a" }),
+        queryParamMap: convertToParamMap({ folderId: "folder", returnTo: "/dashboard" }),
+      },
+      paramMap: paramMap$.asObservable(),
+      queryParamMap: queryParamMap$.asObservable(),
+    };
+    api.request.mockImplementation(async (path, method = "GET", body) => {
+      if (method !== "GET") {
+        return {
+          data: { "@id": (isJsonObject(body) ? body["@id"] : undefined) ?? "instance-b" },
+          etag: '"next"',
+        };
+      }
+      if (path === "/templates/template-id") return { data: template, etag: '"t1"' };
+      if (path === "/template-instances/instance-a")
+        return {
+          data: { "@id": "instance-a", "schema:isBasedOn": "template-id", "schema:name": "Instance A" },
+          etag: '"ea1"',
+        };
+      if (path === "/template-instances/instance-b")
+        return {
+          data: { "@id": "instance-b", "schema:isBasedOn": "template-id", "schema:name": "Instance B" },
+          etag: '"eb1"',
+        };
+      return {
+        data: { currentUserPermissions: { capabilities: ["updateResource", "createInFolder"] } },
+        etag: '"g1"',
+      };
+    });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkspaceTranslations("en"),
+        ...providers.filter((p) => !("provide" in p && p.provide === ActivatedRoute)),
+        { provide: ActivatedRoute, useValue: reactiveRoute },
+      ],
+    });
+    host = TestBed.runInInjectionContext(() => new MetadataEditor());
+    host.editorHost = new ElementRef(document.createElement("div"));
+    await host.ngAfterViewInit();
+    expect(host.name).toBe("Instance A");
+    reactiveRoute.snapshot.paramMap = convertToParamMap({ mode: "edit", id: "instance-b" });
+    paramMap$.next(reactiveRoute.snapshot.paramMap);
+    await vi.waitFor(() => expect(host.name).toBe("Instance B"));
+    host.name = "Updated B";
+    host.changed();
+    await host.save();
+    const put = api.request.mock.calls.find(([, method]) => method === "PUT");
+    expect(put?.[0]).toBe("/template-instances/instance-b");
+    expect(put?.[3]).toBe('"eb1"');
+  });
   it.each([
     "https://evil.example/dashboard",
     "//evil.example/dashboard",
+    `//${location.host}/dashboard`,
+    `${location.protocol}//user:pass@${location.host}/dashboard`,
+    "/\\evil.example/dashboard",
     "/instances/create/id",
     "javascript:alert(1)",
     "/instances/dashboard",
@@ -1091,6 +1189,22 @@ describe("Modern metadata host", () => {
     "",
   ])("rejects unsafe or looping return destination %s", (value) => {
     expect(workspaceReturn(value, "folder")).toBe("/dashboard?folderId=folder");
+  });
+  it("accepts return destinations matching the configured workspaceFrontend origin", () => {
+    expect(
+      workspaceReturn(
+        "https://workspace.example/dashboard?search=Study",
+        "folder",
+        "https://workspace.example",
+      ),
+    ).toBe("/dashboard?search=Study");
+    expect(
+      workspaceReturn(
+        "http://workspace.example/dashboard?search=Study",
+        "folder",
+        "https://workspace.example",
+      ),
+    ).toBe("/dashboard?folderId=folder");
   });
   it("accepts encoded and old raw identifier route segments", () => {
     const segments = [

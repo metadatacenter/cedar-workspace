@@ -33,6 +33,29 @@ export default tseslint.config(
     files: ["src/**/*.ts"],
     languageOptions: { parser: tseslint.parser },
     processor: angular.processInlineTemplates,
+    plugins: { "@typescript-eslint": tseslint.plugin },
+    rules: {
+      "no-eval": "error",
+      "no-implied-eval": "error",
+      "no-new-func": "error",
+      "no-script-url": "error",
+      "@typescript-eslint/no-explicit-any": "error",
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.property.name=/^bypassSecurityTrust/]",
+          message: "Do not bypass Angular DOM sanitization without an explicit justified exception.",
+        },
+      ],
+    },
+  },
+  {
+    files: ["tools/**/*.mjs"],
+    rules: {
+      "no-eval": "error",
+      "no-implied-eval": "error",
+      "no-new-func": "error",
+    },
   },
   {
     files: ["src/**/*.spec.ts", "src/testing/**/*.ts", "src/app/testing/**/*.ts"],
@@ -41,6 +64,7 @@ export default tseslint.config(
     },
     plugins: { "@typescript-eslint": tseslint.plugin },
     rules: {
+      "no-script-url": "off",
       "@typescript-eslint/no-unsafe-argument": "error",
       "@typescript-eslint/no-unsafe-assignment": "error",
       "@typescript-eslint/no-unsafe-call": "error",

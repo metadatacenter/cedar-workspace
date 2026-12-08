@@ -112,7 +112,10 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     for (const type of ["pointercancel", "contextmenu", "blur"])
       window.addEventListener(type, () => this.release(false), options);
     this.touched = [];
-    if (!additive && !touch) this.selectionChange.emit([]);
+    if (!additive && !touch) {
+      this.anchor = "";
+      this.selectionChange.emit([]);
+    }
   }
   // A drag would otherwise select the text it crosses.
   @HostListener("selectstart", ["$event"]) keepText(event: Event) {
@@ -160,8 +163,10 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     this.drag = undefined;
     this.marquee.style.display = "none";
     this.ignoreClick();
-    if (ended && drag.clearsOnRelease && !this.touched.length)
+    if (ended && drag.clearsOnRelease && !this.touched.length) {
+      this.anchor = "";
       this.selectionChange.emit([]);
+    }
   }
   ignoreClick() {
     this.suppressClick = true;
@@ -190,7 +195,10 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     this.skipping = false;
     const item = target.closest<HTMLElement>(".explorer-item");
     if (item) this.choose(item.dataset["resourceId"]!, event);
-    else this.selectionChange.emit([]);
+    else {
+      this.anchor = "";
+      this.selectionChange.emit([]);
+    }
   }
   @HostListener("keydown", ["$event"]) key(event: KeyboardEvent) {
     if (
@@ -209,6 +217,7 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     if (event.key === "Escape") {
       if (!document.querySelector('[role="tooltip"], .resource-menu')) {
         this.skipping = false;
+        this.anchor = "";
         this.selectionChange.emit([]);
       }
       return;
@@ -246,11 +255,14 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     )
       return;
     event.preventDefault();
-    const firstTop = elements[0]?.getBoundingClientRect().top;
-    const columns =
-      elements.filter(
-        (e) => Math.abs(e.getBoundingClientRect().top - firstTop!) < 2,
-      ).length || 1;
+    let columns = 1;
+    if (this.gridView) {
+      const firstTop = elements[0]?.getBoundingClientRect().top;
+      columns =
+        elements.filter(
+          (e) => Math.abs(e.getBoundingClientRect().top - firstTop!) < 2,
+        ).length || 1;
+    }
     const index = order.indexOf(id);
     const next =
       event.key === "Home"

@@ -50,7 +50,9 @@ for(const directory of [destination,new URL('../',destination)]){
   await copyFile(new URL('index.html',source),new URL(entry,directory));
   await rename(new URL(entry,directory),new URL('index.html',directory));
 }
-if(previous)await prune(new Set([...built,...previous,record]));
+const clean=process.argv.includes('--clean');
+if(clean)await prune(new Set([...built,record]));
+else if(previous)await prune(new Set([...built,...previous,record]));
 const listing=`${record}.${process.pid}.next`;
 await writeFile(new URL(listing,destination),JSON.stringify(built.sort(),null,1)+'\n');
 await rename(new URL(listing,destination),new URL(record,destination));

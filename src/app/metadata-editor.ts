@@ -24,6 +24,8 @@ import {
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { ActivatedRoute, Router } from "@angular/router";
+import { Subscription, merge } from "rxjs";
+import { NoticeRepeater } from "./notice-repeater";
 import type {
   CedarEmbeddableEditorElement,
   CeeConfig,
@@ -60,13 +62,28 @@ import { StatusRegion } from "./status-region";
 
 export { metadataRoute, leaveMetadata } from "./metadata-route";
 
-export function workspaceReturn(value: string | null, folder: string): string {
+export function workspaceReturn(
+  value: string | null,
+  folder: string,
+  workspaceFrontend?: string,
+): string {
   const fallback =
     "/dashboard?" + new URLSearchParams({ folderId: resourceSelector(folder) });
   if (!value) return fallback;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith("//") || trimmed.includes("\\"))
+    return fallback;
   try {
-    const url = new URL(value, location.origin);
-    return url.origin === location.origin &&
+    const url = new URL(trimmed, location.origin);
+    if (url.username || url.password) return fallback;
+    if (url.protocol !== "https:" && url.protocol !== "http:") return fallback;
+    const allowed = new Set([location.origin]);
+    if (workspaceFrontend) {
+      try {
+        allowed.add(new URL(workspaceFrontend).origin);
+      } catch {}
+    }
+    return allowed.has(url.origin) &&
       /^\/(dashboard\/?|)$/.test(url.pathname)
       ? url.pathname + url.search + url.hash
       : fallback;
@@ -342,6 +359,8 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
    */
   readonly unreadable = signal(false);
   readonly notice = signal("");
+  readonly revealNotice = signal("");
+  private readonly revealNotices = new NoticeRepeater(this.revealNotice);
   readonly state = new MetadataState();
   readonly quality = this.state.quality;
   name = "";
@@ -360,6 +379,18 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   private alive = true;
   private openingAccessRefused = false;
   private updatingAddress = false;
+  private routeSubscription?: Subscription;
+  private loadedRouteKey = "";
+  private saveWaitingKey = "";
+  private routeKey() {
+    const mode = this.route.snapshot.paramMap.get("mode") ?? "";
+    const id = this.route.snapshot.paramMap.get("id") ?? "";
+    const folder =
+      mode === "create"
+        ? (this.route.snapshot.queryParamMap.get("folderId") ?? "")
+        : "";
+    return `${mode}\0${id}\0${folder}`;
+  }
   private get cee() {
     return this.editor.nativeElement;
   }
@@ -376,6 +407,29 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     return this.i18n.t("Metadata.DefaultName", { template: this.templateName });
   }
   async ngAfterViewInit() {
+    if (this.route.paramMap && this.route.queryParamMap) {
+      this.routeSubscription = merge(
+        this.route.paramMap,
+        this.route.queryParamMap,
+      ).subscribe(() => {
+        if (!this.alive || this.updatingAddress || !this.loadedRouteKey) return;
+        const nextKey = this.routeKey();
+        if (nextKey !== this.loadedRouteKey) {
+          this.draftStore = undefined;
+          this.draftScope = undefined;
+          this.creation = undefined;
+          this.recoveryDraft.set(null);
+          this.draftStorageError.set(false);
+          void this.load();
+        } else if (this.folder) {
+          this.returnTo = workspaceReturn(
+            this.route.snapshot.queryParamMap.get("returnTo"),
+            this.folder,
+            this.api.config?.workspaceFrontend,
+          );
+        }
+      });
+    }
     await this.load();
   }
   private offerStoredRecovery() {
@@ -411,9 +465,13 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     return !!this.editorConfig && (!this.loading() || this.state.loadFailed());
   }
   private async load() {
+    this.loadedRouteKey = this.routeKey();
     const operation = this.state.begin("load", ["save", "recovery"]);
     this.loading.set(true);
     this.saveWaiting.set(false);
+    this.saveWaitingKey = "";
+    this.revealNotices.cancel();
+    this.revealNotice.set("");
     this.checkingSave.set(false);
     this.canCheckSave.set(false);
     this.canRecheckAccess.set(false);
@@ -436,6 +494,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.returnTo = workspaceReturn(
         this.route.snapshot.queryParamMap.get("returnTo"),
         this.folder,
+        this.api.config?.workspaceFrontend,
       );
       const id = this.route.snapshot.paramMap.get("id")!;
       const mode = this.route.snapshot.paramMap.get("mode");
@@ -444,13 +503,18 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.offerStoredRecovery();
       const configResponse = await fetch(
         "/config/embeddable-editor-config.json",
-        { cache: "no-store" },
+        { cache: "no-store", signal: operation.signal },
       );
       const unavailable = () => new Error(this.i18n.t("Metadata.ConfigurationUnavailable"));
       if (!configResponse.ok) throw unavailable();
       // A body cut short or unreadable is as unavailable as a refused one.
       const served = await configResponse.json().catch(() => { throw unavailable(); });
-      const config: CeeConfig = { ...served, wrapFieldNames: true, showTemplateDescription: true };
+      const config: CeeConfig = {
+        ...served,
+        wrapFieldNames: true,
+        showTemplateDescription: true,
+        trustTemplateRichText: false,
+      };
       this.editorConfig = config;
       if (!operation.current()) return;
       let saved: CeeJsonObject | undefined,
@@ -526,6 +590,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.cee.config = {
         ...config,
         readOnlyMode: !writable,
+        trustTemplateRichText: false,
         defaultLanguage: this.i18n.language,
         fallbackLanguage,
       };
@@ -633,6 +698,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   readonly changed = () => {
     if (this.loading() || !this.alive) return;
     this.refreshQuality();
+    if (this.saveWaiting() && this.draftKey() !== this.saveWaitingKey) {
+      this.saveWaiting.set(false);
+      this.saveWaitingKey = "";
+    }
     this.dirty.set(
       metadataKey(this.cee.currentMetadata) !== this.baseline ||
         this.name.trim() !== this.baselineName ||
@@ -646,6 +715,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   private resumeSave() {
     if (!this.saveWaiting() || this.quality()?.pendingValidation) return;
     this.saveWaiting.set(false);
+    this.saveWaitingKey = "";
     void this.save();
   }
 
@@ -826,6 +896,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       candidate.config = {
         ...this.editorConfig,
         readOnlyMode: !writable,
+        trustTemplateRichText: false,
         defaultLanguage: this.i18n.language,
         fallbackLanguage,
       };
@@ -1056,10 +1127,12 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   }
   /** Save is drawn as disabled, and ignores activation. */
   get saveDisabled() {
+    const quality = this.quality();
     return (
       this.loading() ||
       this.saving() ||
       this.recoveryDraft() ||
+      (quality?.canSave === false && !quality.pendingValidation) ||
       this.validationErrors.length > 0 ||
       this.state.reloadRequired()
     );
@@ -1142,7 +1215,8 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         };
       });
     if (
-      q?.isValid === false &&
+      q?.canSave === false &&
+      q.isValid === false &&
       !q.pendingValidation &&
       !items.length &&
       !this.validationWarnings.length
@@ -1160,8 +1234,15 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       : [{ text: problem.field || this.i18n.t("Metadata.Label"), lang: null }];
   }
   /** Take the user to the field a listed problem is about, on whichever page and entry holds it. */
-  reveal(issue: MetadataIssue) {
-    if (issue.problem) void this.cee.reveal(issue.problem);
+  async reveal(issue: MetadataIssue) {
+    if (!issue.problem || !this.cee.reveal) return;
+    const shown = await this.cee.reveal(issue.problem);
+    if (!this.alive || shown) return;
+    this.revealNotices.show(
+      this.i18n.t(
+        issue.hidden ? "Metadata.FieldHidden" : "Metadata.RevealUnavailable",
+      ),
+    );
   }
   async save() {
     if (
@@ -1176,7 +1257,9 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       return;
     this.refreshQuality();
     // A save requested while CEE is still validating waits, and `resumeSave` runs it afterwards.
-    this.saveWaiting.set(this.quality()?.pendingValidation === true);
+    const waiting = this.quality()?.pendingValidation === true;
+    this.saveWaiting.set(waiting);
+    this.saveWaitingKey = waiting ? this.draftKey() : "";
     if (
       this.saveWaiting() ||
       this.quality()?.canSave === false ||
@@ -1428,6 +1511,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     } finally {
       this.updatingAddress = false;
     }
+    this.loadedRouteKey = this.routeKey();
     if (!operation.current()) return false;
     if (this.draftStore && this.draftScope && rescope) {
       const previous = this.draftStore;
@@ -1444,7 +1528,15 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         if (value) this.draftStore.write(value);
         previous.clear();
       } catch {
-        this.draftStorageError.set(true);
+        // The create has succeeded; clear the superseded create-scope record so it cannot orphan
+        // an uncertainCreation flag, and retry writing the edit-scope record with the freed quota.
+        try {
+          previous.clear();
+          const value = this.recoveryValue();
+          if (value) this.draftStore.write(value);
+        } catch {
+          this.draftStorageError.set(true);
+        }
       }
     }
     return true;
@@ -1476,8 +1568,20 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         "/template-instances/" +
         encodeURIComponent(resourcePathId(creation.id));
       const [stored, report] = await Promise.allSettled([
-        this.api.request<CeeJsonObject>(path),
-        this.api.request<Resource>(path + "/report"),
+        this.api.request<CeeJsonObject>(
+          path,
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
+        this.api.request<Resource>(
+          path + "/report",
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
       ]);
       if (!operation.current()) return;
       if (stored.status === "rejected") {
@@ -1490,6 +1594,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         if (!this.writable() && !this.recoveryTemplateChanged) {
           const folder = await this.api.request<Resource>(
             "/folders/" + encodeURIComponent(resourcePathId(this.folder)),
+            "GET",
+            undefined,
+            undefined,
+            operation.signal,
           );
           if (!operation.current()) return;
           if (can(folder.data, "createInFolder")) this.mountWritable();
@@ -1602,8 +1710,20 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         "/template-instances/" +
         encodeURIComponent(resourcePathId(String(pending.opened["@id"])));
       const [latest, report] = await Promise.all([
-        this.api.request<CeeJsonObject>(path),
-        this.api.request<Resource>(path + "/report"),
+        this.api.request<CeeJsonObject>(
+          path,
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
+        this.api.request<Resource>(
+          path + "/report",
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
       ]);
       if (!operation.current()) return;
       // A check that settles nothing still ends, and leaves Save blocked.
@@ -1730,7 +1850,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   }
   ngOnDestroy() {
     this.alive = false;
+    this.routeSubscription?.unsubscribe();
+    this.revealNotices.cancel();
     this.saveWaiting.set(false);
+    this.saveWaitingKey = "";
     this.state.dispose();
     this.editor?.nativeElement.removeEventListener("change", this.changed);
     this.editor?.nativeElement.removeEventListener(

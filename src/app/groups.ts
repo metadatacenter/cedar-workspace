@@ -19,9 +19,11 @@ import {
   Injector,
   OnInit,
   OnDestroy,
+  computed,
   inject,
   signal,
 } from "@angular/core";
+import { NoticeRepeater } from "./notice-repeater";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError } from "./backend.service";
@@ -102,12 +104,14 @@ export class Groups implements OnInit, OnDestroy {
   readonly stale = this.coordinator.reloadRequired;
   readonly uncertainCreation = signal(false);
   readonly notice = signal("");
+  private readonly notices = new NoticeRepeater(this.notice);
   /**
    * What the page's status region says when a write succeeds: the outcome, such as "Group created."
    * or "Sam Curator added to the group." It is cleared when a write begins, so the same outcome
    * twice is said twice. A failure says nothing here, since its alert says it.
    */
   readonly announcement = signal("");
+  private readonly announcements = new NoticeRepeater(this.announcement);
   readonly groups = signal<Group[]>([]);
   readonly users = signal<GroupUser[]>([]);
   readonly selected = signal<Group | null>(null);
@@ -118,26 +122,48 @@ export class Groups implements OnInit, OnDestroy {
   groupEtag: string | null = null;
   memberEtag: string | null = null;
   ngOnDestroy() {
+    this.notices.cancel();
+    this.announcements.cancel();
     this.coordinator.dispose();
   }
   activeTab: "manage" | "create" | "delete" = "manage";
   createdGroup: Group | null = null;
-  search = "";
-  get groupOptions() {
-    return this.filteredGroups.map((g) => ({
+  private readonly sortedGroups = computed(() =>
+    [...this.groups()].sort((a, b) =>
+      this.groupName(a).localeCompare(
+        this.groupName(b),
+        this.i18n.locale(undefined),
+      ),
+    ),
+  );
+  private readonly groupOptionList = computed(() =>
+    this.sortedGroups().map((g) => ({
       id: g["@id"],
       label:
         this.groupName(g) +
         (g["schema:description"]?.trim()
           ? " - " + g["schema:description"]!.trim()
           : ""),
-    }));
-  }
-  get memberOptions() {
-    return this.availableUsers.map((u) => ({
+    })),
+  );
+  private readonly availableUserList = computed(() => {
+    const memberIds = new Set((this.members() ?? []).map((m) => m.user["@id"]));
+    return this.users().filter((u) => !memberIds.has(u["@id"]));
+  });
+  private readonly memberOptionList = computed(() =>
+    this.availableUserList().map((u) => ({
       id: u["@id"],
       label: this.userName(u),
-    }));
+    })),
+  );
+  private readonly adminCount = computed(
+    () => (this.members() ?? []).filter((u) => u.administrator).length,
+  );
+  get groupOptions() {
+    return this.groupOptionList();
+  }
+  get memberOptions() {
+    return this.memberOptionList();
   }
   async chooseGroup(id: string) {
     const group = this.groups().find((g) => g["@id"] === id);
@@ -179,20 +205,10 @@ export class Groups implements OnInit, OnDestroy {
     return this.base + "/" + encodeURIComponent(g["@id"]);
   }
   get filteredGroups() {
-    return this.groups()
-      .filter((g) =>
-        (this.groupName(g) + " " + (g["schema:description"] || ""))
-          .toLowerCase()
-          .includes(this.search.toLowerCase()),
-      )
-      .sort((a, b) =>
-        this.groupName(a).localeCompare(this.groupName(b), this.i18n.locale(undefined)),
-      );
+    return this.sortedGroups();
   }
   get availableUsers() {
-    return this.users().filter(
-      (u) => !this.members()?.some((m) => m.user["@id"] === u["@id"]),
-    );
+    return this.availableUserList();
   }
   get canAdmin() {
     const g = this.selected();
@@ -220,10 +236,15 @@ export class Groups implements OnInit, OnDestroy {
   }
   private async readCallerMembership(
     g: Group,
+    signal?: AbortSignal,
   ): Promise<CallerMembership | null> {
     try {
       const { data } = await this.api.request<CallerMembership>(
         this.path(g) + "/membership/me",
+        "GET",
+        undefined,
+        undefined,
+        signal,
       );
       return typeof data?.member === "boolean" &&
         typeof data?.administrator === "boolean"
@@ -235,10 +256,7 @@ export class Groups implements OnInit, OnDestroy {
     }
   }
   onlyAdmin(m: Member) {
-    return (
-      m.administrator &&
-      this.members()?.filter((u) => u.administrator).length === 1
-    );
+    return m.administrator && this.adminCount() === 1;
   }
   async ngOnInit() {
     const operation = this.coordinator.read();
@@ -382,7 +400,7 @@ export class Groups implements OnInit, OnDestroy {
       // An authorized roster already establishes our relationship. Otherwise ask only about self.
       const membership = members
         ? this.ownMembership(members)
-        : await this.readCallerMembership(g);
+        : await this.readCallerMembership(g, operation.signal);
       if (!operation.current()) return;
       this.callerMembership.set(membership);
       this.selected.set(detail.data);
@@ -483,6 +501,8 @@ export class Groups implements OnInit, OnDestroy {
     this.busy.set(true);
     this.error.set("");
     this.recoveryGroup.set(null);
+    this.notices.cancel();
+    this.announcements.cancel();
     this.notice.set("");
     this.announcement.set("");
     try {
@@ -490,8 +510,8 @@ export class Groups implements OnInit, OnDestroy {
       if (!operation.current()) return;
       operation.finish();
       if (!this.error()) {
-        this.notice.set(message);
-        this.announcement.set(spoken);
+        this.notices.show(message);
+        this.announcements.show(spoken);
       }
     } catch (e) {
       if (!operation.current()) return;
@@ -533,7 +553,6 @@ export class Groups implements OnInit, OnDestroy {
         ]);
         this.createdGroup = r.data;
         if (this.newName.trim() === name) this.newName = "";
-        this.search = "";
         await this.load(r.data, false, operation);
       },
       this.i18n.t("Groups.Created"),
@@ -555,10 +574,16 @@ export class Groups implements OnInit, OnDestroy {
         this.requireEtag(this.groupEtag),
       );
       if (!operation.current()) return;
-      if (!validGroup(r.data) || r.data["@id"] !== g["@id"])
+      if (
+        !validGroup(r.data) ||
+        r.data["@id"] !== g["@id"] ||
+        r.data["schema:name"] !== body["schema:name"] ||
+        (r.data["schema:description"] !== undefined &&
+          r.data["schema:description"] !== body["schema:description"])
+      )
         throw new Error(this.i18n.t("Groups.InvalidResponse"));
       this.groupEtag = r.etag;
-      const current = { ...g, ...r.data, ...body };
+      const current = { ...g, ...body, ...r.data };
       this.selected.set(current);
       if (this.createdGroup?.["@id"] === current["@id"])
         this.createdGroup = current;
@@ -742,8 +767,9 @@ export class Groups implements OnInit, OnDestroy {
         if (!this.canAdmin) {
           this.members.set(null);
           this.restricted.set(true);
+        } else {
+          this.requireEtag(this.memberEtag);
         }
-        this.requireEtag(this.memberEtag);
       },
       this.i18n.t("Groups.MembersSaved"),
       true,

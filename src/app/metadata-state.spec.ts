@@ -204,8 +204,10 @@ describe("Metadata report", () => {
     const s = state();
     s.observe({ ...report, structurallyValid: false }, "k");
     expect(s.quality()?.structurallyValid).toBe(false);
+    expect(s.quality()?.canSave).toBe(false);
     s.observe(report, "k");
     expect(s.quality()?.structurallyValid).toBe(true);
+    expect(s.quality()?.canSave).toBe(true);
   });
 });
 

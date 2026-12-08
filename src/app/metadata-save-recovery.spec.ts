@@ -84,9 +84,12 @@ describe("Stored revision comparison", () => {
     expect(sameStoredRevision('"12--gzip--gzip"', '"12"')).toBe(true);
     expect(sameStoredRevision('"12"', '"13"')).toBe(false);
   });
-  it("refuses a tag with anything after the revision, and no tag", () => {
+  it("refuses a tag with anything after the revision, empty or weak tags, and no tag", () => {
     expect(sameStoredRevision('"5"', '"5"x')).toBe(false);
     expect(sameStoredRevision('"5"', null)).toBe(false);
+    expect(sameStoredRevision("", "")).toBe(false);
+    expect(sameStoredRevision("  ", "  ")).toBe(false);
+    expect(sameStoredRevision('W/"1"', 'W/"1"')).toBe(false);
   });
 });
 

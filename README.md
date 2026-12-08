@@ -284,8 +284,10 @@ whether the draft can be saved.
 
 Action dialogs require explicit recovery after conflicts, lost access or uncertain
 writes. Conditional actions reload the current revision and permissions while keeping
-the draft; uncertain create, copy, draft and publish outcomes require closing the dialog
-and inspecting Workspace before retrying. Settings ignores an initialization or CEE version
+the draft; create, copy, draft and publish actions mint a client identity when the
+deployment base is known so **Retry** can look up and settle an uncertain outcome
+in place without creating a duplicate, and fall back to closing the dialog and
+inspecting Workspace when no identity can be minted. Settings ignores an initialization or CEE version
 result that arrives after the page has closed.
 Failed backend initialization can be retried explicitly; concurrent callers still share
 one pending attempt and successful authentication is reused.
@@ -332,7 +334,8 @@ contents and current permissions before establishing a clean baseline. Descripti
 recovery instead retains the local draft while replacing its revision. Network
 failures, unusable success responses, timeouts and server errors are uncertain write
 outcomes: another conditional write requires recovery. An uncertain metadata create
-cannot be resubmitted from that editor; inspect Workspace for the resulting record.
+with a minted identity settles through **Check save status** before allowing another
+save; without a minted identity, inspect Workspace for the resulting record.
 Discard confirmations expire after changes to their draft, operation or component.
 
 Metadata pages keep a recovery draft in this tab's `sessionStorage`, scoped to the resource

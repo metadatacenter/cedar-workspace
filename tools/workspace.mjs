@@ -4,6 +4,7 @@ import {
   mkdir,
   readFile,
   readdir,
+  rename,
   writeFile,
   realpath,
   stat,
@@ -29,6 +30,27 @@ async function hasHostFonts(base) {
     if (error.code === "ENOENT") return false;
     throw error;
   }
+}
+async function writeAtomic(path, content) {
+  const temp = `${path}.${process.pid}.next`;
+  await writeFile(temp, content);
+  await rename(temp, path);
+}
+function validateUrl(name, value, { allowHttp = false, allowPath = false } = {}) {
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`Invalid ${name}: ${value}`);
+  }
+  const schemes = allowHttp ? ["https:", "http:"] : ["https:"];
+  if (!schemes.includes(parsed.protocol))
+    throw new Error(`Invalid ${name} protocol: ${value}`);
+  if (parsed.username || parsed.password || parsed.search || parsed.hash)
+    throw new Error(`Invalid ${name}: ${value}`);
+  if (!allowPath && parsed.pathname !== "/")
+    throw new Error(`Invalid ${name} path: ${value}`);
+  return value;
 }
 export async function configure(base = root, env = process.env) {
   const required = (name) => {
@@ -56,13 +78,35 @@ export async function configure(base = root, env = process.env) {
   }
   if (behavior === "server" && !/^[0-9a-f]{40}$/.test(commit))
     throw new Error("Server payload generation requires a Git source commit");
+  const allowHttp = target === "local";
+  const authUrl = validateUrl(
+    "CEDAR_AUTH_URL",
+    env.CEDAR_AUTH_URL || `https://auth.${ui}`,
+    { allowHttp, allowPath: true },
+  );
+  const workspaceFrontend = validateUrl(
+    "CEDAR_WORKSPACE_FRONTEND_URL",
+    env.CEDAR_WORKSPACE_FRONTEND_URL ||
+      (target === "local"
+        ? "http://localhost:4201"
+        : `https://workspace-next.${ui}`),
+    { allowHttp },
+  );
+  const templateDesignerFrontend = validateUrl(
+    "CEDAR_TEMPLATE_DESIGNER_FRONTEND_URL",
+    env.CEDAR_TEMPLATE_DESIGNER_FRONTEND_URL ||
+      (target === "local"
+        ? "http://localhost:4202"
+        : `https://designer-next.${ui}`),
+    { allowHttp },
+  );
   const values = {
     cedarCeeHostFonts: await hasHostFonts(base),
     cedarVersion: required("CEDAR_VERSION"),
     cedarVersionModifier: required("CEDAR_VERSION_MODIFIER"),
     cedarSourceCommit: commit,
     cedarDevelopmentMode: behavior === "develop",
-    cedarAuthUrl: env.CEDAR_AUTH_URL || `https://auth.${ui}`,
+    cedarAuthUrl: authUrl,
     makeOpenEnabled: true,
     cedarGA4TrackingId: required("CEDAR_GA4_TRACKING_ID"),
   };
@@ -70,16 +114,8 @@ export async function configure(base = root, env = process.env) {
     resourceRestAPI: `https://resource.${rest}`,
     userRestAPI: `https://user.${rest}`,
     groupRestAPI: `https://group.${rest}`,
-    workspaceFrontend:
-      env.CEDAR_WORKSPACE_FRONTEND_URL ||
-      (target === "local"
-        ? "http://localhost:4201"
-        : `https://workspace-next.${ui}`),
-    templateDesignerFrontend:
-      env.CEDAR_TEMPLATE_DESIGNER_FRONTEND_URL ||
-      (target === "local"
-        ? "http://localhost:4202"
-        : `https://designer-next.${ui}`),
+    workspaceFrontend,
+    templateDesignerFrontend,
     openViewBase: `https://openview.${rest}`,
     monitoringFrontend: `https://monitoring.${ui}`,
   };
@@ -93,18 +129,18 @@ export async function configure(base = root, env = process.env) {
   cee.bridgeBaseUrl = `https://bridge.${rest}/`;
   const output = resolve(base, "app/config");
   await mkdir(output, { recursive: true });
-  await writeFile(
+  await writeAtomic(
     resolve(output, "url-service.conf.json"),
     JSON.stringify(urls, null, 2) + "\n",
   );
-  await writeFile(
+  await writeAtomic(
     resolve(output, "embeddable-editor-config.json"),
     JSON.stringify(cee, null, 2) + "\n",
   );
   const script = Object.entries(values)
     .map(([key, value]) => `window.${key} = ${JSON.stringify(value)};`)
     .join("\n");
-  await writeFile(
+  await writeAtomic(
     resolve(output, "version.js"),
     script +
       '\nwindow.cedarCacheControl = window.cedarVersion + window.cedarVersionModifier + (window.cedarSourceCommit ? "-" + window.cedarSourceCommit.substring(0, 12) : "") + (window.cedarDevelopmentMode ? "-dev-" + Date.now() : "");\n',
@@ -130,7 +166,6 @@ async function servedFiles(directory, files = []) {
  */
 export async function writeBuildInfo(base = root, env = process.env) {
   const output = resolve(base, "app/config/build-info.json");
-  await rm(output, { force: true });
   const git = (...args) =>
     execFileSync("git", args, {
       cwd: base,
@@ -140,8 +175,16 @@ export async function writeBuildInfo(base = root, env = process.env) {
   let commit, dirty;
   try {
     commit = git("rev-parse", "--verify", "HEAD").trim();
-    dirty = git("status", "--porcelain").trim() !== "";
+    dirty =
+      git(
+        "status",
+        "--porcelain",
+        "--",
+        ".",
+        ":(exclude)app/config/build-info.json",
+      ).trim() !== "";
   } catch {
+    await rm(output, { force: true });
     return null;
   }
   const paths = (await servedFiles(resolve(base, "app")))
@@ -160,7 +203,8 @@ export async function writeBuildInfo(base = root, env = process.env) {
     sourceDirty: dirty,
     bundleSha256: sha256(manifest),
   };
-  await writeFile(output, JSON.stringify(info, null, 2) + "\n");
+  await mkdir(resolve(base, "app/config"), { recursive: true });
+  await writeAtomic(output, JSON.stringify(info, null, 2) + "\n");
   return info;
 }
 
@@ -252,19 +296,27 @@ async function main(command) {
     ["node_modules/@angular/cli/bin/ng.js", "build"],
     { cwd: root, stdio: "inherit" },
   );
-  execFileSync(process.execPath, ["tools/stage-workspace.mjs"], {
-    cwd: root,
-    stdio: "inherit",
-  });
-  if (command === "build" || process.env.CEDAR_FRONTEND_BEHAVIOR === "server")
-    return;
+  const deployment =
+    command === "build" || process.env.CEDAR_FRONTEND_BEHAVIOR === "server";
+  execFileSync(
+    process.execPath,
+    deployment
+      ? ["tools/stage-workspace.mjs", "--clean"]
+      : ["tools/stage-workspace.mjs"],
+    {
+      cwd: root,
+      stdio: "inherit",
+    },
+  );
+  if (deployment) return;
   await writeBuildInfo();
   const port = Number(process.env.CEDAR_FRONTEND_PORT || 4201);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error("Invalid CEDAR_FRONTEND_PORT");
+  const host = process.env.CEDAR_FRONTEND_HOST || "127.0.0.1";
   const server = staticServer(resolve(root, "app"));
-  server.listen(port, "0.0.0.0", () =>
-    console.log(`CEDAR Workspace development server on port ${port}`),
+  server.listen(port, host, () =>
+    console.log(`CEDAR Workspace development server on ${host}:${port}`),
   );
 }
 if (

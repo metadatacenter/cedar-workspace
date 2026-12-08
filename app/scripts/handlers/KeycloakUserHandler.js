@@ -22,7 +22,7 @@ function KeycloakUserHandler() {
   const keycloak = new Keycloak({
     "realm"   : "CEDAR",
     "url"     : getCedarAuthUrl(),
-    "clientId": "cedar-angular-app"
+    "clientId": window.cedarKeycloakClientId || "cedar-angular-app"
   });
 
   this.doLogin = function () {

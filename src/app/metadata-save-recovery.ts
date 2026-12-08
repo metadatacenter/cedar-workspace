@@ -1,12 +1,16 @@
+import { strongEtag } from "./backend.service";
 import { ExactDecimal, JsonSourcePolicy, canonicalJson } from "./json-policy";
 import type {CeeJsonObject} from "cedar-embeddable-editor";
 
 // Conditional writes treat the server's compressed representations as the same revision.
 export function sameStoredRevision(expected: string, actual: string | null): boolean {
-  if (expected === actual) return true;
-  const revision = (tag: string | null) => tag?.match(/^"([0-9]+)(?:-resource-record)?(?:--gzip)*"$/)?.[1];
-  const saved = revision(expected);
-  return saved !== undefined && saved === revision(actual);
+  const a = strongEtag(expected);
+  const b = strongEtag(actual);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const revision = (tag: string) => tag.match(/^"([0-9]+)(?:-resource-record)?(?:--gzip)*"$/)?.[1];
+  const saved = revision(a);
+  return saved !== undefined && saved === revision(b);
 }
 const object = (value: unknown): value is CeeJsonObject => !!value && typeof value === "object" && !Array.isArray(value) && !ExactDecimal.isExact(value);
 // The server stamps the four provenance properties on every write. It keeps the stored creation

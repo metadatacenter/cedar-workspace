@@ -240,13 +240,24 @@ describe("Groups", () => {
     expect(host.selected()).toBeNull();
     expect([host.groupEtag, host.memberEtag]).toEqual([null, null]);
   });
+  it("rejects a group details reply that does not acknowledge the submitted name or description", async () => {
+    host.editName = "Renamed";
+    host.editDescription = "New description";
+    request.mockResolvedValue({
+      data: { ...g, "schema:name": "Team", "schema:description": "Old" },
+      etag: '"group2"',
+    });
+    await host.save();
+    expect(host.error()).toContain("incomplete or ambiguous");
+    expect(host.selected()?.["schema:name"]).toBe("Team");
+  });
   it("refuses writes without a read-time revision", async () => {
     host.groupEtag = null;
     await host.save();
     expect(request).not.toHaveBeenCalled();
     expect(host.error()).toContain("revision");
   });
-  it("clears privileged membership after demoting yourself", async () => {
+  it("clears privileged membership after demoting yourself even when no revision returns", async () => {
     host.members.set([me, { ...other, administrator: true }]);
     request.mockResolvedValue({
       data: {
@@ -255,12 +266,14 @@ describe("Groups", () => {
           { ...other, administrator: true },
         ],
       },
-      etag: '"next"',
+      etag: null,
     });
     await host.toggleAdmin(me);
     expect(host.canAdmin).toBe(false);
     expect(host.members()).toBeNull();
     expect(host.restricted()).toBe(true);
+    expect(host.error()).toBe("");
+    expect(host.notice()).not.toBe("");
   });
   it("creates a group, loads its independent revisions and clears the creation input", async () => {
     host.newName = " New ";

@@ -202,7 +202,9 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   ngOnDestroy() {
     this.alive = false;
     this.state.dispose();
-    this.originalFocus?.focus();
+    const dialog = this.dialog?.nativeElement;
+    if (dialog?.open) dialog.close?.();
+    if (this.originalFocus?.isConnected) this.originalFocus.focus();
   }
   ngOnInit() {
     void this.load();

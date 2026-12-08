@@ -28,4 +28,20 @@ describe("Workspace filter popover", () => {
       );
       expect(popup.contains(document.activeElement)).toBe(true);
     });
+
+  it("closes an open popover when interacting with the sibling version select", async () => {
+    const fixture = TestBed.createComponent(ResourceFilters);
+    fixture.componentRef.setInput("value", emptyFilters());
+    await fixture.whenStable();
+    fixture.componentInstance.toggle("type");
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe("type");
+    const select = instance(
+      host(fixture).querySelector("select"),
+      HTMLSelectElement,
+      "version select",
+    );
+    select.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(fixture.componentInstance.open()).toBeNull();
+  });
 });

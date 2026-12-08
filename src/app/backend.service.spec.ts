@@ -92,6 +92,18 @@ describe("Authorized backend", () => {
     expect(headers(fetcher, 0)["If-Match"]).toBe('"original"');
     expect(result.etag).toBe('"next"');
   });
+  it("ignores weak and blank ETags on reads and writes", async () => {
+    fetcher.mockResolvedValue(
+      new Response("{}", { headers: { ETag: 'W/"weak"' } }),
+    );
+    const weak = await api.request("/templates/id", "PUT", {}, 'W/"weak"');
+    expect(headers(fetcher, 0)["If-Match"]).toBeUndefined();
+    expect(weak.etag).toBeNull();
+    fetcher.mockResolvedValue(new Response("{}", { headers: { ETag: "   " } }));
+    const blank = await api.request("/templates/id", "PUT", {}, "   ");
+    expect(headers(fetcher, 1)["If-Match"]).toBeUndefined();
+    expect(blank.etag).toBeNull();
+  });
   it("does not silently retry conflicting writes", async () => {
     fetcher.mockResolvedValue(new Response("", { status: 412 }));
     await expect(

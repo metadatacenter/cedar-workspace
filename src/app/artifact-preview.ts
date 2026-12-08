@@ -173,7 +173,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     config: CeeConfig;
   };
   private alive = true;
-  readonly state = new OperationCoordinator<"viewer">();
+  readonly state = new OperationCoordinator<"load" | "viewer">();
   private timer?: ReturnType<typeof setTimeout>;
   private originalFocus = document.activeElement as HTMLElement | null;
   get name() {
@@ -214,6 +214,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
   async ngAfterViewInit() {
     this.dialog.nativeElement.showModal();
     this.timer = setTimeout(this.fail, 30000);
+    const loadOperation = this.state.begin("load");
     try {
       if (this.resource.resourceType === "folder") throw new Error();
       const [reply, config] = await Promise.all([
@@ -222,16 +223,21 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
             collections[this.resource.resourceType] +
             "/" +
             encodeURIComponent(resourcePathId(this.resource["@id"])),
+          "GET",
+          undefined,
+          undefined,
+          loadOperation.signal,
         ),
         fetch("/config/embeddable-editor-config.json", {
           cache: "no-store",
+          signal: loadOperation.signal,
         }).then(async (response) => {
           if (!response.ok) throw new Error();
           return (await response.json()) as CeeConfig;
         }),
         this.loader.load(),
       ]);
-      if (!this.alive || this.error()) return;
+      if (!loadOperation.current() || !this.alive || this.error()) return;
       const artifact = reply.data;
       let template = artifact;
       if (this.resource.resourceType === "instance") {
@@ -241,19 +247,30 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
           template = (
             await this.api.request<CeeJsonObject>(
               "/templates/" + encodeURIComponent(resourcePathId(id)),
+              "GET",
+              undefined,
+              undefined,
+              loadOperation.signal,
             )
           ).data;
         } catch (e) {
           // The instance can be shared with someone its template is not, and trying again will not help.
-          if (refusedRead(e)) return this.fail("Errors.TemplateUnreadable");
+          if (!loadOperation.current()) return;
+          if (refusedRead(e)) {
+            loadOperation.fail(e);
+            return this.fail("Errors.TemplateUnreadable");
+          }
           throw e;
         }
       } else if (this.resource.resourceType === "element")
         template = previewElement(artifact);
-      if (!this.alive || this.error()) return;
+      if (!loadOperation.current() || !this.alive || this.error()) return;
+      loadOperation.finish();
       this.source = { artifact, template, config };
       this.mountViewer();
-    } catch {
+    } catch (e) {
+      if (!loadOperation.current()) return;
+      loadOperation.fail(e);
       this.fail();
     }
   }

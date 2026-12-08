@@ -115,3 +115,14 @@ test("initialization retains the original adapter failure in diagnostics and the
   assert.deepEqual(calls.errors, [["CEDAR authentication initialization failed", error]]);
   assert.equal(JSON.stringify(calls.errors).includes(keycloak.token), false);
 });
+test("uses a configured Keycloak client ID when supplied and defaults to cedar-angular-app", () => {
+  assert.equal(setup().calls.options.clientId, "cedar-angular-app");
+  assert.equal(
+    setup({
+      cedarAuthUrl: "https://auth.example/",
+      location: { origin: "https://workspace.example" },
+      cedarKeycloakClientId: "cedar-workspace",
+    }).calls.options.clientId,
+    "cedar-workspace",
+  );
+});

@@ -54,6 +54,14 @@ export class AppHeader {
       menu.querySelector<HTMLElement>("summary")?.focus();
     }
   }
+  /** Resizing closes open header menus without pulling focus from outside the menu. */
+  @HostListener("window:resize") resized() {
+    for (const menu of this.openMenus()) {
+      const hadFocus = menu.contains(document.activeElement);
+      menu.open = false;
+      if (hadFocus) menu.querySelector<HTMLElement>("summary")?.focus();
+    }
+  }
   private openMenus() {
     return this.host.nativeElement.querySelectorAll<HTMLDetailsElement>(".header-menu[open]");
   }

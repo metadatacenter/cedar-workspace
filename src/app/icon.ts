@@ -1,4 +1,9 @@
-import { Component, Input, inject } from "@angular/core";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Input,
+  inject,
+} from "@angular/core";
 import { DomSanitizer, SafeHtml } from "@angular/platform-browser";
 import {
   getIcon,
@@ -8,6 +13,7 @@ import {
 @Component({
   selector: "cedar-icon",
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<svg
     [attr.viewBox]="style.viewBox"
     [attr.width]="style[size]"
@@ -42,6 +48,7 @@ export class Icon {
     // another object, so a new one on every check would redraw the icon though nothing changed.
     const body = this.definition.body;
     if (this.rendered?.body !== body)
+      // eslint-disable-next-line no-restricted-syntax -- Geometry comes strictly from the build-validated Lucide icon registry.
       this.rendered = { body, html: this.sanitizer.bypassSecurityTrustHtml(body) };
     return this.rendered.html;
   }

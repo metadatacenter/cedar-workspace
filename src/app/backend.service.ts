@@ -25,6 +25,11 @@ declare global {
     makeOpenEnabled?: boolean;
   }
 }
+export function strongEtag(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed || /^W\//i.test(trimmed)) return null;
+  return trimmed;
+}
 export class HttpError extends Error {
   constructor(
     readonly status: number,
@@ -227,7 +232,8 @@ export class Backend {
         "CEDAR-Client-Session-Id": this.session,
       };
       if (body !== undefined) headers["Content-Type"] = "application/json";
-      if (etag) headers["If-Match"] = etag;
+      const tag = strongEtag(etag);
+      if (tag) headers["If-Match"] = tag;
       under.throwIfAborted();
       let response: Response;
       try {
@@ -320,7 +326,7 @@ export class Backend {
         this.i18n.t("Errors.UnreadableResponse"),
       );
     }
-    return { data, etag: response.headers.get("ETag") };
+    return { data, etag: strongEtag(response.headers.get("ETag")) };
   }
   path(r: Resource) {
     return (

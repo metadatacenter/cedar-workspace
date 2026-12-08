@@ -26,6 +26,7 @@ import {
   signal,
 } from "@angular/core";
 import { focusTakenFrom } from "./focus-return";
+import { NoticeRepeater } from "./notice-repeater";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError } from "./backend.service";
@@ -116,6 +117,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   readonly busy = signal(true);
   readonly error = signal("");
   readonly notice = signal("");
+  private readonly notices = new NoticeRepeater(this.notice);
   readonly failedChange = signal("");
   readonly coordinator = new RevisionCoordinator();
   readonly stale = this.coordinator.reloadRequired;
@@ -214,8 +216,11 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     this.dialog.nativeElement.showModal();
   }
   ngOnDestroy() {
+    this.notices.cancel();
     this.coordinator.dispose();
-    this.originalFocus?.focus();
+    const dialog = this.dialog?.nativeElement;
+    if (dialog?.open) dialog.close?.();
+    if (this.originalFocus?.isConnected) this.originalFocus.focus();
   }
   close() {
     if (!this.busy()) this.closed.emit();
@@ -225,6 +230,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     if (!operation) return;
     const resource = this.resource;
     const refocus = this.focusTaken();
+    this.notices.cancel();
     this.notice.set("");
     this.failedChange.set("");
     this.permissions.set(null);
@@ -499,6 +505,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     const refocus = this.focusTaken();
     this.busy.set(true);
     this.error.set("");
+    this.notices.cancel();
     this.notice.set("");
     this.failedChange.set("");
     let saved = false;
@@ -516,7 +523,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       this.permissions.set(reply.data);
       this.etag = reply.etag;
       saved = true;
-      this.notice.set(this.i18n.t("Permissions.Saved"));
+      this.notices.show(this.i18n.t("Permissions.Saved"));
       // Keep the existing layout while all mutation controls remain disabled.
       // Apply refreshed privileges atomically, including a genuine self-demotion.
       const report = await this.api.report(resource);
@@ -524,7 +531,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       if (!validAccessReport(report.data, resource))
         throw new Error(this.i18n.t("Permissions.InvalidResponse"));
       this.current.set(report.data);
-      if (!this.etag?.trim())
+      if ((this.canManage || this.canTransfer) && !this.etag?.trim())
         throw new Error(this.i18n.t("Permissions.NoRevision"));
       operation.finish();
     } catch (e) {
