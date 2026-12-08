@@ -40,7 +40,9 @@ test('a failure after deleting a folder reports its confirmed contents and does 
   const writes=await selectionFixture(page,{failAt:2});const dialog=await selectDeletion(page,['folder','separate']);
   await dialog.getByRole('button',{name:'Delete selected items and contents'}).click();
   await expect(dialog).toContainText('Confirmed deletions so far');
-  await expect(dialog).toContainText('Some items may already have been deleted');
+  // The server refused the record, so nothing of it was deleted, and the dialog says which and why.
+  await expect(dialog.getByRole('alert').first()).toHaveText('Separate record: An item changed or its permission changed. Refresh the inventory before continuing.');
+  await expect(dialog).not.toContainText('Some items may already have been deleted');
   await expect(dialog.getByRole('button',{name:'Delete selected items and contents'})).toBeDisabled();
   expect(writes).toHaveLength(2);
   await dialog.getByRole('button',{name:'Refresh inventory'}).click();

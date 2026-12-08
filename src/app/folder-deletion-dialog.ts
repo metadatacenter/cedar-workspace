@@ -2,11 +2,13 @@ import { RevisionCoordinator } from "./revision-coordinator";
 import { record } from "./access-validation";
 import { validDeletionPlan, validDeletionOutcome } from "./deletion-validation";
 import {
+  DeletionRoot,
   SelectionInventoryError,
   SelectionDeletion,
   SelectionPlan,
   emptyCounts,
 } from "./selection-deletion";
+import { uncertainWrite } from "./write-failure";
 import { Tooltip } from "./tooltip";
 import { resourceTypes } from "./listing-filters";
 import {
@@ -270,7 +272,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       this.plan.set(response.data);
       operation.finish();
     } catch (e) {
-      if (operation.current()) {
+      if (operation.current() && context === this.context) {
         operation.fail(e);
         this.error.set(
           e instanceof SelectionInventoryError
@@ -284,8 +286,13 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       }
     } finally {
       if (operation.current()) {
+        // Items that changed during the check make its answer one about the old items. The check
+        // ends without an answer, so that a deletion can start again, and the new items are checked.
+        const changed = context !== this.context;
+        if (changed) operation.finish();
         this.busy.set(false);
         refocus();
+        if (changed) void this.load();
       }
     }
   }
@@ -373,8 +380,10 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     this.deleting.set(true);
     this.error.set("");
     this.outcome.set(null);
+    let attempted: DeletionRoot | undefined;
     try {
       for (const root of prepared.roots) {
+        attempted = root;
         const result = await this.selectionDeletion.execute(root);
         if (!operation.current()) return;
         const counts = { ...this.confirmedCounts() };
@@ -398,12 +407,16 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       if (operation.current()) {
         operation.fail(e);
         this.plan.set(null);
-        this.error.set(this.i18n.t("SelectionDeletion.Uncertain"));
-        this.outcome.set({
-          status: "stopped",
-          deleted: this.confirmedCounts(),
-          remaining: 0,
-        });
+        // A refusal deleted nothing of the item it refused, so it says why that item was refused.
+        // Only an unknown outcome may have deleted items that the counts do not show.
+        const refused =
+          e instanceof HttpError && !uncertainWrite(e) && attempted
+            ? this.refusal(attempted.resource, e)
+            : "";
+        this.error.set(refused || this.i18n.t("SelectionDeletion.Uncertain"));
+        const counts = this.confirmedCounts();
+        if (!refused || Object.values(counts).some((count) => count > 0))
+          this.outcome.set({ status: "stopped", deleted: counts, remaining: 0 });
         this.changed.emit([...this.completedIds]);
       }
     } finally {
@@ -432,6 +445,21 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       "FolderDeletion." +
         (this.reasonKeys.get(outcome.code ?? "") ?? "Stopped"),
     );
+  }
+  /**
+   * What a selection's deletion says of the item the server refused. A folder's refusal says why, in
+   * the words of the folder deletion. Any other item is deleted by its revision, so its refusal means
+   * the item changed, or the session ended.
+   */
+  private refusal(resource: Resource, error: HttpError) {
+    const reason =
+      resource.resourceType === "folder"
+        ? this.errorMessage(error, true)
+        : this.i18n.t(
+            "FolderDeletion." +
+              (error.status === 401 ? "SessionExpired" : "ItemChanged"),
+          );
+    return title(resource, this.i18n.t("Common.Untitled")) + ": " + reason;
   }
   private errorMessage(error: unknown, deleting: boolean) {
     const key =

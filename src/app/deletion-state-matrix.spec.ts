@@ -301,3 +301,32 @@ for (const rootDepth of [0, 2, 7, 20]) {
     }
   }
 }
+
+// The answer to a check of items that changed meanwhile is about the old items. The check ends, the
+// new items are checked, and a deletion can start once they are.
+it("checks the new item when the item changes during a check, and can then delete it", async () => {
+  const { host, request } = setup();
+  const first = deferredCall<unknown>("first inventory");
+  request.mockImplementationOnce(first.answer);
+  const loading = host.load();
+  host.resource = { "@id": "other", resourceType: "folder" };
+  const rerooted = inventory();
+  rerooted.items = rerooted.items.map((item) => ({
+    ...item,
+    id: item.id === "folder-0" ? "other" : item.id,
+    parentId: item.parentId === "folder-0" ? "other" : item.parentId,
+  }));
+  request.mockResolvedValueOnce({ data: rerooted });
+  first.resolve({ data: inventory() });
+  await loading;
+  await vi.waitFor(() => expect(host.plan()).toBe(rerooted));
+  expect(host.coordinator.phase()).toBe("idle");
+  expect(host.busy()).toBe(false);
+  request.mockResolvedValueOnce({
+    data: { status: "completed", deleted: rerooted.counts, remaining: 0 },
+  });
+  await host.confirm();
+  expect(request).toHaveBeenLastCalledWith("/folders/root/deletion", "POST", {
+    token: "confirmed-token",
+  });
+});

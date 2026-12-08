@@ -8,6 +8,7 @@ import hu from "../assets/i18n/hu.json";
 import { defined } from "../testing/defined";
 import { testConfig } from "../testing/config";
 import { dialogRef } from "../testing/dialog";
+import type { Resource } from "./resource";
 
 const translations = { en, hu } as const;
 
@@ -396,3 +397,50 @@ for (const language of ["en", "hu"] as const)
     expect(host.check({ ...item, instancesOutside: 1 })).toBe(words.ExternalCountOne.replace("{{count}}", "1"));
     expect(host.check({ ...item, instancesOutside: 2 })).toBe(words.ExternalCount.replace("{{count}}", "2"));
   });
+
+// A refusal is the server's answer that it deleted nothing of that item, so the dialog says which item
+// and why. Only an unknown outcome may have deleted what the counts do not show.
+describe("a selection's deletion stopped by one item", () => {
+  const record: Resource = { "@id": "record", resourceType: "instance", "schema:name": "Record" };
+  const projects: Resource = { "@id": "folder", resourceType: "folder", "schema:name": "Projects" };
+  // The failure is made once the test module is set up, since an answer from the server needs it.
+  async function stop(root: Resource, failure: () => unknown) {
+    const { host, request } = setup("en");
+    host.dialog = dialogRef();
+    host.resources = [root, { "@id": "later", resourceType: "instance" }];
+    host["prepared"] = {
+      inventory: plan,
+      roots: [
+        root.resourceType === "folder" ? { resource: root, plan } : { resource: root, etag: '"1"' },
+        { resource: { "@id": "later", resourceType: "instance" }, etag: '"2"' },
+      ],
+    };
+    host.plan.set(plan);
+    request.mockRejectedValueOnce(await failure());
+    await host.confirm();
+    expect(request).toHaveBeenCalledOnce();
+    return host;
+  }
+  it("names a refused record and says it changed", async () => {
+    const host = await stop(record, () => new HttpError(412, "Changed"));
+    expect(host.error()).toBe("Record: " + en.FolderDeletion.ItemChanged);
+    expect(host.outcome()).toBeNull();
+  });
+  it("names a refused record and says the session ended", async () => {
+    const host = await stop(record, () => new HttpError(401, "Expired"));
+    expect(host.error()).toBe("Record: " + en.FolderDeletion.SessionExpired);
+  });
+  it("names a refused folder and gives the folder's reason", async () => {
+    const host = await stop(projects, () => answer(403, notOwner));
+    expect(host.error()).toBe("Projects: " + en.FolderDeletion.NotOwner);
+    expect(host.outcome()).toBeNull();
+  });
+  it.each([
+    ["an unknown outcome", new HttpError(503, "Unavailable")],
+    ["no answer", new HttpError(0, "Unreachable")],
+  ])("says that items may have been deleted after %s", async (_, failure) => {
+    const host = await stop(record, () => failure);
+    expect(host.error()).toBe(en.SelectionDeletion.Uncertain);
+    expect(host.outcome()).toEqual({ status: "stopped", deleted: counts, remaining: 0 });
+  });
+});
