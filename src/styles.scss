@@ -1,5 +1,6 @@
 @use "sass:meta";
 @use "./overlay-spacing";
+@use "./page-layout";
 @use "@org.metadatacenter/cedar-design-tokens/patterns";
 @use "@org.metadatacenter/cedar-design-tokens/motion";
 @use "@org.metadatacenter/cedar-design-tokens/controls";
@@ -74,7 +75,7 @@ textarea {
   resize: none;
 }
 .topbar {
-  min-height: 80px;
+  min-height: page-layout.$topbar-height;
   display: flex;
   align-items: center;
   gap: var(--cedar-space-6);
@@ -713,7 +714,7 @@ label {
   .workspace {
     display: flex;
     flex-wrap: wrap;
-    min-height: calc(100vh - 80px);
+    min-height: calc(100vh - #{page-layout.$topbar-height});
   }
   .workspace > .navigation,
   .workspace > .information {

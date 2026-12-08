@@ -364,3 +364,21 @@ test("the group tabs are one Tab stop, and the arrow keys move between them and 
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement.getAttribute("role"))).not.toBe("tab");
 });
+
+// The administrator heading stands over the column of checkboxes it names, and a page shorter than
+// the window fills the space below the top bar without scrolling.
+test("the administrator heading stands over its column, and a short Groups page does not scroll", async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/groups");
+  const find = page.getByRole("combobox", { name: "Find a group", exact: true });
+  await find.fill("Research");
+  await find.press("Enter");
+  await expect(page.locator(".groups-member-row")).toHaveCount(2);
+  const heading = await page.locator(".groups-member-list-header span").boundingBox();
+  for (const control of await page.locator(".groups-member-row .groups-admin-control").all()) {
+    const column = await control.boundingBox();
+    expect(column.x).toBeCloseTo(heading.x, 1);
+    expect(column.width).toBeCloseTo(heading.width, 1);
+  }
+  expect(await page.evaluate(() => document.scrollingElement.scrollHeight)).toBe(900);
+});

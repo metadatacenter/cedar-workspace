@@ -1,8 +1,12 @@
 @use "@org.metadatacenter/cedar-design-tokens/patterns";
 @use "@org.metadatacenter/cedar-design-tokens/controls";
 @use "@org.metadatacenter/cedar-design-tokens/spacing";
+@use "../page-layout";
+// A member's avatar and the button that removes the member take one square slot each. The
+// administrator column is as wide under its heading as in each row.
+$member-slot: 34px;
+$admin-column: 160px;
 #groups-page {
-  min-height: 100vh;
   background: var(--cedar-surface-raised);
 
   .groups-content {
@@ -225,14 +229,18 @@
   .groups-member-list-header {
     display: flex;
     justify-content: flex-end;
-    padding: var(--cedar-space-2) 55px var(--cedar-space-2) var(--cedar-space-3);
+    // The heading ends where the administrator column ends, before the column's margin, the remove
+    // button's slot and the row's padding.
+    padding: var(--cedar-space-2)
+      calc(var(--cedar-space-2) + #{$member-slot} + var(--cedar-space-3))
+      var(--cedar-space-2) var(--cedar-space-3);
     border-bottom: 1px solid var(--cedar-border-rule);
     color: var(--cedar-text-muted);
     font-size: var(--cedar-font-size);
     font-weight: var(--cedar-font-weight-medium);
 
     span {
-      width: 160px;
+      width: $admin-column;
       text-align: center;
     }
   }
@@ -249,11 +257,11 @@
 
   .groups-member-avatar {
     display: flex;
-    flex: 0 0 34px;
+    flex: 0 0 $member-slot;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 34px;
+    width: $member-slot;
+    height: $member-slot;
     margin-right: var(--cedar-space-3);
     border-radius: 50%;
     background: transparent;
@@ -271,7 +279,7 @@
 
   .groups-member-row .groups-admin-control {
     display: flex;
-    flex: 0 0 160px;
+    flex: 0 0 $admin-column;
     align-items: center;
     justify-content: center;
     gap: var(--cedar-space-2);
@@ -288,8 +296,8 @@
 
   .groups-remove-member-wrapper {
     display: flex;
-    width: 34px;
-    flex: 0 0 34px;
+    width: $member-slot;
+    flex: 0 0 $member-slot;
     align-items: center;
     justify-content: center;
   }
@@ -335,11 +343,6 @@
       align-items: flex-start;
       flex-wrap: wrap;
     }
-
-    .groups-admin-control {
-      width: calc(100% - 46px);
-      margin: 10px 0 0 46px;
-    }
   }
 }
 
@@ -350,7 +353,7 @@
     var(--cedar-font-family);
 }
 #groups-page {
-  min-height: calc(100vh - 65px);
+  min-height: calc(100vh - #{page-layout.$topbar-height});
   p {
     margin: 0 0 var(--cedar-space-1);
   }
@@ -420,7 +423,7 @@
   #groups-page {
     .groups-member-row {
       display: grid;
-      grid-template-columns: 34px minmax(0, 1fr) 40px 34px;
+      grid-template-columns: $member-slot minmax(0, 1fr) 40px $member-slot;
       align-items: center;
       gap: var(--cedar-space-1);
     }
