@@ -15,13 +15,6 @@
       "value": "44px",
       "count": 1
     },
-    "551c6308fa0d307c10e8": {
-      "file": "src/styles.scss",
-      "rule": "geometry",
-      "property": "min-height",
-      "value": "calc(100vh - 80px)",
-      "count": 1
-    },
     "600bd7631ff3d2cc2c03": {
       "file": "src/app/permissions-dialog.scss",
       "rule": "geometry",
@@ -50,25 +43,11 @@
       "value": "13px",
       "count": 1
     },
-    "9caed4aa5ce94da73cb5": {
-      "file": "src/app/groups.scss",
-      "rule": "geometry",
-      "property": "min-height",
-      "value": "calc(100vh - 65px)",
-      "count": 1
-    },
     "a79611315819abf5d622": {
       "file": "src/styles.scss",
       "rule": "geometry",
       "property": "min-height",
       "value": "5rem",
-      "count": 1
-    },
-    "af2acd595e64d59a5494": {
-      "file": "src/app/groups.scss",
-      "rule": "spacing",
-      "property": "padding",
-      "value": "var(--cedar-space-2) 55px var(--cedar-space-2) var(--cedar-space-3)",
       "count": 1
     },
     "e6c206f7d36065ee011a": {
@@ -83,13 +62,6 @@
       "rule": "geometry",
       "property": "height",
       "value": "34px",
-      "count": 1
-    },
-    "fc4e7ed700484ce1f273": {
-      "file": "src/app/groups.scss",
-      "rule": "spacing",
-      "property": "margin",
-      "value": "10px 0 0 46px",
       "count": 1
     }
   },

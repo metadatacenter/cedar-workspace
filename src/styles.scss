@@ -74,8 +74,11 @@ textarea {
 textarea {
   resize: none;
 }
+:root {
+  --workspace-topbar-height: #{page-layout.$topbar-height};
+}
 .topbar {
-  min-height: page-layout.$topbar-height;
+  min-height: var(--workspace-topbar-height);
   display: flex;
   align-items: center;
   gap: var(--cedar-space-6);
@@ -714,7 +717,7 @@ label {
   .workspace {
     display: flex;
     flex-wrap: wrap;
-    min-height: calc(100vh - #{page-layout.$topbar-height});
+    min-height: calc(100vh - var(--workspace-topbar-height));
   }
   .workspace > .navigation,
   .workspace > .information {

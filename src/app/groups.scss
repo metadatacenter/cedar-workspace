@@ -229,15 +229,19 @@ $admin-column: 160px;
   .groups-member-list-header {
     display: flex;
     justify-content: flex-end;
+    gap: var(--cedar-space-2);
     // The heading ends where the administrator column ends, before the column's margin, the remove
     // button's slot and the row's padding.
-    padding: var(--cedar-space-2)
-      calc(var(--cedar-space-2) + #{$member-slot} + var(--cedar-space-3))
-      var(--cedar-space-2) var(--cedar-space-3);
+    padding: var(--cedar-space-2) var(--cedar-space-3);
     border-bottom: 1px solid var(--cedar-border-rule);
     color: var(--cedar-text-muted);
     font-size: var(--cedar-font-size);
     font-weight: var(--cedar-font-weight-medium);
+
+    &::after {
+      content: "";
+      flex: 0 0 $member-slot;
+    }
 
     span {
       width: $admin-column;
@@ -353,7 +357,7 @@ $admin-column: 160px;
     var(--cedar-font-family);
 }
 #groups-page {
-  min-height: calc(100vh - #{page-layout.$topbar-height});
+  min-height: calc(100vh - var(--workspace-topbar-height));
   p {
     margin: 0 0 var(--cedar-space-1);
   }
@@ -438,7 +442,7 @@ $admin-column: 160px;
     // word. Centred over the column, the heading would run past the list's edge, so it ends where the
     // column ends, before the gap, the remove button's slot and the row's padding.
     .groups-member-list-header {
-      padding-right: calc(var(--cedar-space-1) + #{$member-slot} + var(--cedar-space-3));
+      gap: var(--cedar-space-1);
       span {
         width: auto;
         text-align: right;
