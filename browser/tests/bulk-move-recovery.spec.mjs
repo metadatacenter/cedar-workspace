@@ -24,6 +24,7 @@ for (const committed of [true, false]) {
         targets.push(targetFolderId);
         const lands = targetFolderId === "destination";
         listingDown = true;
+        if (id === "c" && refusing) return route.fulfill({status:403,json:{message:"Move refused"}});
         if (id === "b" && refusing) {
           if (committed && lands) moved.add(id);
           return route.abort("connectionclosed");
@@ -59,9 +60,8 @@ for (const committed of [true, false]) {
     await drag("a");
     await expect(page.locator(".toast").getByText("Moved 1 item.",{exact:true})).toBeVisible();
     await expect(page.getByRole("alert")).toContainText("Listing unavailable");
-    // The lost reply leaves b's outcome unknown, so c is not sent.
-    await expect(page.getByRole("alert")).toContainText("Sample c: Not attempted, because an earlier move failed.");
-    expect(attempts).toEqual(["a","b"]);
+    await expect(page.getByRole("alert")).toContainText("Move refused");
+    expect(attempts).toEqual(["a","b","c"]);
     await expect(row("a")).toHaveAttribute("aria-selected", "false");
     await expect(row("b")).toHaveAttribute("aria-selected", "true");
     await expect(row("c")).toHaveAttribute("aria-selected", "true");
@@ -73,13 +73,13 @@ for (const committed of [true, false]) {
     reportsDown = true;
     await drag("b");
     await expect(page.getByRole("alert")).toContainText("Placement unavailable");
-    expect(attempts).toEqual(["a","b"]);
+    expect(attempts).toEqual(["a","b","c"]);
     await expect(row("b")).toHaveAttribute("aria-selected", "true");
     await expect(row("c")).toHaveAttribute("aria-selected", "true");
     reportsDown = false; refusing = false;
     await drag("b");
     await expect(page.locator(".toast").getByText("Moved 2 items.",{exact:true})).toBeVisible();
-    expect(attempts).toEqual(committed ? ["a","b","c"] : ["a","b","b","c"]);
+    expect(attempts).toEqual(committed ? ["a","b","c","c"] : ["a","b","c","b","c"]);
     await expect(page.getByRole("alert")).toContainText("Listing unavailable");
     await expect(page.locator("tr.selected")).toHaveCount(0);
     listingDown = false;
@@ -88,7 +88,7 @@ for (const committed of [true, false]) {
     await expect(page.locator("tr[data-resource-id]")).toHaveCount(1);
     await row("destination").locator(".resource-icon").dblclick();
     for (const id of ["a","b","c"]) await expect(row(id)).toBeVisible();
-    expect(attempts).toHaveLength(committed ? 3 : 4);
+    expect(attempts).toHaveLength(committed ? 4 : 5);
     expect(targets).toEqual(attempts.map(() => "destination"));
   });
 }

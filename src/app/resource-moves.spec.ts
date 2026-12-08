@@ -199,8 +199,21 @@ describe("group resource moves", () => {
   it.each([
     ["an unknown outcome", new HttpError(503, "Service unavailable")],
     ["no answer", new HttpError(0, "Unreachable")],
-    ["an ended session", new HttpError(401, "Session expired")],
-  ])("sends no more moves after %s, and says which were not attempted", async (_, error) => {
+  ])("goes on after %s, because each move stands alone", async (_, error) => {
+    api.request.mockImplementation(async (_path, method, body) => {
+      if (method === "POST" && jsonObject(body, "move command")["@id"] === "b") throw error;
+      return { data: target };
+    });
+    const result = await TestBed.inject(ResourceMoves).move(
+      [item("a"), item("b"), item("c")],
+      "target",
+    );
+    expect(posted()).toEqual(["a", "b", "c"]);
+    expect(result.moved).toEqual(["a", "c"]);
+    expect(failures(result)).toEqual([["b", error.message]]);
+  });
+  it("sends no more moves after the session ended, and says which were not attempted", async () => {
+    const error = new HttpError(401, "Session expired");
     api.request.mockImplementation(async (_path, method, body) => {
       if (method === "POST" && jsonObject(body, "move command")["@id"] === "b") throw error;
       return { data: target };

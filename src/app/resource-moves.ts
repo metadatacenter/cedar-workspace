@@ -4,7 +4,6 @@ import { Backend, HttpError } from "./backend.service";
 import { I18n } from "./i18n";
 import { Resource, can, title } from "./resource";
 import { record, validAccessReport } from "./access-validation";
-import { uncertainWrite } from "./write-failure";
 export function validMoveShape(resources: Resource[], target: Resource) {
   const destination = resourceSelector(target["@id"]);
   return (
@@ -138,9 +137,10 @@ export class ResourceMoves {
         moved.push(resource["@id"], ...within(resource).map((r) => r["@id"]));
       } catch (e) {
         fail(resource, e instanceof Error ? e.message : String(e));
-        // A write whose outcome is unknown, or a session that has ended, would meet every later
-        // write too. The rest are not sent, and each says so.
-        if (uncertainWrite(e) || (e instanceof HttpError && e.status === 401)) {
+        // Each move stands alone, so one refused or with an unknown outcome leaves the rest to go on;
+        // the refreshed listing then shows where each item is. A session that has ended would refuse
+        // every later move too, so the rest are not sent, and each says so.
+        if (e instanceof HttpError && e.status === 401) {
           for (const rest of roots.slice(index + 1))
             fail(rest.resource, this.i18n.t("Explorer.MoveNotAttempted"));
           break;
