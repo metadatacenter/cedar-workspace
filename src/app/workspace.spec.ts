@@ -615,7 +615,6 @@ describe("Angular Workspace", () => {
   ] as const) {
     for (const editable of [false, true]) {
       it(`renders applicable menu actions for ${editable ? "editable" : "read-only"} ${resourceType} resources`, async () => {
-        vi.stubGlobal("dataciteEnabled", true);
         vi.stubGlobal("makeOpenEnabled", true);
         const f = await render();
         const resource: Resource = {

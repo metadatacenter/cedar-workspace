@@ -68,7 +68,6 @@ jobs:
           CEDAR_TEMPLATE_DESIGNER_FRONTEND_URL: https://designer.metadatacenter.example
           CEDAR_VERSION: 0.0.0-ci
           CEDAR_VERSION_MODIFIER: ''
-          CEDAR_DATACITE_ENABLED: 'false'
           CEDAR_GA4_TRACKING_ID: ''
         run: npm run build:deployment
 

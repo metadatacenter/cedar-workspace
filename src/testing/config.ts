@@ -16,7 +16,6 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     workspaceFrontend: "",
     templateDesignerFrontend: "",
     openViewBase: "",
-    dataciteDOIBase: "",
     monitoringFrontend: "",
     ...overrides,
   };

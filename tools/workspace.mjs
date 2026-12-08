@@ -64,7 +64,6 @@ export async function configure(base = root, env = process.env) {
     cedarDevelopmentMode: behavior === "develop",
     cedarAuthUrl: env.CEDAR_AUTH_URL || `https://auth.${ui}`,
     makeOpenEnabled: true,
-    dataciteEnabled: required("CEDAR_DATACITE_ENABLED") === "true",
     cedarGA4TrackingId: required("CEDAR_GA4_TRACKING_ID"),
   };
   const urls = {
@@ -82,7 +81,6 @@ export async function configure(base = root, env = process.env) {
         ? "http://localhost:4202"
         : `https://designer-next.${ui}`),
     openViewBase: `https://openview.${rest}`,
-    dataciteDOIBase: `https://bridging.${rest}/doi/datacite`,
     monitoringFrontend: `https://monitoring.${ui}`,
   };
   const cee = JSON.parse(

@@ -22,7 +22,6 @@ interface Auth {
 declare global {
   interface Window {
     KeycloakUserHandler: new () => Auth;
-    dataciteEnabled?: boolean;
     makeOpenEnabled?: boolean;
   }
 }

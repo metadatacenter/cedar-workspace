@@ -27,7 +27,6 @@ test("deployment configuration completes writes and preserves explicit split ori
       CEDAR_VERSION: "1.2.3-test",
       CEDAR_VERSION_MODIFIER: "",
       CEDAR_GA4_TRACKING_ID: "",
-      CEDAR_DATACITE_ENABLED: "false",
       CEDAR_SOURCE_COMMIT: "1".repeat(40),
       CEDAR_WORKSPACE_FRONTEND_URL: "https://workspace.example",
       CEDAR_TEMPLATE_DESIGNER_FRONTEND_URL: "https://designer.example",
@@ -61,7 +60,6 @@ test("deployment configuration completes writes and preserves explicit split ori
     assert.equal(context.window.cedarSourceCommit, "1".repeat(40));
     assert.equal(context.window.cedarAuthUrl, "https://auth.example");
     assert.equal(context.window.cedarDevelopmentMode, false);
-    assert.equal(context.window.dataciteEnabled, false);
     const { configure, copyCee } = await import("./workspace.mjs");
     const installed = join(dir, "node_modules/cedar-embeddable-editor");
     await mkdir(installed, { recursive: true });
@@ -128,7 +126,6 @@ test("server configuration leaves a clean checkout clean", async () => {
       CEDAR_VERSION: "1.2.3-test",
       CEDAR_VERSION_MODIFIER: "",
       CEDAR_GA4_TRACKING_ID: "",
-      CEDAR_DATACITE_ENABLED: "false",
       CEDAR_SOURCE_COMMIT: "3".repeat(40),
     });
     const cee = JSON.parse(
@@ -425,7 +422,6 @@ test("configuration rejects missing deployment identity and safely quotes values
       CEDAR_SOURCE_COMMIT: "2".repeat(40),
       CEDAR_VERSION: 'quoted"\\\nversion',
       CEDAR_VERSION_MODIFIER: "",
-      CEDAR_DATACITE_ENABLED: "true",
       CEDAR_GA4_TRACKING_ID: "",
     });
     await configure(dir, env);
@@ -435,7 +431,6 @@ test("configuration rejects missing deployment identity and safely quotes values
       context,
     );
     assert.equal(context.window.cedarVersion, env.CEDAR_VERSION);
-    assert.equal(context.window.dataciteEnabled, true);
     await assert.rejects(
       configure(dir, { ...env, CEDAR_FRONTEND_BEHAVIOR: "invalid" }),
       /Invalid/,

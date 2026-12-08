@@ -87,7 +87,6 @@ export interface Config {
   workspaceFrontend: string;
   templateDesignerFrontend: string;
   openViewBase: string;
-  dataciteDOIBase: string;
   monitoringFrontend: string;
 }
 export const collections: Record<ResourceType, string> = {
