@@ -3,6 +3,7 @@ import { deferredCall } from "../testing/deferred";
 import { Confirmation } from "./confirmation";
 import { TestBed } from "@angular/core/testing";
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
+import { I18n } from "./i18n";
 import { Groups, Group, Member } from "./groups";
 import { Backend, HttpError } from "./backend.service";
 const g: Group = { "@id": "group/id", "schema:name": "Team" };
@@ -225,6 +226,12 @@ describe("Groups", () => {
     await host.save();
     expect(request).toHaveBeenCalledTimes(1);
     expect(host.selected()?.["@id"]).toBe(g["@id"]);
+  });
+  it("sorts groups in the page's language", () => {
+    vi.spyOn(TestBed.inject(I18n), "locale").mockReturnValue("hu-HU");
+    host.groups.set(["Csaba", "Czakó", "Ádám"].map((name) => ({ ...g, "@id": name, "schema:name": name })));
+    // Hungarian treats "cs" as a letter of its own, after "c".
+    expect(host.filteredGroups.map((group) => group["schema:name"])).toEqual(["Ádám", "Czakó", "Csaba"]);
   });
   it("forgets a deleted group's revisions with its selection", async () => {
     host.members.set([me, other]);

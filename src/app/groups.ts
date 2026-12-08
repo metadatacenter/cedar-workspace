@@ -185,7 +185,9 @@ export class Groups implements OnInit, OnDestroy {
           .toLowerCase()
           .includes(this.search.toLowerCase()),
       )
-      .sort((a, b) => this.groupName(a).localeCompare(this.groupName(b)));
+      .sort((a, b) =>
+        this.groupName(a).localeCompare(this.groupName(b), this.i18n.locale(undefined)),
+      );
   }
   get availableUsers() {
     return this.users().filter(
@@ -277,7 +279,7 @@ export class Groups implements OnInit, OnDestroy {
         this.createdGroup = null;
       this.users.set(
         (users.data.users || []).sort((a, b) =>
-          this.userName(a).localeCompare(this.userName(b)),
+          this.userName(a).localeCompare(this.userName(b), this.i18n.locale(undefined)),
         ),
       );
       this.ready.set(true);

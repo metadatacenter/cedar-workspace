@@ -8,19 +8,12 @@
   color: var(--cedar-text-primary);
 }
 dialog {
-  width: calc(100% - 32px);
+  @include patterns.dialog-surface($padding: 0);
+  border: 0;
+  width: calc(100% - 2 * var(--cedar-space-4));
   max-width: 720px;
   max-height: calc(100vh - 80px);
   margin: 40px auto;
-  padding: 0;
-  border: 0;
-  border-radius: var(--cedar-radius);
-  color: var(--cedar-text-primary);
-  background: var(--cedar-surface-raised);
-  box-shadow: var(--cedar-shadow-overlay);
-}
-dialog::backdrop {
-  background: var(--cedar-dialog-backdrop);
 }
 .permissions-header {
   border-bottom: 1px solid var(--cedar-border-rule);
@@ -219,8 +212,8 @@ footer button {
 }
 @media (max-width: 600px) {
   dialog {
-    width: calc(100% - 16px);
-    max-height: calc(100vh - 16px);
+    width: calc(100% - 2 * var(--cedar-space-2));
+    max-height: calc(100vh - 2 * var(--cedar-space-2));
     margin: var(--cedar-space-2) auto;
   }
   .permissions-body {

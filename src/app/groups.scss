@@ -6,7 +6,7 @@
   background: var(--cedar-surface-raised);
 
   .groups-content {
-    width: calc(100% - 32px);
+    width: calc(100% - 2 * var(--cedar-space-4));
     max-width: 900px;
     margin: 0 auto;
     padding: var(--cedar-space-4) 0 var(--cedar-space-6);

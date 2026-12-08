@@ -195,7 +195,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
               })
             : this.principalName(p),
       }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .sort((a, b) => a.label.localeCompare(b.label, this.i18n.locale(undefined)));
   });
   get grants(): Grant[] {
     return this.grantList();

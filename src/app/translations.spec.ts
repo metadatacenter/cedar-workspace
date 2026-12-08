@@ -92,4 +92,11 @@ describe("the translation files", () => {
     );
     expect(mismatched).toEqual([]);
   });
+  // Workspace addresses the reader formally in Hungarian, as "Ön". These are the informal pronouns
+  // and the informal imperatives a translation has slipped into before.
+  it("addresses the reader formally in Hungarian", () => {
+    const informal =
+      /(^|[^\p{L}])(te|téged|neked|tőled|veled|általad|rólad|nálad|hozzád|Húzd|Válaszd|Kattints|Írd|Add meg)(?![\p{L}])/iu;
+    expect(Object.entries(maps.hu).filter(([, value]) => informal.test(value))).toEqual([]);
+  });
 });

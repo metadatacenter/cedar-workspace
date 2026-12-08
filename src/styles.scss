@@ -600,7 +600,7 @@ cedar-description-editor .no-description {
   @include patterns.visually-hidden;
 }
 dialog {
-  width: min(620px, calc(100vw - 32px));
+  width: min(620px, calc(100vw - 2 * var(--cedar-space-4)));
   max-height: 90vh;
   @include patterns.dialog-surface;
 }

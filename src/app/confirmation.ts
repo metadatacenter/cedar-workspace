@@ -91,7 +91,7 @@ export class Confirmation {
   styles: [
     `
       dialog {
-        width: min(460px, calc(100vw - 32px));
+        width: min(460px, calc(100vw - 2 * var(--cedar-space-4)));
       }
       p {
         display: flex;
