@@ -90,6 +90,11 @@ export class Backend {
   // Every request is made under this signal. Signing out aborts it, so the requests under way end and
   // none starts for the account that is leaving. A sign-out that fails replaces it.
   private visit = new AbortController();
+  // The browser can keep a page it leaves and show it again on Back, as it was: the signed-in page of
+  // the account that is leaving. A page restored after its sign-out began loads afresh instead.
+  private readonly restored = (event: PageTransitionEvent) => {
+    if (event.persisted && this.visit.signal.aborted) location.reload();
+  };
   private initialization?: Promise<boolean>;
   private authentication?: Promise<boolean>;
   private authenticate() {
@@ -146,10 +151,11 @@ export class Backend {
    * Sign out. Before the sign-out is sent, the profile forgets its API keys and every request under way
    * ends. The tab keeps its metadata drafts and dialog actions, which only the account that made them
    * can take up when it signs in again. A sign-out that fails leaves the person signed in, with the
-   * API keys not restored.
+   * API keys not restored. A page the browser restores after the sign-out began loads afresh.
    */
   async logout() {
     this.visit.abort();
+    addEventListener("pageshow", this.restored);
     if (this.profile) this.profile.apiKeys = undefined;
     try {
       if (await this.authenticate()) {

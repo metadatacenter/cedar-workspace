@@ -25,3 +25,27 @@ test("signing out keeps the drafts and dialog actions the tab kept", async ({ pa
     ),
   ).toEqual(['cedar.action.journal:["action"]', 'cedar.metadata.draft:["draft"]', "unrelated"]);
 });
+
+// The browser can keep a page it leaves and show it again on Back. Playwright's browsers keep no such
+// page, so the test announces a restore itself. The sign-out here succeeds without leaving the page.
+test("a page the browser restores after sign-out loads afresh", async ({ page, api }) => {
+  await page.route("**/scripts/handlers/KeycloakUserHandler.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: "KeycloakUserHandler.prototype.doLogout = () => Promise.resolve();",
+    }),
+  );
+  const restore = () =>
+    page.evaluate(() => {
+      window.__restored = true;
+      dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+  await dashboard(page);
+  await restore();
+  expect(await page.evaluate(() => window.__restored)).toBe(true);
+  await page.locator('summary[aria-label="User menu"]').click();
+  await page.getByRole("link", { name: "Logout", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Logout" })).toBeVisible();
+  await Promise.all([page.waitForEvent("load"), restore()]);
+  expect(await page.evaluate(() => window.__restored)).toBeUndefined();
+});
