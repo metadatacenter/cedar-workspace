@@ -80,3 +80,13 @@ it("shows the details of the one item whose move failed beside its highlighted r
   expect(m.host.error()).toContain("Move refused");
   m.fixture.destroy();
 });
+
+it("a move that moved nothing reports its failures and no count", async () => {
+  const m = await workspaceRig();
+  const item = resource("item");
+  m.move.mockResolvedValue({ moved: [], failed: [{ resource: item, message: "Move refused" }] });
+  await m.host.moveItems([item], "target");
+  expect(m.host.notice()).toBe("");
+  expect(m.host.error()).toContain("Move refused");
+  m.fixture.destroy();
+});

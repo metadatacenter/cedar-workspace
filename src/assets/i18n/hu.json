@@ -581,6 +581,8 @@
     "Grid": "Rácsnézet",
     "MoveDenied": "Már nincs jogosultsága az elem áthelyezésére.",
     "MoveLocationUnavailable": "Az aktuális mappa nem ellenőrizhető. Frissítse a munkaterületet, majd próbálja újra.",
+    "MoveDestinationUnavailable": "A célmappa nem ellenőrizhető. Frissítse a munkaterületet, majd próbálja újra.",
+    "MoveNotAttempted": "Nem történt kísérlet, mert egy korábbi áthelyezés nem sikerült.",
     "MovedOne": "{{count}} elem áthelyezve.",
     "Moved": "{{count}} elem áthelyezve."
   },

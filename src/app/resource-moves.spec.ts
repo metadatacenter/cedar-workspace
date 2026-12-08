@@ -1,6 +1,6 @@
 import { TestBed } from "@angular/core/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Backend } from "./backend.service";
+import { Backend, HttpError } from "./backend.service";
 import {
   ResourceMoves,
   validMoveShape,
@@ -21,6 +21,10 @@ const target: Resource = {
   "@id": "target",
   resourceType: "folder",
   currentUserPermissions: { capabilities: ["moveIntoFolder"] },
+  pathInfo: [
+    { "@id": "home", resourceType: "folder" },
+    { "@id": "target", resourceType: "folder" },
+  ],
 };
 /**
  * The server calls a move makes, answering with the target folder and each resource where it was
@@ -185,6 +189,107 @@ describe("group resource moves", () => {
         .map((c) => jsonObject(c[2], "move command")["@id"]),
     ).toEqual(["parent", "other"]);
     expect(result.moved).toEqual(["parent", "child", "other"]);
+  });
+  const posted = () =>
+    api.request.mock.calls
+      .filter((c) => c[1] === "POST")
+      .map((c) => jsonObject(c[2], "move command")["@id"]);
+  const failures = (result: { failed: { resource: Resource; message: string }[] }) =>
+    result.failed.map((f) => [f.resource["@id"], f.message]);
+  it.each([
+    ["an unknown outcome", new HttpError(503, "Service unavailable")],
+    ["no answer", new HttpError(0, "Unreachable")],
+    ["an ended session", new HttpError(401, "Session expired")],
+  ])("sends no more moves after %s, and says which were not attempted", async (_, error) => {
+    api.request.mockImplementation(async (_path, method, body) => {
+      if (method === "POST" && jsonObject(body, "move command")["@id"] === "b") throw error;
+      return { data: target };
+    });
+    const result = await TestBed.inject(ResourceMoves).move(
+      [item("a"), item("b"), item("c"), item("d")],
+      "target",
+    );
+    expect(posted()).toEqual(["a", "b"]);
+    expect(result.moved).toEqual(["a"]);
+    expect(failures(result)).toEqual([
+      ["b", error.message],
+      ["c", en.Explorer.MoveNotAttempted],
+      ["d", en.Explorer.MoveNotAttempted],
+    ]);
+  });
+  it("goes on after a move the server refused", async () => {
+    api.request.mockImplementation(async (_path, method, body) => {
+      if (method === "POST" && jsonObject(body, "move command")["@id"] === "a")
+        throw new HttpError(412, "Changed");
+      return { data: target };
+    });
+    const result = await TestBed.inject(ResourceMoves).move([item("a"), item("b")], "target");
+    expect(posted()).toEqual(["a", "b"]);
+    expect(result.moved).toEqual(["b"]);
+    expect(failures(result)).toEqual([["a", "Changed"]]);
+  });
+  it("reports the selected items inside a folder that did not move as not moved", async () => {
+    const parent: Resource = { ...item("parent"), resourceType: "folder" };
+    api.report.mockImplementation(async (r) => ({
+      data: {
+        ...r,
+        pathInfo:
+          r["@id"] === "child"
+            ? [{ "@id": "home", resourceType: "folder" }, parent, item("child")]
+            : [{ "@id": "home", resourceType: "folder" }, r],
+      },
+    }));
+    api.request.mockImplementation(async (_path, method, body) => {
+      if (method === "POST" && jsonObject(body, "move command")["@id"] === "parent")
+        throw new HttpError(403, "Refused");
+      return { data: target };
+    });
+    const result = await TestBed.inject(ResourceMoves).move(
+      [parent, item("child"), item("other")],
+      "target",
+    );
+    expect(posted()).toEqual(["parent", "other"]);
+    expect(result.moved).toEqual(["other"]);
+    expect(failures(result)).toEqual([
+      ["parent", "Refused"],
+      ["child", "Refused"],
+    ]);
+  });
+  it("moves an item selected twice once", async () => {
+    const result = await TestBed.inject(ResourceMoves).move([item("a"), item("a")], "target");
+    expect(posted()).toEqual(["a"]);
+    expect(result).toEqual({ moved: ["a"], failed: [] });
+  });
+  it.each([
+    ["no path", { ...target, pathInfo: undefined }],
+    ["a path with an unnamed entry", { ...target, pathInfo: [{ "@id": "home" }, {}] }],
+    ["another folder", { ...target, "@id": "elsewhere" }],
+    ["nothing", null],
+  ])("does not move into a destination read back as %s", async (_, data) => {
+    api.request.mockResolvedValue({ data });
+    await expect(
+      TestBed.inject(ResourceMoves).move([item("a")], "target"),
+    ).rejects.toThrow(en.Explorer.MoveDestinationUnavailable);
+    expect(api.report).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["a report of another item", "report"],
+    ["a report without permissions", "permissions"],
+    ["a snapshot of another item", "snapshot"],
+    ["a blank revision", "revision"],
+  ])("does not write after %s", async (_, defect) => {
+    if (defect === "report")
+      api.report.mockResolvedValue({ data: { ...item("b"), pathInfo: [{ "@id": "home" }, item("b")] } });
+    if (defect === "permissions")
+      api.report.mockResolvedValue({
+        data: { "@id": "a", resourceType: "instance", pathInfo: [{ "@id": "home" }, item("a")] },
+      });
+    if (defect === "snapshot") api.snapshot.mockResolvedValue({ data: item("b"), etag: '"b"' });
+    if (defect === "revision") api.snapshot.mockResolvedValue({ data: item("a"), etag: " " });
+    await expect(
+      TestBed.inject(ResourceMoves).move([item("a")], "target"),
+    ).rejects.toThrow();
+    expect(posted()).toEqual([]);
   });
   it("only the direct parent proves arrival, not a destination higher in the path", async () => {
     api.report.mockImplementation(async (r) => ({

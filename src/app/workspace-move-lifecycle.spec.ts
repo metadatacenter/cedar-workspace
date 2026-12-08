@@ -37,6 +37,21 @@ for (const transition of ["destroy", "navigate", "none"])
       expect(m.move).toHaveBeenCalledTimes(1);
     });
 
+it("an item that moved is no longer cut, even after the person moved on", async () => {
+  const m = await workspaceRig();
+  const moved = resource("moved");
+  const kept = resource("kept");
+  m.host.cutItems.set([moved, kept]);
+  const pending = deferred<{ moved: string[]; failed: { resource: typeof kept; message: string }[] }>();
+  m.move.mockReturnValue(pending.promise);
+  const moving = m.host.moveItems([moved, kept], "target");
+  await m.host.load();
+  pending.resolve({ moved: ["moved"], failed: [{ resource: kept, message: "Refused" }] });
+  await moving;
+  expect(m.host.cutItems().map((r) => r["@id"])).toEqual(["kept"]);
+  m.fixture.destroy();
+});
+
 // Search results, shared items and community folders show no one folder. The Home folder they fall
 // back to is not on screen, so the keyboard paste has nowhere visible to put the cut items.
 for (const [listing, value] of [

@@ -1009,10 +1009,11 @@ export class Workspace {
     this.error.set("");
     try {
       const result = await this.moves.move(resources, target);
-      if (!current()) return;
+      // An item that moved is no longer cut, wherever the person has gone since.
       this.cutItems.update((items) =>
         items.filter((r) => !result.moved.includes(r["@id"])),
       );
+      if (!current()) return;
       this.pendingMoveSelection = result.failed.map(f => f.resource["@id"]);
       const reload = this.load(true);
       generation = this.listingGeneration;
@@ -1025,12 +1026,14 @@ export class Workspace {
           if (current()) this.movedTarget.set("");
         }, 1600);
       }
-      // The refresh has selected again the items whose move failed.
-      this.notify(
-        this.i18n.counted("Explorer.Moved", result.moved.length, {
-          count: result.moved.length,
-        }),
-      );
+      // The refresh has selected again the items whose move failed. A move that moved nothing
+      // reports only its failures.
+      if (result.moved.length)
+        this.notify(
+          this.i18n.counted("Explorer.Moved", result.moved.length, {
+            count: result.moved.length,
+          }),
+        );
       // The list names each artifact whose move failed and the message it failed with, which a
       // server may have written, and keeps each message in its own language.
       if (result.failed.length) {
