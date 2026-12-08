@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { test, expect, dashboard, resource } from "./fixtures.mjs";
 import { focusedControl } from "./focus.mjs";
+import { deletionPlan } from "./folder-deletion-fixture.mjs";
 
 const items = Array.from({ length: 120 }, (_, index) => ({
   ...resource,
@@ -507,6 +508,9 @@ test("a dialog says what it is preparing from a status region that enters it emp
   await expect(preparing).toHaveText("Loading…");
   await expect(preparing).not.toHaveAttribute("role");
   await expect(copy.locator(":scope > cedar-status")).toHaveText("Loading…");
+  // A screen reader holds back what a busy part of the page says, so the region is outside it.
+  await expect(copy.locator("form")).toHaveAttribute("aria-busy", "true");
+  expect(await copy.locator(":scope > cedar-status").evaluate((el) => !!el.closest('[aria-busy="true"]'))).toBe(false);
   releaseFolders();
   await expect(copy).not.toHaveClass(/is-preparing/);
   await expect(copy.locator(":scope > cedar-status")).toHaveText("");
@@ -737,4 +741,45 @@ test("the footer states the page on screen while the next loads, and a page that
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(paging).not.toContainText("Displaying");
   await expect(page.getByText("No items found.", { exact: true })).toHaveCount(0);
+});
+
+test("the delete dialog says it is checking and deleting from outside the part it marks busy", async ({ page, api }) => {
+  let releasePlan, releaseDeletion;
+  await page.route("**/api/resource/folders/home/contents?*", (route) =>
+    route.fulfill({
+      json: {
+        resources: [{ ...resource, "@id": "folder", resourceType: "folder", "schema:name": "Study folder" }],
+        totalCount: 1,
+        pathInfo: [],
+      },
+    }),
+  );
+  await page.route("**/api/resource/folders/folder", (route) =>
+    route.fulfill({ json: { ...resource, "@id": "folder", resourceType: "folder", "schema:name": "Study folder" } }),
+  );
+  await page.route("**/api/resource/folders/folder/deletion", async (route) => {
+    if (route.request().method() === "POST") {
+      await new Promise((resolve) => (releaseDeletion = resolve));
+      return route.fulfill({ json: { status: "completed", deleted: deletionPlan.counts, remaining: 0 } });
+    }
+    await new Promise((resolve) => (releasePlan = resolve));
+    return route.fulfill({ json: deletionPlan });
+  });
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Actions for Study folder", exact: true }).click();
+  await page.locator(".resource-menu").getByRole("button", { name: "Delete", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete", exact: true });
+  const status = dialog.locator(":scope > cedar-status");
+  const insideBusy = () => status.evaluate((el) => !!el.closest('[aria-busy="true"]'));
+  await expect(status).toHaveText("Checking every folder, artifact, permission and template reference…");
+  await expect(dialog.locator(".deletion-body")).toHaveAttribute("aria-busy", "true");
+  expect(await insideBusy()).toBe(false);
+  releasePlan();
+  await expect(status).toHaveText("");
+  await dialog.getByRole("button", { name: "Delete folder and contents", exact: true }).click();
+  await expect(status).toHaveText("Deleting the confirmed items…");
+  await expect(dialog.locator(".deletion-body")).toHaveAttribute("aria-busy", "true");
+  expect(await insideBusy()).toBe(false);
+  releaseDeletion();
+  await expect(dialog).toBeHidden();
 });

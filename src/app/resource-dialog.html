@@ -1,20 +1,19 @@
 <dialog
   class="action-dialog"
   [class.is-preparing]="preparing()"
-  [attr.aria-busy]="preparing()"
   cedarDialogKeyboard
   #dialog
   aria-labelledby="dialog-title"
   (cancel)="$event.preventDefault(); close()"
 >
-  <!-- One status region says that the dialog is loading, then any revision it must reload or outcome it must check. -->
+  <!-- One status region says that the dialog is loading, then any revision it must reload or outcome it must check. It stays outside the busy form. A screen reader holds back what a busy part of the page says until it is no longer busy, and by then the status has changed. -->
   <cedar-status
     [text]="(preparing() ? 'Common.Loading' : reloadRequired() ? (inspectionRequired() ? (settles ? 'ResourceDialog.InspectOutcome' : 'ResourceDialog.LegacyInspectOutcome') : 'ResourceDialog.RecoverRevision') : '') | translate"
   />
   @if(preparing()) {
   <p class="dialog-preparing-status">{{'Common.Loading' | translate}}</p>
   }
-  <form class="dialog-stack" (ngSubmit)="submit()">
+  <form class="dialog-stack" [attr.aria-busy]="preparing()" (ngSubmit)="submit()">
     <header class="dialog-heading">
       <h2 id="dialog-title" class="resource-dialog-title">
         <cedar-icon [name]="headingIcon" /> {{heading}}

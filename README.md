@@ -316,8 +316,9 @@ layer. Errors, stale-write conflicts and actionable recovery messages stay inlin
 Keep the toast in the page while it has no message, rather than inside an `@if` on the
 message. Its status region must be present before a message arrives, or a screen reader
 may not announce it. A loading status uses `<cedar-status [text]>` the same way: the region
-stays in the page, drawn as nothing, outside any element marked `aria-busy` where the layout
-allows, and holds the status text only while the status lasts.
+stays in the page, drawn as nothing, outside every element marked `aria-busy`, and holds the
+status text only while the status lasts. A screen reader holds back what a busy element says
+until it is no longer busy, and by then the status is gone.
 
 Workspace report reads share ownership by resource across background enrichment,
 selection and menus. A newer request or saved description supersedes older reports,
