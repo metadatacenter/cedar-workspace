@@ -93,6 +93,7 @@
           >}<button
             type="button"
             [attr.aria-current]="last ? 'location' : null"
+            [disabled]="reloadRequired()"
             (click)="browse(p['@id'])"
           >
             {{title(p)==='/'?('Common.All' | translate):title(p)}}</button
@@ -103,6 +104,7 @@
           [folders]="folders()"
           [sort]="folderSort"
           [busy]="busy()"
+          [disabled]="reloadRequired()"
           [disabledId]="resource?.['@id']"
           (openFolder)="browse($event)"
           (sortChange)="sortFolders($event)"
@@ -112,13 +114,13 @@
           <button
             type="button"
             (click)="browse(target,targetOffset-50)"
-            [disabled]="targetOffset===0"
+            [disabled]="targetOffset===0||reloadRequired()"
           >
             {{'Common.Previous' | translate}}</button
           ><button
             type="button"
             (click)="browse(target,targetOffset+50)"
-            [disabled]="targetOffset+folders().length>=targetTotal"
+            [disabled]="targetOffset+folders().length>=targetTotal||reloadRequired()"
           >
             {{'Common.Next' | translate}}
           </button>

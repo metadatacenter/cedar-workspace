@@ -24,6 +24,8 @@ export class FolderList {
   readonly label = input.required<string>();
   readonly sort = input<FolderSort>("name");
   readonly busy = input(false);
+  /** Whether the host lets the person choose another folder or order at the moment. */
+  readonly disabled = input(false);
   readonly disabledId = input<string>();
   readonly openFolder = output<string>();
   readonly sortChange = output<FolderSort>();
@@ -32,11 +34,11 @@ export class FolderList {
     title(folder, this.i18n.t("Common.Untitled"));
 
   open(folder: Resource) {
-    if (!this.busy() && folder["@id"] !== this.disabledId())
+    if (!this.busy() && !this.disabled() && folder["@id"] !== this.disabledId())
       this.openFolder.emit(folder["@id"]);
   }
   changeSort(column: "name" | "lastUpdatedOnTS") {
-    if (!this.busy())
+    if (!this.busy() && !this.disabled())
       this.sortChange.emit(this.sort() === column ? `-${column}` : column);
   }
   direction(column: "name" | "lastUpdatedOnTS") {

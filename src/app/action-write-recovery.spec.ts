@@ -81,6 +81,7 @@ function actionRig(action: string) {
     ...resource("home", "folder"),
     currentUserPermissions: { capabilities: ["copyIntoFolder"] },
   };
+  const elsewhere = { ...home, ...resource("elsewhere", "folder"), currentUserPermissions: home.currentUserPermissions };
   const write = (record: Record<string, unknown>) => {
     if (world.stored) throw new HttpError(world.refuse ?? 412, "Taken");
     if (world.commit) world.stored = record;
@@ -112,6 +113,7 @@ function actionRig(action: string) {
     if (path.includes("/contents"))
       return { data: { resources: [], totalCount: 0, pathInfo: [home] } };
     if (path === "/folders/home") return { data: home };
+    if (path === "/folders/elsewhere") return { data: elsewhere };
     if (world.lookup) throw new HttpError(world.lookup, "Refused");
     if (path === "/templates/item")
       return {
@@ -488,5 +490,49 @@ describe("dialog actions settled by a lookup", () => {
       expect(next.inspectionRequired()).toBe(false);
       next.ngOnDestroy();
     }
+  });
+
+  it("copy: an unknown outcome holds the dialog at the destination it went to", async () => {
+    const m = actionRig("copy");
+    const host = await m.open();
+    m.world.commit = false;
+    await host.submit();
+    expect(host.inspectionRequired()).toBe(true);
+    m.request.mockClear();
+    await host.browse("elsewhere");
+    expect(host.target).toBe("home");
+    expect(m.request).not.toHaveBeenCalled();
+    // Settling there keeps the entry there, so a later attempt cannot carry it to another folder.
+    await host.settle();
+    expect(host.reloadRequired()).toBe(false);
+    expect(Object.keys(sessionStorage)).toEqual([
+      "cedar.action.journal:" +
+        JSON.stringify(["https://resource.example", "owner", "copy", "item", "home"]),
+    ]);
+    host.ngOnDestroy();
+  });
+
+  it("copy: a refused attempt takes up another destination's unknown outcome instead of replacing it", async () => {
+    const m = actionRig("copy");
+    const earlier = await m.open();
+    await earlier.browse("elsewhere");
+    await earlier.submit();
+    expect(earlier.inspectionRequired()).toBe(true);
+    await earlier.close();
+    const [copied] = m.sent();
+    const host = await m.open();
+    m.request.mockRejectedValueOnce(new HttpError(400, "Invalid name"));
+    await host.submit();
+    expect(host.reloadRequired()).toBe(false);
+    await host.browse("elsewhere");
+    expect(host.inspectionRequired()).toBe(true);
+    const saved = vi.fn();
+    host.saved.subscribe(saved);
+    await host.settle();
+    expect(saved).toHaveBeenCalled();
+    // The earlier copy committed, so nothing was sent to that folder a second time.
+    expect(m.sent().filter((id) => id === copied)).toHaveLength(1);
+    expect(m.sent()).toHaveLength(2);
+    host.ngOnDestroy();
   });
 });

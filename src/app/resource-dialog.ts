@@ -286,7 +286,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       }
       if (!operation.current()) return;
       if (this.choosesFolder)
-        await this.browse(destination, 0, this.folderSort, false);
+        await this.list(destination, 0, this.folderSort, false);
       if (!operation.current()) return;
       if (!this.error()) this.reloadRequired.set(false);
       if (!recovering) this.adoptRetained();
@@ -322,12 +322,15 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     // Only a rename holds what the person typed; the dialog's other actions have nothing to keep.
     this.error.set(failureText(e, this.i18n, this.action === "rename"));
   }
-  async browse(
-    id: string,
-    offset = 0,
-    sort: FolderSort = this.folderSort,
-    adopt = true,
-  ) {
+  /**
+   * Show another destination. While the last attempt needs recovery the dialog stays at the
+   * destination that attempt went to, since Retry settles that attempt there.
+   */
+  browse(id: string, offset = 0, sort: FolderSort = this.folderSort) {
+    if (this.reloadRequired()) return Promise.resolve();
+    return this.list(id, offset, sort, true);
+  }
+  private async list(id: string, offset: number, sort: FolderSort, adopt: boolean) {
     if (!this.alive || this.state.report.some(op => op.scope === "write" && op.status === "pending")) return;
     const operation = this.state.begin("browse");
     const refocus = this.focusTaken();
@@ -754,12 +757,14 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     } catch {}
     this.journal = undefined;
   }
-  // A dialog that has sent nothing takes up the entry for its action, item and destination: the
-  // identity, the values, and whether the outcome is still unknown.
+  // A dialog takes up the entry for its action, item and destination: the identity, the values, and
+  // whether the outcome is still unknown. A dialog that has sent nothing takes up any entry. One that
+  // has sent takes up only an entry whose outcome is unknown, since sending its own identity to that
+  // destination would replace the entry and could create a second copy, folder or draft there.
   private adoptRetained() {
-    if (this.identity || this.journal || this.sentVersion) return;
+    if (this.reloadRequired()) return;
     const store = this.journalStore();
-    if (!store) return;
+    if (!store || store.scope === this.journal?.scope) return;
     let entry;
     try {
       entry = store.read(this.createdCollection());
@@ -767,6 +772,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     if (!entry) return;
+    if ((this.identity || this.journal || this.sentVersion) && !entry.uncertain) return;
     this.journal = store;
     this.identity = entry.id;
     this.sentVersion = entry.values.version;
