@@ -56,7 +56,7 @@
     <p class="alert" role="alert" [attr.lang]="error() | serverLanguage">{{ error() }}</p>
     } @if(outcome(); as result) {
     <p class="alert" role="alert">{{ (simpleConfirmation ? 'SelectionDeletion.ItemsStopped' : 'FolderDeletion.Stopped') | translate }}</p>
-    @if(!simpleConfirmation) {<p>{{ outcomeMessage(result) }}</p>}
+    @if(outcomeMessage(result); as reason) {<p>{{ reason }}</p>}
     <p>{{ 'FolderDeletion.DeletedSoFar' | translate }}</p>
     @if(simpleConfirmation) {
     <p>

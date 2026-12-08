@@ -259,3 +259,13 @@ test('an item-only deletion whose outcome is unknown says so in words about item
   await expect(dialog.getByRole('button',{name:'Check again',exact:true})).toBeVisible();
   expect(writes.map(w=>w.path.split('/').at(-1))).toEqual(['instance1']);
 });
+// A stop without a reason from the server is said once, by the alert, and not again beneath it.
+test('a deletion with a folder that stops without a reason says it stopped once',async({page,api})=>{
+  const writes=await selectionFixture(page);
+  await page.route('**/api/resource/template-instances/separate',route=>route.request().method()==='DELETE'?route.abort('failed'):route.fallback());
+  const dialog=await selectDeletion(page,['folder','separate']);
+  await dialog.getByRole('button',{name:'Delete selected items and contents',exact:true}).click();
+  await expect(dialog).toContainText('Confirmed deletions so far');
+  await expect(dialog.getByText('Deletion stopped before everything was removed. Review a fresh inventory before continuing.',{exact:true})).toHaveCount(1);
+  expect(writes.map(w=>w.path.split('/').at(-1))).toEqual(['deletion']);
+});

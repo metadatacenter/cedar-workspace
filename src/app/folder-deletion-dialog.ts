@@ -458,11 +458,14 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       FOLDER_DELETE_COMPLETED: "Completed",
     }),
   );
+  /**
+   * Why a deletion stopped, when the server's answer gives a reason. The alert above it already says
+   * that the deletion stopped, so an answer with no reason, or with one this dialog does not know,
+   * adds nothing.
+   */
   outcomeMessage(outcome: DeletionOutcome) {
-    return this.i18n.t(
-      "FolderDeletion." +
-        (this.reasonKeys.get(outcome.code ?? "") ?? "Stopped"),
-    );
+    const key = this.reasonKeys.get(outcome.code ?? "");
+    return key && key !== "Stopped" ? this.i18n.t("FolderDeletion." + key) : "";
   }
   /**
    * What a selection's deletion says of the item the server refused. A folder's refusal says why, in

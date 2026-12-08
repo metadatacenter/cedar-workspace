@@ -351,9 +351,9 @@ for (const language of ["en", "hu"] as const) {
       expect(host.outcomeMessage(outcome)).toBe(
         translations[language].FolderDeletion.CleanupPending,
       );
-      expect(
-        host.outcomeMessage({ ...outcome, code: "constructor" }),
-      ).toBe(translations[language].FolderDeletion.Stopped);
+      // The alert already says that the deletion stopped, so no reason repeats it.
+      for (const code of [undefined, "FOLDER_DELETE_STOPPED", "constructor"])
+        expect(host.outcomeMessage({ ...outcome, code })).toBe("");
     });
   });
 }
