@@ -83,6 +83,7 @@ import { NoticeRepeater } from "./notice-repeater";
 import { returnFocus } from "./focus-return";
 import { TabList } from "./tab-list";
 import { AppHeader } from "./app-header";
+import { webAddress } from "./web-address";
 export interface Action {
   id: string;
   label: string;
@@ -1410,6 +1411,11 @@ export class Workspace {
   publicLink(r: Resource): string | undefined {
     return offeredInOpenView(r) ? this.openView(r) : undefined;
   }
+  // A DOI is a link only when it is a web address. Anything else, such as a bare DOI, a relative
+  // path or a mailto: address, is shown as text.
+  doiLink(r: Resource): string | undefined {
+    return webAddress(r.doi);
+  }
   async act(id: string, r: Resource) {
     this.menuTrigger?.focus();
     this.menu.set(null);
@@ -1425,7 +1431,7 @@ export class Workspace {
         return;
       }
       if (id === "openview") {
-        window.open(this.openView(r), "_blank", "noopener");
+        window.open(this.openView(r), "_blank", "noopener,noreferrer");
         return;
       }
       this.dialog.set({ action: id, resource: r, folder: this.folder });

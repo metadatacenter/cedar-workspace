@@ -483,7 +483,7 @@ describe("Angular Workspace", () => {
         expect(link.getAttribute("href")).toBe(`https://openview.example/templates/${uuid}`);
         expect(link.textContent?.trim()).toBe(link.getAttribute("href"));
         expect(link.target).toBe("_blank");
-        expect(link.rel).toBe("noopener");
+        expect(link.rel).toBe("noopener noreferrer");
       });
     }
     it("is absent where the deployment does not run OpenView", async () => {
@@ -579,7 +579,46 @@ describe("Angular Workspace", () => {
       expect(link.querySelector("svg")?.getAttribute("data-cedar-icon")).toBe("external");
       expect(link.getAttribute("href")).toBe(f.componentInstance.openView(selected));
       expect(link.target).toBe("_blank");
-      expect(link.rel).toBe("noopener");
+      expect(link.rel).toBe("noopener noreferrer");
+    });
+    it("opens OpenView from the menu with neither opener nor referrer", async () => {
+      const f = await render();
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      try {
+        const selected: Resource = { ...template, isOpen: true, pathInfo: [folder, template] };
+        await f.componentInstance.act("openview", selected);
+        expect(open).toHaveBeenCalledWith(
+          f.componentInstance.openView(selected),
+          "_blank",
+          "noopener,noreferrer",
+        );
+      } finally {
+        open.mockRestore();
+      }
+    });
+    it.each([
+      ["https://doi.org/10.1234/abc", "https://doi.org/10.1234/abc"],
+      ["10.1234/abc", null],
+      ["/logout", null],
+      ["mailto:someone@example.org", null],
+      ["javascript:alert(1)", null],
+    ])("links the DOI %s only when it is a web address", async (doi, href) => {
+      const f = await render();
+      f.componentInstance.selected.set({ ...template, doi, pathInfo: [folder, template] });
+      f.detectChanges();
+      const section = [...host(f).querySelectorAll(".info-section")].find(
+        (s) => s.querySelector(".description-heading")?.textContent?.trim() === "DOI",
+      );
+      expect(section?.textContent).toContain(doi);
+      const link = section?.querySelector("a");
+      if (href === null) {
+        expect(link).toBeNull();
+        return;
+      }
+      const anchor = instance(link, HTMLAnchorElement, "DOI link");
+      expect(anchor.getAttribute("href")).toBe(href);
+      expect(anchor.target).toBe("_blank");
+      expect(anchor.rel).toBe("noopener noreferrer");
     });
   });
   it("exposes the artifact action set and gates it using the server capabilities", () => {

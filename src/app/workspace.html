@@ -430,7 +430,7 @@
               @if(offeredInOpenView(r)){<a
                 [href]="openView(r)"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 [attr.aria-label]="'Dashboard.OpenInOpenView' | translate"
                 [attr.aria-describedby]="'resource-name-' + row"
                 [attr.tabindex]="rowControlTabindex(r)"
@@ -699,7 +699,7 @@
     } @if(r.doi){
     <section class="info-section">
       <div class="description-heading">{{'Dashboard.Doi' | translate}}</div>
-      <a [href]="r.doi" target="_blank" rel="noopener">{{r.doi}}</a>
+      @if(doiLink(r); as doi){<a [href]="doi" target="_blank" rel="noopener noreferrer">{{r.doi}}</a>} @else {{{r.doi}}}
     </section>
     } @if(r.numberOfInstances!==undefined || instances().length){
     <section class="info-section instances-section">
@@ -780,12 +780,12 @@
         {{'Dashboard.OpenView' | translate}}
       </div>
       <div class="detail-with-copy">
-        <a [href]="openViewLink" target="_blank" rel="noopener">{{openViewLink}}</a>
+        <a [href]="openViewLink" target="_blank" rel="noopener noreferrer">{{openViewLink}}</a>
         <a
           class="detail-action"
           [href]="openViewLink"
           target="_blank"
-          rel="noopener"
+          rel="noopener noreferrer"
           [attr.aria-label]="'Dashboard.OpenInOpenView' | translate"
           aria-describedby="information-name"
           [cedarTooltip]="'Dashboard.OpenInOpenView' | translate"
