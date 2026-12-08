@@ -167,11 +167,17 @@ test("staging preserves the served entry when a build lacks its entry document",
       await readFile(join(dir, "app/workspace-build/index.html"), "utf8"),
       "previous working entry",
     );
+    await assert.rejects(readFile(join(dir, "app/index.html")), { code: "ENOENT" });
     await writeFile(
       join(dir, ".workspace-build/index.html"),
       '<script src="main-new.js"></script>',
     );
     execFileSync(process.execPath, [join(dir, "tools/stage-workspace.mjs")]);
+    // Every route is served the entry document itself.
+    assert.equal(
+      await readFile(join(dir, "app/index.html"), "utf8"),
+      '<script src="main-new.js"></script>',
+    );
     assert.equal(
       await readFile(join(dir, "app/workspace-build/main-new.js"), "utf8"),
       "new asset",
@@ -355,15 +361,17 @@ test("installed lock and packed source contain no retired runtime or vendor tree
     files.filter((file) => /^app\/config\/[^/]+$/.test(file)),
     [],
   );
+  // Staging publishes the entry document; a package carries none of its own.
+  assert.ok(!files.includes("app/index.html"));
   for (const required of [
     "src/main.ts",
     "src/index.html",
     "angular.json",
     "tools/workspace.mjs",
     "app/config/src/embeddable-editor-config.json",
-    "app/index.html",
     "app/scripts/handlers/KeycloakUserHandler.js",
     "app/silent-check-sso.html",
+    "app/silent-check-sso.js",
     "app/img/cedar-logo-main.png",
   ])
     assert.ok(files.includes(required), required);

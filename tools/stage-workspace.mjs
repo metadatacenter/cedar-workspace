@@ -1,4 +1,6 @@
 // Publish assets before their entry document. A failed build leaves the served app intact.
+// The entry document is published twice: in the build's directory, and as app/index.html, the
+// document a server returns for every route. Each is replaced atomically.
 // Staging keeps the build it replaces, so a page opened before the swap can still load that build's
 // lazy chunks, and removes every older file. Each staging records its own files for the next one.
 import {cp, mkdir, readdir, rename, copyFile, rm, readFile, writeFile, stat, rmdir} from 'node:fs/promises';
@@ -43,9 +45,11 @@ for(const entry of await readdir(source)){
   await cp(new URL(entry,source),new URL(entry,destination),{recursive:true});
 }
 await rm(new URL(statistics,destination),{force:true});
-const entry=`index.${process.pid}.next.html`;
-await copyFile(new URL('index.html',source),new URL(entry,destination));
-await rename(new URL(entry,destination),new URL('index.html',destination));
+for(const directory of [destination,new URL('../',destination)]){
+  const entry=`index.${process.pid}.next.html`;
+  await copyFile(new URL('index.html',source),new URL(entry,directory));
+  await rename(new URL(entry,directory),new URL('index.html',directory));
+}
 if(previous)await prune(new Set([...built,...previous,record]));
 const listing=`${record}.${process.pid}.next`;
 await writeFile(new URL(listing,destination),JSON.stringify(built.sort(),null,1)+'\n');

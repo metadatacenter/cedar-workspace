@@ -2,6 +2,15 @@
 <html spellcheck="false" lang="en">
   <head>
     <meta charset="utf-8" />
+    <!--
+      Scripts come from Workspace's own origin, and Google Analytics where a deployment configures it.
+      No inline script or event handler runs. CEE evaluates field patterns in a worker it starts from
+      a blob: address. The policy travels with the document, so every host that serves it applies it.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="script-src 'self' https://www.googletagmanager.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'"
+    />
     <title>CEDAR Workspace</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
