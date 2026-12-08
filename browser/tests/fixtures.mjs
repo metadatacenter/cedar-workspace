@@ -224,7 +224,9 @@ export const test = base.extend({
             user: member.user["@id"] === owner["@id"] ? owner : collaborator,
           }));
         body = { users: state.members };
-      } else if (path.endsWith("/groups/team")) body = group;
+      } else if (path.endsWith("/groups/team")) {
+        body = request.method() === "PUT" ? { ...group, ...request.postDataJSON() } : group;
+      }
       else if (path.endsWith("/groups"))
         body = request.method() === "POST" ? group : { groups: [group] };
       else if (path.endsWith("/users")) body = { users: [owner, collaborator] };
