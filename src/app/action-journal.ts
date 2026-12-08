@@ -68,6 +68,13 @@ export function readActionJournal(
   return value;
 }
 
+/**
+ * Closing a dialog forgets its entry unless the action's outcome is unknown, and the tab's storage ends
+ * with the tab. Nothing caps or prunes the entries. Every entry left records an action whose outcome
+ * is unknown, or the values of one that was refused before a reload. Deleting the first lets a repeat
+ * create a second item, and deleting the second loses what was entered. When the browser refuses an
+ * entry, the dialog says so.
+ */
 export class ActionJournalStore {
   constructor(
     readonly scope: string,

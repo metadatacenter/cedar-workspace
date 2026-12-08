@@ -140,6 +140,12 @@ function validCreation(
         typeof attempt.needsElementIds === "boolean")
   );
 }
+/**
+ * The tab keeps a draft until the page that wrote it clears it, and the tab's storage ends with the
+ * tab. Nothing caps or prunes the drafts. Every draft left holds edits not yet saved or a save whose
+ * outcome is unknown. Deleting the first loses work, and deleting the second lets a repeat create a
+ * second instance. When the browser refuses a draft, the editor says so.
+ */
 export class MetadataDraftStore {
   constructor(
     readonly scope: string,
