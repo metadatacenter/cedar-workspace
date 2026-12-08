@@ -117,7 +117,17 @@ describe("Recovery draft reading", () => {
     ["another editor draft format", { draft: { format: "other", version: 1 } }],
     [
       "another editor draft version",
-      { draft: { format: "cedar-cee-draft", version: 2 } },
+      { draft: { format: "cedar-cee-draft", version: 3 } },
+    ],
+    [
+      "a v2 editor draft without opaque state",
+      {
+        draft: {
+          format: "cedar-cee-draft",
+          version: 2,
+          hasUnfinishedDrafts: false,
+        },
+      },
     ],
     ["a name that is not text", { name: 1 }],
     ["a baseline that is not text", { baseline: {} }],
