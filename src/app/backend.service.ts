@@ -7,6 +7,7 @@ import { I18n } from "./i18n";
 import { ServerText } from "./server-text";
 import { Config, Resource, collections } from "./resource";
 import { useDeploymentApi } from "./resource-address";
+import { forgetRetainedWork } from "./retained-work";
 interface Auth {
   initUserHandler(ok: (authenticated: boolean) => void, fail: (error?: unknown) => void): void;
   refreshToken(seconds: number, ok: () => void, fail: () => void): void;
@@ -87,6 +88,9 @@ export class Backend {
   private auth!: Auth;
   private refresh?: { forced: boolean; done: Promise<void> };
   private readonly session = crypto.randomUUID();
+  // Every request is made under this signal. Signing out aborts it, so the requests under way end and
+  // none starts for the account that is leaving. A sign-out that fails replaces it.
+  private visit = new AbortController();
   private initialization?: Promise<boolean>;
   private authentication?: Promise<boolean>;
   private authenticate() {
@@ -96,10 +100,19 @@ export class Backend {
     }));
   }
   init(): Promise<boolean> {
-    return (this.initialization ||= this.initialize().catch((error) => {
-      this.initialization = undefined;
-      throw error;
-    }));
+    // A visitor who is not signed in has been sent to sign in. The next call sends them again rather
+    // than settling for this answer, in case that redirect did not happen.
+    const initialization = (this.initialization ||= this.initialize().then(
+      (ready) => {
+        if (!ready && this.initialization === initialization) this.initialization = undefined;
+        return ready;
+      },
+      (error) => {
+        if (this.initialization === initialization) this.initialization = undefined;
+        throw error;
+      },
+    ));
+    return initialization;
   }
   private async initializeAuth() {
     const response = await fetch("/config/url-service.conf.json", {
@@ -130,11 +143,28 @@ export class Backend {
     ).data;
     return true;
   }
+  /**
+   * Sign out. Before the sign-out is sent, the tab forgets the drafts and dialog actions it kept and
+   * the API keys the profile holds, and every request under way ends. A sign-out that fails leaves the
+   * person signed in, with none of that restored.
+   */
   async logout() {
-    if (await this.authenticate()) {
-      await this.auth.doLogout({ redirectUri: location.origin + "/" });
-    } else {
-      location.assign(location.origin + "/");
+    this.visit.abort();
+    if (this.profile) this.profile.apiKeys = undefined;
+    try {
+      forgetRetainedWork(sessionStorage);
+    } catch {
+      // Storage the browser refuses to open holds nothing to forget.
+    }
+    try {
+      if (await this.authenticate()) {
+        await this.auth.doLogout({ redirectUri: location.origin + "/" });
+      } else {
+        location.assign(location.origin + "/");
+      }
+    } catch (error) {
+      this.visit = new AbortController();
+      throw error;
     }
   }
   get monitoringAllowed() {
@@ -184,6 +214,10 @@ export class Backend {
     ].map((base) => new URL(base).origin);
     if (!allowed.includes(new URL(url).origin))
       throw new Error(this.i18n.t("Errors.UntrustedDestination"));
+    const under = signal
+      ? AbortSignal.any([signal, this.visit.signal])
+      : this.visit.signal;
+    under.throwIfAborted();
     await this.renew(30);
     for (let attempt = 0; attempt < 2; attempt++) {
       const headers: Record<string, string> = {
@@ -193,16 +227,18 @@ export class Backend {
       };
       if (body !== undefined) headers["Content-Type"] = "application/json";
       if (etag) headers["If-Match"] = etag;
-      signal?.throwIfAborted();
+      under.throwIfAborted();
       let response: Response;
       try {
         response = await fetch(url, {
           method,
           headers,
-          ...(signal ? { signal } : {}),
+          signal: under,
           body: body === undefined ? undefined : JsonSourcePolicy.stringify(body),
         });
       } catch {
+        // An aborted request throws the reason it was aborted, not a report of an unreachable server.
+        under.throwIfAborted();
         // No answer arrived. The browser's own wording, "Failed to fetch", is English whatever
         // language Workspace speaks, and says nothing a person can act on.
         throw new HttpError(0, this.i18n.t("Errors.Unreachable"));

@@ -1,5 +1,6 @@
 import { Collection, mintedResourceId } from "./resource-address";
 import type { Version } from "./version-picker";
+import { actionJournalPrefix } from "./retained-work";
 
 /**
  * These dialog actions carry no revision. A lost reply leaves their outcome unknown, and only a lookup
@@ -74,7 +75,7 @@ export class ActionJournalStore {
     private readonly storage: Storage,
   ) {}
   private get key() {
-    return "cedar.action.journal:" + this.scope;
+    return actionJournalPrefix + this.scope;
   }
   read(collection: Collection | null): ActionJournal | null {
     const text = this.storage.getItem(this.key);

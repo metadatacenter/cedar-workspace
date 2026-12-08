@@ -59,7 +59,7 @@ describe("Authorized backend", () => {
     const pending = api.report({ "@id": "id", resourceType: "template" }, controller.signal);
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
     controller.abort();
-    await expect(pending).rejects.toMatchObject({ status: 0 });
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     fetcher.mockRejectedValue(new TypeError("CORS failure"));
     await expect(api.report({ "@id": "id", resourceType: "template" })).rejects.toMatchObject({ status: 0 });
   });
