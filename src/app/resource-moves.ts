@@ -70,8 +70,9 @@ export class ResourceMoves {
             this.name(resource) + ": " + this.i18n.t("Explorer.MoveDenied"),
           );
         const path = report.pathInfo;
+        const resourceId = resourceSelector(resource["@id"]);
         const parent = knownPath(path)
-          ? path.filter((p) => p["@id"] !== resource["@id"]).at(-1)?.["@id"]
+          ? path.filter((p) => resourceSelector(p["@id"]) !== resourceId).at(-1)?.["@id"]
           : undefined;
         if (!parent)
           throw new Error(
@@ -82,7 +83,8 @@ export class ResourceMoves {
         const snapshot = await this.api.snapshot(resource);
         if (
           !record(snapshot.data) ||
-          snapshot.data["@id"] !== resource["@id"]
+          typeof snapshot.data["@id"] !== "string" ||
+          resourceSelector(snapshot.data["@id"]) !== resourceId
         )
           throw new Error(
             this.name(resource) +
@@ -100,22 +102,27 @@ export class ResourceMoves {
         };
       }),
     );
-    const ids = new Set(resources.map((r) => r["@id"]));
-    const roots = prepared.filter(
-      ({ resource, report }) =>
-        !report.pathInfo?.some(
-          (p) => p["@id"] !== resource["@id"] && ids.has(p["@id"]),
-        ),
-    );
+    const ids = new Set(resources.map((r) => resourceSelector(r["@id"])));
+    const roots = prepared.filter(({ resource, report }) => {
+      const resourceId = resourceSelector(resource["@id"]);
+      return !report.pathInfo?.some((p) => {
+        const id = resourceSelector(p["@id"]);
+        return id !== resourceId && ids.has(id);
+      });
+    });
     // The selected items inside a root move with it, and stay behind with it.
-    const within = (root: Resource) =>
-      prepared
+    const within = (root: Resource) => {
+      const rootId = resourceSelector(root["@id"]);
+      return prepared
         .filter(
           (p) =>
-            p.resource["@id"] !== root["@id"] &&
-            p.report.pathInfo?.some((parent) => parent["@id"] === root["@id"]),
+            resourceSelector(p.resource["@id"]) !== rootId &&
+            p.report.pathInfo?.some(
+              (parent) => resourceSelector(parent["@id"]) === rootId,
+            ),
         )
         .map((p) => p.resource);
+    };
     const fail = (root: Resource, message: string) => {
       for (const resource of [root, ...within(root)])
         failed.push({ resource, message });

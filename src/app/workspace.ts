@@ -723,6 +723,7 @@ export class Workspace {
    * one selected now, as when a link in the Info panel opens an artifact kept elsewhere.
    * The Info panel comes back on the tab it was left on.
    */
+  private returnBase?: { href: string; originAndPath: string; hash: string; params: string[] };
   private returnHere(opened?: Resource) {
     const listed =
       opened && this.rowIdSet().has(opened["@id"]) ? opened : undefined;
@@ -730,17 +731,36 @@ export class Workspace {
     const keep = listed ?? (selection.length === 1 ? selection[0] : undefined);
     // The query is edited as text: URLSearchParams would re-encode every other
     // parameter, so the way back would no longer be the address the router wrote.
-    const url = new URL(location.href);
-    const params = url.search
-      .slice(1)
-      .split("&")
-      .filter((param) => param && ![SELECTED_PARAM, TAB_PARAM].includes(param.split("=", 1)[0] ?? ""));
-    if (keep) {
-      params.push(SELECTED_PARAM + "=" + encodeURIComponent(resourceSelector(keep["@id"])));
-      if (this.tab !== "info") params.push(TAB_PARAM + "=" + this.tab);
+    const href = location.href;
+    if (this.returnBase?.href !== href) {
+      const url = new URL(href);
+      this.returnBase = {
+        href,
+        originAndPath: url.origin + url.pathname,
+        hash: url.hash,
+        params: url.search
+          .slice(1)
+          .split("&")
+          .filter(
+            (param) =>
+              param &&
+              ![SELECTED_PARAM, TAB_PARAM].includes(param.split("=", 1)[0] ?? ""),
+          ),
+      };
     }
-    url.search = params.join("&");
-    return url.toString();
+    const params = keep
+      ? [
+          ...this.returnBase.params,
+          SELECTED_PARAM + "=" + encodeURIComponent(resourceSelector(keep["@id"])),
+          ...(this.tab !== "info" ? [TAB_PARAM + "=" + this.tab] : []),
+        ]
+      : this.returnBase.params;
+    const query = params.join("&");
+    return (
+      this.returnBase.originAndPath +
+      (query ? "?" + query : "") +
+      this.returnBase.hash
+    );
   }
   /**
    * Name the selected artifact in the history entry a link inside the Workspace leaves.
@@ -1212,10 +1232,31 @@ export class Workspace {
       if (operation.current() && owner.current() && this.menu() === r["@id"]) this.fail(e);
     }
   }
+  private navQueryCache?: {
+    key: string;
+    base: Record<string, string | null>;
+    entries: Map<string, Record<string, string | null>>;
+  };
   navigationQuery(destination: Record<string, string> = {}) {
     // The listing preferences go wherever a link inside the Workspace goes. Location, search and
     // paging do not.
-    return { ...preferenceQuery(this.preferences()), ...destination };
+    const baseKey = `${this.params.toString()}\0${this.grid() ? "g" : "l"}`;
+    if (this.navQueryCache?.key !== baseKey) {
+      this.navQueryCache = {
+        key: baseKey,
+        base: preferenceQuery(this.preferences()),
+        entries: new Map(),
+      };
+    }
+    const destKeys = Object.keys(destination);
+    if (!destKeys.length) return this.navQueryCache.base;
+    const destKey = destKeys.map((k) => `${k}=${destination[k]}`).join("&");
+    let cached = this.navQueryCache.entries.get(destKey);
+    if (!cached) {
+      cached = { ...this.navQueryCache.base, ...destination };
+      this.navQueryCache.entries.set(destKey, cached);
+    }
+    return cached;
   }
   /** The listing preferences the address names. */
   private preferences(): ListingPreferences {

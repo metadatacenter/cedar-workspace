@@ -1176,6 +1176,26 @@ describe("Modern metadata host", () => {
     expect(put?.[0]).toBe("/template-instances/instance-b");
     expect(put?.[3]).toBe('"eb1"');
   });
+  it("preserves stamped pav:createdOn and pav:createdBy on subsequent updates in the same session", async () => {
+    await host.ngAfterViewInit();
+    api.request.mockReset();
+    api.request.mockImplementation(async (_path, _method, body) => ({
+      data: {
+        "@id": created(body),
+        "pav:createdOn": "2026-12-07T00:00:00Z",
+        "pav:createdBy": "https://metadatacenter.org/users/owner",
+      },
+      etag: '"c1"',
+    }));
+    await host.save();
+    host.name = "Second save";
+    host.changed();
+    await host.save();
+    const secondPut = api.request.mock.calls.filter(([, method]) => method === "PUT")[1];
+    const body = jsonObject(secondPut?.[2], "second save body");
+    expect(body["pav:createdOn"]).toBe("2026-12-07T00:00:00Z");
+    expect(body["pav:createdBy"]).toBe("https://metadatacenter.org/users/owner");
+  });
   it.each([
     "https://evil.example/dashboard",
     "//evil.example/dashboard",

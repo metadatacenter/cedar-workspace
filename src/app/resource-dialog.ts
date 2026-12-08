@@ -794,13 +794,16 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     if (!entry) return;
-    if ((this.identity || this.journal || this.sentVersion) && !entry.uncertain) return;
+    const hadLocalAttempt = !!(this.identity || this.journal || this.sentVersion);
+    if (this.journal) this.forget();
     this.journal = store;
     this.identity = entry.id;
-    this.sentVersion = entry.values.version;
-    this.name = entry.values.name;
-    this.description = entry.values.description;
-    this.version = entry.values.version;
+    if (entry.uncertain || !hadLocalAttempt) {
+      this.sentVersion = entry.values.version;
+      this.name = entry.values.name;
+      this.description = entry.values.description;
+      this.version = entry.values.version;
+    }
     if (entry.uncertain) {
       this.reloadRequired.set(true);
       this.inspectionRequired.set(true);

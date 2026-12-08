@@ -258,6 +258,43 @@ describe("Permissions dialog", () => {
     expect(host.canManage).toBe(false);
     expect(host.canTransfer).toBe(false);
   });
+  it("allows ownership transfer self-demotion when no revision is returned", async () => {
+    host.permissions.set({
+      ...initial,
+      userPermissions: [{ user, role: "viewer" }],
+    });
+    api.request.mockResolvedValue({
+      data: { ...initial, owner: user, userPermissions: [] },
+    });
+    api.report.mockResolvedValue({
+      data: {
+        ...resource,
+        currentUserPermissions: { capabilities: ["readResource"] },
+      },
+    });
+    await host.transfer(defined(host.grants[0], "grant 0"));
+    expect(host.error()).toBe("");
+    expect(host.canManage).toBe(false);
+    expect(host.canTransfer).toBe(false);
+  });
+  it("closes an open native dialog before restoring focus on destroy", () => {
+    const order: string[] = [];
+    const trigger = document.createElement("button");
+    document.body.append(trigger);
+    vi.spyOn(trigger, "focus").mockImplementation(() => {
+      order.push("focus");
+    });
+    const dialog = document.createElement("dialog");
+    Object.defineProperty(dialog, "open", { value: true, configurable: true });
+    dialog.close = vi.fn(() => {
+      order.push("close");
+    });
+    host["originalFocus"] = trigger;
+    host.dialog = { nativeElement: dialog };
+    host.ngOnDestroy();
+    expect(order).toEqual(["close", "focus"]);
+    trigger.remove();
+  });
   it("retains Everyone's special identity when permission extracts omit the flag", async () => {
     host.permissions.set({
       ...initial,

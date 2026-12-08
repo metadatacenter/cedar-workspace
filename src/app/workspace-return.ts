@@ -1,10 +1,11 @@
-import { Component, EventEmitter, Input, Output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Icon } from "./icon";
 
 /** A shared visual control; editors retain their guarded navigation behavior. */
 @Component({
   selector: "cedar-workspace-return",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, TranslatePipe],
   template: `
     @if (guarded) {

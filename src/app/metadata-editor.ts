@@ -1294,6 +1294,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       if (this.saved) {
         const savedId = this.saved["@id"];
         if (savedId !== undefined) metadata["@id"] = savedId;
+        for (const key of ["pav:createdOn", "pav:createdBy"] as const) {
+          const stamped = this.saved[key];
+          if (stamped !== undefined && stamped !== null) metadata[key] = stamped;
+        }
         path =
           "/template-instances/" +
           encodeURIComponent(resourcePathId(String(this.saved["@id"])));

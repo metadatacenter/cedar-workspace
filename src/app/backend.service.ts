@@ -306,13 +306,16 @@ export class Backend {
     etag?: string | null,
     signal?: AbortSignal,
   ): Promise<Reply<T>> {
+    const under = signal
+      ? AbortSignal.any([signal, this.visit.signal])
+      : this.visit.signal;
     const response = await this.raw(path, method, body, etag, "application/json", signal);
     let text: string;
     try {
       text = await response.text();
     } catch {
-      // The connection dropped, or the request was cancelled, after the status arrived and before
-      // the body did. Neither answer arrived whole, so this fails as a request that got none.
+      under.throwIfAborted();
+      // The connection dropped after the status arrived and before the body did.
       throw new HttpError(0, this.i18n.t("Errors.Unreachable"));
     }
     let data: T;

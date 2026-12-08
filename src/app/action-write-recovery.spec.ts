@@ -539,6 +539,13 @@ describe("dialog actions settled by a lookup", () => {
     expect(host.reloadRequired()).toBe(false);
     await host.browse("elsewhere");
     expect(host.inspectionRequired()).toBe(true);
+    // Adopting the destination's unresolved record clears the earlier refused destination's entry.
+    expect(
+      sessionStorage.getItem(
+        "cedar.action.journal:" +
+          JSON.stringify(["https://resource.example", "owner", "copy", "item", "home"]),
+      ),
+    ).toBeNull();
     const saved = vi.fn();
     host.saved.subscribe(saved);
     await host.settle();

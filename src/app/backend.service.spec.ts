@@ -70,6 +70,19 @@ describe("Authorized backend", () => {
     expect(failure).toBeInstanceOf(HttpError);
     expect(failure).toMatchObject({ status: 0, message: api["i18n"].t("Errors.Unreachable") });
   });
+  it("propagates AbortError when cancelled while reading the response body", async () => {
+    const controller = new AbortController();
+    const body = new ReadableStream({
+      start(stream) {
+        controller.signal.addEventListener("abort", () => stream.error(controller.signal.reason), { once: true });
+      },
+    });
+    fetcher.mockResolvedValue(new Response(body, { status: 200 }));
+    const pending = api.request("/templates/id", "GET", undefined, undefined, controller.signal);
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  });
   it("preserves source numbers from the HTTP response through the next write", async () => {
     const source = '{"N":9007199254740993,"D":0.10000000000000001}';
     fetcher.mockImplementation(() => Promise.resolve(new Response(source)));

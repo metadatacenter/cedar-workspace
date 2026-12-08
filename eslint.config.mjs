@@ -27,7 +27,15 @@ import angular from "angular-eslint";
 
 export default tseslint.config(
   {
-    ignores: [".angular/**", ".workspace-build/**", "app/**", "browser/**", "node_modules/**"],
+    ignores: [
+      ".angular/**",
+      ".workspace-build/**",
+      "app/**",
+      "browser/node_modules/**",
+      "browser/playwright-report/**",
+      "browser/test-results/**",
+      "node_modules/**",
+    ],
   },
   {
     files: ["src/**/*.ts"],
@@ -50,7 +58,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["tools/**/*.mjs"],
+    files: ["tools/**/*.mjs", "browser/**/*.mjs"],
     rules: {
       "no-eval": "error",
       "no-implied-eval": "error",
