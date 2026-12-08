@@ -294,6 +294,7 @@
     "DiscardChanges": "Discard unsaved changes?",
     "NoRevision": "No concurrency validator was returned. Reopen this dialog before saving.",
     "UnknownAction": "Unknown action.",
+    "JournalStorageFailed": "The browser could not keep a record of this action. Keep this dialog open until the action is complete.",
     "NameRequired": "Enter a name.",
     "ChoosePublicationVersion": "Please select the publication version.",
     "VersionAfter": "Use a version later than {{version}}.",

@@ -346,7 +346,7 @@ describe("the Retry control of an action whose outcome is unknown", () => {
       Object.defineProperty(HTMLDialogElement.prototype, "showModal", original);
     else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
   });
-  it("appears only while a new folder's outcome is unknown, and the status names it", async () => {
+  async function openNewFolder() {
     const request = vi.fn<Request>();
     TestBed.configureTestingModule({
       providers: [
@@ -376,6 +376,10 @@ describe("the Retry control of an action whose outcome is unknown", () => {
       );
     const submit = () =>
       instance(page.querySelector("button[type=submit]"), HTMLButtonElement, "submit button");
+    return { request, fixture, page, retry, submit };
+  }
+  it("appears only while a new folder's outcome is unknown, and the status names it", async () => {
+    const { request, fixture, page, retry, submit } = await openNewFolder();
     expect(retry()).toHaveLength(0);
     expect(page.textContent).not.toContain("Use Retry");
     fixture.componentInstance.name = "Results";
@@ -399,6 +403,36 @@ describe("the Retry control of an action whose outcome is unknown", () => {
     );
     expect(page.textContent).not.toContain("Use Retry");
     expect(submit().disabled).toBe(false);
+    fixture.destroy();
+  });
+  it("says so while the browser cannot keep the record of an action whose outcome is unknown", async () => {
+    const { request, fixture, page, retry } = await openNewFolder();
+    const warning =
+      "The browser could not keep a record of this action. Keep this dialog open until the action is complete.";
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    });
+    fixture.componentInstance.name = "Results";
+    request.mockRejectedValueOnce(new HttpError(0, "No reply"));
+    try {
+      await fixture.componentInstance.submit();
+    } finally {
+      setItem.mockRestore();
+    }
+    fixture.detectChanges();
+    expect(retry()).toHaveLength(1);
+    expect([...page.querySelectorAll("[role=alert]")].map((alert) => alert.textContent?.trim())).toContain(
+      warning,
+    );
+    // The lookup finds nothing, and the browser keeps the record it now writes.
+    request.mockRejectedValueOnce(new HttpError(404, "Not found"));
+    defined(retry()[0], "Retry control").click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(retry()).toHaveLength(0);
+    });
+    expect(page.textContent).not.toContain(warning);
+    expect(sessionStorage.length).toBe(1);
     fixture.destroy();
   });
   it("sends the copy's identity with Copy", async () => {

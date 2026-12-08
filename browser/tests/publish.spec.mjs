@@ -68,3 +68,38 @@ test("Create Draft asks only for a version and a destination, and checks the ver
   await expect(page.locator(".confirmation-dialog")).toHaveCount(0);
   expect(api.requests.filter((request) => request.method !== "GET")).toEqual([]);
 });
+
+// A reload loses what a dialog keeps only in memory. When the browser refuses the record of an action
+// whose reply is lost, the dialog says so, and it says nothing while the browser keeps the record.
+for (const refused of [false, true])
+  test(`Publish with a lost reply ${refused ? "warns when the browser refuses its record" : "keeps its record without a warning"}`, async ({ page, api }) => {
+    await page.route("**/templates/template/report", (route) =>
+      route.fulfill({ json: { ...resource, "pav:version": "0.0.1" } }),
+    );
+    await page.route("**/templates/template/publication", (route) => route.abort("failed"));
+    if (refused)
+      await page.addInitScript(() => {
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (String(key).startsWith("cedar.action.journal:"))
+            throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+          return setItem.call(this, key, value);
+        };
+      });
+    await dashboard(page);
+    await page.getByRole("button", { name: "Actions for Study metadata" }).click();
+    await page.locator(".resource-menu").getByRole("button", { name: "Publish", exact: true }).click();
+    const dialog = page.locator("dialog[open]");
+    await dialog.getByRole("button", { name: "Ok", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+    const warning = dialog.getByText(
+      "The browser could not keep a record of this action. Keep this dialog open until the action is complete.",
+      { exact: true },
+    );
+    await expect(warning).toHaveCount(refused ? 1 : 0);
+    if (refused) await expect(warning).toHaveAttribute("role", "alert");
+    const kept = await page.evaluate(() =>
+      Object.keys(sessionStorage).filter((key) => key.startsWith("cedar.action.journal:")).length,
+    );
+    expect(kept).toBe(refused ? 0 : 1);
+  });

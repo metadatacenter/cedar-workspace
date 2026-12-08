@@ -126,6 +126,8 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   }
   private readonly injector = inject(Injector);
   readonly error = signal("");
+  /** The browser refused the last record of this action, which a reload would then lose. */
+  readonly journalStorageError = signal(false);
   readonly folders = signal<Resource[]>([]);
   readonly path = signal<Resource[]>([]);
   submitted = false;
@@ -763,13 +765,17 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         },
         uncertain,
       });
-    } catch {}
+      this.journalStorageError.set(false);
+    } catch {
+      this.journalStorageError.set(true);
+    }
   }
   private forget() {
     try {
       this.journal?.clear();
     } catch {}
     this.journal = undefined;
+    this.journalStorageError.set(false);
   }
   // A dialog takes up the entry for its action, item and destination: the identity, the values, and
   // whether the outcome is still unknown. A dialog that has sent nothing takes up any entry. One that

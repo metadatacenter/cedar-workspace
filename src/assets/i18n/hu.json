@@ -294,6 +294,7 @@
     "DiscardChanges": "Elveti a nem mentett módosításokat?",
     "NoRevision": "A szerver nem küldött egyidejűség-ellenőrző azonosítót. Mentés előtt nyissa meg újra ezt a párbeszédablakot.",
     "UnknownAction": "Ismeretlen művelet.",
+    "JournalStorageFailed": "A böngésző nem tudta megőrizni a művelet nyilvántartását. Tartsa nyitva ezt a párbeszédablakot, amíg a művelet be nem fejeződik.",
     "NameRequired": "Adjon meg egy nevet.",
     "ChoosePublicationVersion": "Kérjük, válassza ki a közzététel verzióját.",
     "VersionAfter": "Adjon meg a(z) {{version}} verziónál későbbi verziót.",
