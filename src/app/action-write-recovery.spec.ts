@@ -253,6 +253,19 @@ describe("dialog actions settled by a lookup", () => {
       });
   }
 
+  it("publish: a lookup that finds the item gone says so", async () => {
+    const m = actionRig("publish");
+    const host = await m.open();
+    await host.submit();
+    m.world.lookup = 404;
+    await host.settle();
+    expect(host.error()).toBe("This item no longer exists.");
+    expect(host.inspectionRequired()).toBe(true);
+    await host.submit();
+    expect(m.sent()).toHaveLength(1);
+    host.ngOnDestroy();
+  });
+
   for (const action of creating)
     for (const status of [412, 428]) {
       it(`${action}: an occupied identity (${status}) is checked again, never taken as failure`, async () => {

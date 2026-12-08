@@ -171,6 +171,8 @@ describe("Modern metadata host", () => {
       const form = cee.templateAndInstanceObject;
       recovery = true;
       await host.checkSaveStatus();
+      // The check has ended, whatever it found.
+      expect(host.state.report.find(op => op.scope === "recovery")?.status).not.toBe("pending");
       expect(cee.currentMetadata["Notes"]).toEqual({"@value": "Newer"});
       expect(cee.templateAndInstanceObject).toBe(form);
       expect(host.dirty()).toBe(true);
@@ -631,7 +633,8 @@ describe("Modern metadata host", () => {
       expect(host.error()).toContain("Saved, but");
       expect(host.state.reloadRequired()).toBe(true);
       expect(host.state.uncertainCreation()).toBe(false);
-      expect(host.canCheckSave()).toBe(false);
+      // The save stands, and a check of the stored instance can bind its identities.
+      expect(host.canCheckSave()).toBe(true);
       expect(host.dirty()).toBe(true);
       expect(cee.currentMetadata["Element"]).toEqual({"@id": null});
       expect(address).toHaveBeenCalledWith(expect.stringContaining(`/instances/edit/${id.split("/").at(-1)}?`), {replaceUrl:true});
@@ -639,6 +642,55 @@ describe("Modern metadata host", () => {
       const calls = api.request.mock.calls.length;
       await host.save();
       expect(api.request.mock.calls.length).toBe(calls);
+    },
+  );
+  it.each(["saved", "different content", "permission lost", "read failed"])(
+    "rechecks a create after failed identity readback: %s", async outcome => {
+      await host.ngAfterViewInit();
+      Object.assign(host, {template: {...template, properties: {Element: {
+        "@type": "https://schema.metadatacenter.org/core/TemplateElement", properties: {},
+      }}}});
+      cee.currentMetadata["Element"] = {"@id": null};
+      const snapshot = structuredClone(cee.currentMetadata);
+      const acknowledge = vi.fn<CeeSaveSnapshot["acknowledge"]>((stored) => {
+        const element = defined(stored["Element"], "stored element");
+        cee.currentMetadata["Element"] = element;
+        return {...snapshot, Element: element};
+      });
+      Object.assign(cee, {captureSave: () => ({metadata: snapshot, needsElementIds: true, acknowledge})});
+      let checking = false;
+      let stored: Record<string, unknown> = {};
+      let writes = 0;
+      api.request.mockImplementation(async (path, method = "GET", body) => {
+        if (method === "PUT") {
+          writes++;
+          stored = {...structuredClone(jsonObject(body, "written instance")), Element: {"@id": "urn:minted"}};
+          return {data: {"@id": created(body)}, etag: '"1"'};
+        }
+        if (path.endsWith("/report"))
+          return {data: {currentUserPermissions: {capabilities: outcome === "permission lost" ? [] : ["updateResource"]}}};
+        if (!checking || outcome === "read failed") throw new Error("Read unavailable");
+        return {data: {...stored, ...(outcome === "different content" ? {Notes: {"@value": "Other author"}} : {})}, etag: '"1"'};
+      });
+      host.changed(); await host.save();
+      expect(host.error()).toBe(
+        "Saved, but verification could not finish. Your current edits remain in the editor. Use Check save status before saving again.",
+      );
+      expect(host.canCheckSave()).toBe(true);
+      expect(host.state.reloadRequired()).toBe(true);
+      cee.currentMetadata["Notes"] = {"@value": "Newer input"}; host.changed();
+      checking = true; await host.checkSaveStatus();
+      expect(writes).toBe(1);
+      expect(cee.currentMetadata["Notes"]).toEqual({"@value": "Newer input"});
+      expect(host.dirty()).toBe(true);
+      expect(host.state.reloadRequired()).toBe(outcome !== "saved");
+      expect(host.canCheckSave()).toBe(outcome !== "saved");
+      expect(acknowledge).toHaveBeenCalledTimes(outcome === "saved" ? 1 : 0);
+      expect(cee.currentMetadata["Element"]).toEqual({"@id": outcome === "saved" ? "urn:minted" : null});
+      const calls = api.request.mock.calls.length;
+      await host.save();
+      expect(writes).toBe(outcome === "saved" ? 2 : 1);
+      if (outcome !== "saved") expect(api.request.mock.calls.length).toBe(calls);
     },
   );
   it.each(["saved", "old revision", "different content", "permission lost", "read failed"])(
@@ -984,8 +1036,11 @@ describe("Modern metadata host", () => {
     const reveal = vi.fn().mockResolvedValue(true);
     Object.defineProperty(cee, "reveal", { value: reveal });
     host.reveal(firstError);
+    // The fields an older report leaves out arrive with their empty values.
     expect(reveal).toHaveBeenCalledWith({
       ...cee.dataQualityReport.problems[1],
+      occurrences: [],
+      inputType: null,
       severity: "error",
     });
     api.request.mockClear();

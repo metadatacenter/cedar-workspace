@@ -96,10 +96,14 @@ describe("Conditional action dialogs", () => {
     expect(saved).not.toHaveBeenCalled();
     expect(api.snapshot).toHaveBeenCalledTimes(1);
   });
-  it("fails closed when the read omits an ETag", async () => {
-    api.snapshot.mockResolvedValue({ data: resource, etag: null });
+  it.each([
+    ["omits an ETag", { data: resource, etag: null }],
+    ["is of another item", { data: { ...resource, "@id": "https://repo.example.org/templates/other" }, etag: '"other"' }],
+  ])("fails closed as it opens when the read %s", async (_name, reply) => {
+    api.snapshot.mockResolvedValue(reply);
     const d = dialog();
     await d.load();
+    expect(d.error()).toContain("validator");
     await d.submit();
     expect(api.request).not.toHaveBeenCalled();
     expect(d.error()).toContain("validator");

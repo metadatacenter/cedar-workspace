@@ -594,9 +594,11 @@ test("metadata errors and nonblocking warnings share centered, expandable summar
     .screenshot({ path: testInfo.outputPath("metadata-problem-links.png") });
   await link.click();
   await warnings.getByRole("button", { name: "Title: A required value is missing." }).click();
+  // The fields an older report leaves out arrive with their empty values.
+  const empty = { occurrences: [], field: "", inputType: null };
   expect(await page.evaluate(() => window.__ceeReveals)).toEqual([
-    { path: ["Email"], code: "valueShape", message: "Enter a valid email.", severity: "error" },
-    { path: ["Title"], code: "required", message: "A value is required.", severity: "warning" },
+    { path: ["Email"], code: "valueShape", message: "Enter a valid email.", severity: "error", ...empty },
+    { path: ["Title"], code: "required", message: "A value is required.", severity: "warning", ...empty },
   ]);
   await expect(warnings).toHaveCSS("color", "rgb(180, 83, 9)");
   await page.evaluate(() => {

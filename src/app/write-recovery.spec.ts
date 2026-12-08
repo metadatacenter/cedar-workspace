@@ -272,6 +272,7 @@ describe("a metadata create under a minted identity", () => {
       expect(m.host.error()).toBe(
         "The stored version could not be reconciled with your save. Your edits have been kept; saving remains blocked.",
       );
+      expect(m.host.state.report.find((op) => op.scope === "recovery")?.status).toBe("ready");
     } finally {
       m.host.ngOnDestroy();
     }

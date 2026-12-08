@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CeeJsonObject } from "cedar-embeddable-editor";
 import { MetadataState, metadataLocation } from "./metadata-state";
 import { defined } from "../testing/defined";
+import { ExactDecimal } from "./json-policy";
 
 const template: CeeJsonObject = {
   properties: {
@@ -165,10 +166,39 @@ describe("Metadata report", () => {
       {
         ...problem,
         occurrences: [0],
+        field: "",
+        inputType: null,
         displayMessage: "Shorten it",
         severity: "warning",
       },
     ]);
+  });
+  it("keeps an exact number a problem carries, as its own copy", () => {
+    const s = state();
+    const value = ExactDecimal.forValue("12345678901234567890.5");
+    s.observe({ ...report, problems: [{ ...problem, value }] }, "k");
+    const kept = defined(s.quality(), "quality report").problems[0]?.value;
+    expect(ExactDecimal.isExact(kept)).toBe(true);
+    expect(String(kept)).toBe(String(value));
+    expect(kept).not.toBe(value);
+  });
+  it("leaves out a problem value that is not JSON and keeps the report", () => {
+    const s = state();
+    s.observe({ ...report, problems: [{ ...problem, value: () => 1 }] }, "k");
+    const problems = defined(s.quality(), "quality report").problems;
+    expect(problems.map((p) => p.code)).toEqual(["maxLength"]);
+    expect(problems[0]).not.toHaveProperty("value");
+  });
+  it("gives the fields an older component leaves out their empty values", () => {
+    const s = state();
+    s.observe({ isValid: false, problems: [{ code: "required", path: ["Title"] }] }, "k");
+    expect(s.quality()).toMatchObject({
+      requiredFieldValueCount: 0,
+      nonNullRequiredFieldValueCount: 0,
+      problems: [
+        { code: "required", path: ["Title"], occurrences: [], field: "", inputType: null, message: "" },
+      ],
+    });
   });
   it("keeps a component's verdict that the draft is structurally invalid", () => {
     const s = state();

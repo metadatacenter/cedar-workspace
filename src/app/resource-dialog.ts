@@ -270,9 +270,10 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
             operation.signal,
           );
           if (!operation.current()) return;
+          // The read must be of this item and carry its revision, which the action is sent with.
+          if (reply.data?.["@id"] !== r["@id"] || !reply.etag?.trim())
+            throw new Error(this.i18n.t("ResourceDialog.NoRevision"));
           if (recovering) {
-            if (reply.data?.["@id"] !== r["@id"] || !reply.etag?.trim())
-              throw new Error(this.i18n.t("ResourceDialog.NoRevision"));
             const report = await this.api.report(r, operation.signal);
             if (!operation.current()) return;
             const capability = recoveryCapabilities[this.action];
@@ -693,6 +694,8 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         const source = await read(
           address(collections[r!.resourceType], r!["@id"]),
         );
+        // An item that no longer exists can be neither published nor found unpublished.
+        if (!source) throw new Error(this.i18n.t("Errors.ItemDeleted"));
         if (
           source?.["bibo:status"] === "bibo:published" &&
           source["pav:version"] === formatVersion(this.sentVersion!)

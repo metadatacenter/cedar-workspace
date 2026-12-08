@@ -1315,8 +1315,19 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         }
       }
       this.state.reloadRequired.set(!reply.etag || identityRecovery);
-      if (this.state.reloadRequired() && confirmedUpdate) {
-        this.pendingUpdate = { ...confirmedUpdate, purpose: "acknowledgement" };
+      if (this.state.reloadRequired()) {
+        // A create was opened at no revision, so its check compares what is stored with what was
+        // sent rather than revisions.
+        this.pendingUpdate = {
+          ...(confirmedUpdate ?? {
+            opened: this.saved,
+            submitted: metadata,
+            etag: "",
+            snapshot,
+            typedName,
+          }),
+          purpose: "acknowledgement",
+        };
         this.canCheckSave.set(true);
       }
       this.state.clearServer();
@@ -1495,14 +1506,17 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         return;
       }
       if (report.status === "rejected") throw report.reason;
+      // A check that settles nothing still ends, and leaves Save blocked.
       if (!can(report.value.data, "updateResource")) {
         this.error.set(this.i18n.t("Metadata.RecoveryReadOnly"));
+        operation.finish();
         return;
       }
       const latest = stored.value;
       const result = metadataCreateOutcome(creation, latest, this.template);
       if (result === "unresolved") {
         this.error.set(this.i18n.t("Metadata.RecoveryUnresolved"));
+        operation.finish();
         return;
       }
       // CEE binds the identities the server minted for new elements to the submitted occurrences,
@@ -1592,8 +1606,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         this.api.request<Resource>(path + "/report"),
       ]);
       if (!operation.current()) return;
+      // A check that settles nothing still ends, and leaves Save blocked.
       if (!can(report.data, "updateResource")) {
         this.error.set(this.i18n.t("Metadata.RecoveryReadOnly"));
+        operation.finish();
         return;
       }
       const result = metadataUpdateOutcome(pending, latest, this.template);
@@ -1603,6 +1619,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         (pending.purpose === "acknowledgement" && result !== "saved")
       ) {
         this.error.set(this.i18n.t("Metadata.RecoveryUnresolved"));
+        operation.finish();
         return;
       }
       // Acknowledge only after the values match. CEE binds minted IDs to the original submitted

@@ -162,6 +162,7 @@ export class Groups implements OnInit, OnDestroy {
       this.selected.set(null);
       this.members.set(null);
       this.callerMembership.set(null);
+      this.groupEtag = this.memberEtag = null;
       this.newMember = "";
     }
   }
@@ -600,6 +601,7 @@ export class Groups implements OnInit, OnDestroy {
       this.selected.set(null);
       this.members.set(null);
       this.callerMembership.set(null);
+      this.groupEtag = this.memberEtag = null;
       if (this.createdGroup?.["@id"] === g["@id"]) this.createdGroup = null;
     }, this.i18n.t("Groups.Deleted"));
   }

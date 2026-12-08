@@ -226,6 +226,13 @@ describe("Groups", () => {
     expect(request).toHaveBeenCalledTimes(1);
     expect(host.selected()?.["@id"]).toBe(g["@id"]);
   });
+  it("forgets a deleted group's revisions with its selection", async () => {
+    host.members.set([me, other]);
+    request.mockResolvedValue({ data: {} });
+    await host.remove();
+    expect(host.selected()).toBeNull();
+    expect([host.groupEtag, host.memberEtag]).toEqual([null, null]);
+  });
   it("refuses writes without a read-time revision", async () => {
     host.groupEtag = null;
     await host.save();
@@ -335,6 +342,7 @@ describe("Groups", () => {
     expect(host.newName).toBe("");
     await host.selectTab("manage");
     expect(host.selected()).toBeNull();
+    expect([host.groupEtag, host.memberEtag]).toEqual([null, null]);
     expect(host.createdGroup).toEqual(created);
     request
       .mockResolvedValueOnce({ data: created, etag: '"g2"' })
