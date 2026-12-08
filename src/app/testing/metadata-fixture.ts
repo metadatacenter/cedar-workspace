@@ -1,4 +1,5 @@
 import { onTestFinished, vi } from "vitest";
+import { EMPTY } from "rxjs";
 import { TestBed } from "@angular/core/testing";
 import { ElementRef } from "@angular/core";
 import { ActivatedRoute, Router, convertToParamMap } from "@angular/router";
@@ -96,7 +97,7 @@ export async function metadataRig(mode = "edit", recovery = false) {
       },
       {
         provide: Router,
-        useValue: { navigateByUrl: vi.fn().mockResolvedValue(true) },
+        useValue: { navigateByUrl: vi.fn().mockResolvedValue(true), events: EMPTY },
       },
       { provide: Confirmation, useValue: { confirm } },
     ],

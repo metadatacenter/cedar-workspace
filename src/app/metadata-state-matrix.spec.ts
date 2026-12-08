@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EMPTY } from "rxjs";
 import { TestBed } from "@angular/core/testing";
 import { ElementRef } from "@angular/core";
 import { ActivatedRoute, Router, convertToParamMap } from "@angular/router";
@@ -351,7 +352,7 @@ describe("metadata save and recovery matrix", () => {
           },
         },
         { provide: ActivatedRoute, useValue: route },
-        { provide: Router, useValue: { navigateByUrl: navigate } },
+        { provide: Router, useValue: { navigateByUrl: navigate, events: EMPTY } },
         {
           provide: CeeLoader,
           useValue: { load: async () => {}, mountEditor: () => cee },

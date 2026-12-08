@@ -1,4 +1,5 @@
 import { Confirmation } from "./confirmation";
+import { EMPTY } from "rxjs";
 import { TestBed } from "@angular/core/testing";
 import { ElementRef, Provider } from "@angular/core";
 import {
@@ -104,7 +105,7 @@ describe("Modern metadata host", () => {
     providers = [
       { provide: Backend, useValue: api },
       { provide: ActivatedRoute, useValue: route },
-      { provide: Router, useValue: { navigateByUrl: address } },
+      { provide: Router, useValue: { navigateByUrl: address, events: EMPTY } },
       {
         provide: CeeLoader,
         useValue: { load: vi.fn().mockResolvedValue(undefined), mountEditor: () => cee },
