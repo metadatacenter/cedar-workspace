@@ -86,7 +86,7 @@ export class Backend {
     );
   }
   private auth!: Auth;
-  private refresh?: Promise<void>;
+  private refresh?: { forced: boolean; done: Promise<void> };
   private readonly session = crypto.randomUUID();
   private initialization?: Promise<boolean>;
   private authentication?: Promise<boolean>;
@@ -141,14 +141,30 @@ export class Backend {
   get monitoringAllowed() {
     return this.profile?.permissions?.includes("permission_monitor_read");
   }
-  private renew(seconds: number) {
-    return (this.refresh ||= new Promise<void>((resolve, reject) =>
-      this.auth.refreshToken(seconds, resolve, () =>
-        reject(new HttpError(401, this.i18n.t("Errors.SessionExpired"))),
-      ),
-    ).finally(() => {
-      this.refresh = undefined;
-    }));
+  /**
+   * Refresh the token if it expires within `seconds`. A negative value refreshes it whatever its
+   * expiry, as after the server refused it. Requests share a refresh under way, except that a forced
+   * refresh never settles for an ordinary one: that one may keep the token the server refused, so
+   * the forced refresh starts once it ends.
+   */
+  private renew(seconds: number): Promise<void> {
+    const forced = seconds < 0;
+    const pending = this.refresh;
+    if (pending && (pending.forced || !forced)) return pending.done;
+    const start = () =>
+      new Promise<void>((resolve, reject) =>
+        this.auth.refreshToken(seconds, resolve, () =>
+          reject(new HttpError(401, this.i18n.t("Errors.SessionExpired"))),
+        ),
+      );
+    const entry = {
+      forced,
+      done: (pending ? pending.done.catch(() => undefined).then(start) : start()).finally(() => {
+        if (this.refresh === entry) this.refresh = undefined;
+      }),
+    };
+    this.refresh = entry;
+    return entry.done;
   }
   async raw(
     path: string,

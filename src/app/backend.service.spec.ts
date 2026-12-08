@@ -1,3 +1,4 @@
+import { deferred } from "../testing/deferred";
 import { defined } from "../testing/defined";
 import { instance } from "../testing/instance";
 import { jsonObject } from "../testing/json-object";
@@ -124,6 +125,31 @@ describe("Authorized backend", () => {
     // The retry carries the token the refresh issued, not the one the server refused.
     expect(headers(fetcher, 0)["Authorization"]).toBe("Bearer first-token");
     expect(headers(fetcher, 1)["Authorization"]).toBe("Bearer refreshed-token");
+  });
+  it("forces a refresh after a refusal even while an ordinary one is under way", async () => {
+    const standard = defined(renew.getMockImplementation(), "token refresh");
+    let ordinary: (() => void) | undefined;
+    renew.mockImplementation((seconds, ok, fail) => {
+      // The second request's ordinary refresh is still under way when the first is refused.
+      if (renew.mock.calls.length === 2) ordinary = () => standard(seconds, ok, fail);
+      else standard(seconds, ok, fail);
+    });
+    const refused = deferred<Response>();
+    fetcher
+      .mockReturnValueOnce(refused.promise)
+      .mockImplementation(() => Promise.resolve(new Response("{}")));
+    const first = api.request("/folders/first");
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+    const second = api.request("/folders/second");
+    refused.resolve(new Response("", { status: 401 }));
+    await vi.waitFor(() => expect(ordinary).toBeDefined());
+    defined(ordinary, "ordinary refresh")();
+    await Promise.all([first, second]);
+    expect(renew.mock.calls.map(([seconds]) => seconds)).toEqual([30, 30, -1]);
+    const sent = fetcher.mock.calls.map(([url]) => String(url));
+    const retry = sent.lastIndexOf("https://resource.example/folders/first");
+    expect(retry).toBeGreaterThan(sent.indexOf("https://resource.example/folders/first"));
+    expect(headers(fetcher, retry)["Authorization"]).toBe("Bearer refreshed-token");
   });
   for (const afterRefusal of [false, true])
     it(`an expired session is a confirmed refusal, after server refusal=${afterRefusal}`, async () => {
