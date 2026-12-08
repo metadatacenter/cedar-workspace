@@ -7,7 +7,6 @@ import { I18n } from "./i18n";
 import { ServerText } from "./server-text";
 import { Config, Resource, collections } from "./resource";
 import { useDeploymentApi } from "./resource-address";
-import { forgetRetainedWork } from "./retained-work";
 interface Auth {
   initUserHandler(ok: (authenticated: boolean) => void, fail: (error?: unknown) => void): void;
   refreshToken(seconds: number, ok: () => void, fail: () => void): void;
@@ -144,18 +143,14 @@ export class Backend {
     return true;
   }
   /**
-   * Sign out. Before the sign-out is sent, the tab forgets the drafts and dialog actions it kept and
-   * the API keys the profile holds, and every request under way ends. A sign-out that fails leaves the
-   * person signed in, with none of that restored.
+   * Sign out. Before the sign-out is sent, the profile forgets its API keys and every request under way
+   * ends. The tab keeps its metadata drafts and dialog actions, which only the account that made them
+   * can take up when it signs in again. A sign-out that fails leaves the person signed in, with the
+   * API keys not restored.
    */
   async logout() {
     this.visit.abort();
     if (this.profile) this.profile.apiKeys = undefined;
-    try {
-      forgetRetainedWork(sessionStorage);
-    } catch {
-      // Storage the browser refuses to open holds nothing to forget.
-    }
     try {
       if (await this.authenticate()) {
         await this.auth.doLogout({ redirectUri: location.origin + "/" });

@@ -101,15 +101,16 @@ describe("Logout", () => {
           }),
     );
   }
-  it("forgets the drafts and dialog actions the tab kept, and nothing else", async () => {
+  it("keeps the drafts and dialog actions the tab kept, for the account that made them", async () => {
     const { api } = setup();
     sessionStorage.setItem("cedar.metadata.draft:[\"a\"]", "{}");
     sessionStorage.setItem("cedar.action.journal:[\"b\"]", "{}");
-    sessionStorage.setItem("cedar.metadata.draft:[\"c\"]", "{}");
-    sessionStorage.setItem("unrelated", "kept");
     try {
       await api.logout();
-      expect(Object.keys(sessionStorage)).toEqual(["unrelated"]);
+      expect(Object.keys(sessionStorage).sort()).toEqual([
+        "cedar.action.journal:[\"b\"]",
+        "cedar.metadata.draft:[\"a\"]",
+      ]);
     } finally {
       sessionStorage.clear();
     }

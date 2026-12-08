@@ -1,6 +1,5 @@
 import { JsonSourcePolicy, parseJson } from "./json-policy";
 import { mintedResourceId, resourcePathId } from "./resource-address";
-import { metadataDraftPrefix } from "./retained-work";
 import type { CeeJsonObject, CeeRecoveryDraft } from "cedar-embeddable-editor";
 
 /** What one attempt to create the instance sent, kept to judge what the identity holds afterwards. */
@@ -147,7 +146,7 @@ export class MetadataDraftStore {
     private readonly storage: Storage,
   ) {}
   private get key() {
-    return metadataDraftPrefix + this.scope;
+    return "cedar.metadata.draft:" + this.scope;
   }
   read(): MetadataDraft | null {
     const text = this.storage.getItem(this.key);
