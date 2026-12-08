@@ -1158,10 +1158,13 @@ export class Workspace {
     const owner = this.reports.begin(r["@id"]);
     this.menuTrigger = event.currentTarget as HTMLElement;
     const rect = this.menuTrigger.getBoundingClientRect();
+    // The menu keeps the inset its style allows from each edge of the window.
+    const inset =
+      parseFloat(getComputedStyle(this.menuTrigger).getPropertyValue("--cedar-space-2")) || 0;
     this.menuLeft.set(
-      Math.max(8, Math.min(rect.right - 220, window.innerWidth - 228)),
+      Math.max(inset, Math.min(rect.right - 220, window.innerWidth - 220 - inset)),
     );
-    this.menuTop.set(8);
+    this.menuTop.set(inset);
     this.menu.set(r["@id"]);
     afterNextRender(
       () => {
@@ -1174,10 +1177,10 @@ export class Workspace {
         if (menu)
           this.menuTop.set(
             Math.max(
-              8,
+              inset,
               Math.min(
                 rect.bottom,
-                window.innerHeight - menu.getBoundingClientRect().height - 8,
+                window.innerHeight - menu.getBoundingClientRect().height - inset,
               ),
             ),
           );

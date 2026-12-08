@@ -102,7 +102,7 @@ export class Tooltip {
     }
     const anchor = this.host.getBoundingClientRect();
     const bounds = tip.getBoundingClientRect();
-    const gutter = 8;
+    const gutter = parseFloat(getComputedStyle(tip).getPropertyValue("--cedar-space-2")) || 0;
     tip.style.left = `${Math.max(gutter, Math.min(anchor.left, innerWidth - bounds.width - gutter))}px`;
     const below = anchor.bottom + 4;
     tip.style.top = `${Math.max(gutter, below + bounds.height <= innerHeight - gutter ? below : anchor.top - bounds.height - 4)}px`;
