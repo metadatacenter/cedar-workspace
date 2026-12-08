@@ -287,7 +287,10 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
                 ": " +
                 this.errorMessage(e.failure, false)
             : this.bulk
-              ? this.i18n.t("SelectionDeletion.InventoryUnavailable")
+              ? this.selectionText(
+                  "SelectionDeletion.ItemsUnavailable",
+                  "SelectionDeletion.InventoryUnavailable",
+                )
               : this.errorMessage(e, false),
         );
       }
@@ -318,7 +321,12 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       return;
     if (this.preparedContext && this.preparedContext !== this.context) {
       this.plan.set(null);
-      this.error.set(this.i18n.t("SelectionDeletion.InventoryUnavailable"));
+      this.error.set(
+        this.selectionText(
+          "SelectionDeletion.ItemsUnavailable",
+          "SelectionDeletion.InventoryUnavailable",
+        ),
+      );
       return;
     }
     if (this.bulk) {
@@ -420,7 +428,10 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
           e instanceof HttpError && !uncertainWrite(e) && attempted
             ? this.refusal(attempted.resource, e)
             : "";
-        this.error.set(refused || this.i18n.t("SelectionDeletion.Uncertain"));
+        this.error.set(
+          refused ||
+            this.selectionText("SelectionDeletion.ItemsUncertain", "SelectionDeletion.Uncertain"),
+        );
         const counts = this.confirmedCounts();
         if (!refused || Object.values(counts).some((count) => count > 0))
           this.outcome.set({ status: "stopped", deleted: counts, remaining: 0 });
@@ -462,11 +473,17 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     const reason =
       resource.resourceType === "folder"
         ? this.errorMessage(error, true)
-        : this.i18n.t(
-            "FolderDeletion." +
-              (error.status === 401 ? "SessionExpired" : "ItemChanged"),
-          );
+        : error.status === 401
+          ? this.i18n.t("FolderDeletion.SessionExpired")
+          : this.selectionText("SelectionDeletion.ItemChanged", "FolderDeletion.ItemChanged");
     return title(resource, this.i18n.t("Common.Untitled")) + ": " + reason;
+  }
+  /**
+   * What a selection's check or deletion says when it fails. A selection of items alone has no
+   * inventory to refresh, so its own words point to Check again instead.
+   */
+  private selectionText(items: string, inventory: string) {
+    return this.i18n.t(this.simpleConfirmation ? items : inventory);
   }
   private errorMessage(error: unknown, deleting: boolean) {
     const key =

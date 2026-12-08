@@ -254,6 +254,19 @@ describe("selection confirmation", () => {
       expect(host.dialog.nativeElement.close).toHaveBeenCalledOnce();
     },
   );
+  // Items alone have no inventory to refresh, so their check points to Check again. A selection
+  // with a folder keeps the inventory's words.
+  it.each([
+    ["items alone", [a, b], "SelectionDeletion.ItemsUnavailable"],
+    ["a folder", [folder, b], "SelectionDeletion.InventoryUnavailable"],
+  ])("says a check of %s could not be completed in the selection's own words", async (_, resources, key) => {
+    const { host, report } = setup({ "/folder/deletion": plan([folder, a]) });
+    host.resources = resources;
+    report.mockRejectedValueOnce(new Error("503"));
+    await host.load();
+    expect(host.plan()).toBeNull();
+    expect(host.error()).toBe(TestBed.inject(I18n).t(key));
+  });
   it("stops at the first uncertain write, retains confirmed progress, and never automatically retries", async () => {
     const { host, request } = setup();
     host.resources = [a, b, resource("c")];

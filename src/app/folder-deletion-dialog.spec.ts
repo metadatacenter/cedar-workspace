@@ -404,27 +404,33 @@ describe("a selection's deletion stopped by one item", () => {
   const record: Resource = { "@id": "record", resourceType: "instance", "schema:name": "Record" };
   const projects: Resource = { "@id": "folder", resourceType: "folder", "schema:name": "Projects" };
   // The failure is made once the test module is set up, since an answer from the server needs it.
-  async function stop(root: Resource, failure: () => unknown) {
+  // The later item is an instance unless the test gives another; a selection with a folder has an
+  // inventory, and one of items alone has none.
+  async function stop(
+    root: Resource,
+    failure: () => unknown,
+    later: Resource = { "@id": "later", resourceType: "instance" },
+  ) {
     const { host, request } = setup("en");
     host.dialog = dialogRef();
-    host.resources = [root, { "@id": "later", resourceType: "instance" }];
-    host["prepared"] = {
-      inventory: plan,
-      roots: [
-        root.resourceType === "folder" ? { resource: root, plan } : { resource: root, etag: '"1"' },
-        { resource: { "@id": "later", resourceType: "instance" }, etag: '"2"' },
-      ],
-    };
+    host.resources = [root, later];
+    const kept = (resource: Resource) =>
+      resource.resourceType === "folder" ? { resource, plan } : { resource, etag: '"1"' };
+    host["prepared"] = { inventory: plan, roots: [kept(root), kept(later)] };
     host.plan.set(plan);
     request.mockRejectedValueOnce(await failure());
     await host.confirm();
     expect(request).toHaveBeenCalledOnce();
     return host;
   }
-  it("names a refused record and says it changed", async () => {
+  it("names a refused record and says it changed, pointing to Check again", async () => {
     const host = await stop(record, () => new HttpError(412, "Changed"));
-    expect(host.error()).toBe("Record: " + en.FolderDeletion.ItemChanged);
+    expect(host.error()).toBe("Record: " + en.SelectionDeletion.ItemChanged);
     expect(host.outcome()).toBeNull();
+  });
+  it("names a refused record selected with a folder and points to the inventory", async () => {
+    const host = await stop(record, () => new HttpError(412, "Changed"), projects);
+    expect(host.error()).toBe("Record: " + en.FolderDeletion.ItemChanged);
   });
   it("names a refused record and says the session ended", async () => {
     const host = await stop(record, () => new HttpError(401, "Expired"));
@@ -440,7 +446,14 @@ describe("a selection's deletion stopped by one item", () => {
     ["no answer", new HttpError(0, "Unreachable")],
   ])("says that items may have been deleted after %s", async (_, failure) => {
     const host = await stop(record, () => failure);
-    expect(host.error()).toBe(en.SelectionDeletion.Uncertain);
+    expect(host.error()).toBe(en.SelectionDeletion.ItemsUncertain);
     expect(host.outcome()).toEqual({ status: "stopped", deleted: counts, remaining: 0 });
+  });
+  it.each([
+    ["an unknown outcome", new HttpError(503, "Unavailable")],
+    ["no answer", new HttpError(0, "Unreachable")],
+  ])("points a selection with a folder to its inventory after %s", async (_, failure) => {
+    const host = await stop(record, () => failure, projects);
+    expect(host.error()).toBe(en.SelectionDeletion.Uncertain);
   });
 });

@@ -231,3 +231,31 @@ test('items with delete permission but no move permission can be dragged to the 
   await dialog.getByRole('button',{name:'Delete',exact:true}).click();
   await expect(dialog).toBeHidden();expect(writes).toHaveLength(1);
 });
+
+// Items alone have no inventory to refresh, so what their deletion says when it stops points to
+// Check again and never to an inventory or a folder.
+test('an item-only deletion that is refused says so in words about items',async({page,api})=>{
+  const writes=await selectionFixture(page,{failAt:1});const dialog=await selectDeletion(page,['instance1','separate']);
+  await dialog.getByRole('button',{name:'Delete',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Record one: An item changed or its permission changed. Use Check again before continuing.');
+  await expect(dialog).not.toContainText(/inventory|folder/i);
+  expect(writes).toHaveLength(1);
+  await dialog.getByRole('button',{name:'Check again',exact:true}).click();
+  await dialog.getByRole('button',{name:'Delete',exact:true}).click();
+  await expect(dialog).toBeHidden();
+  expect(writes.map(w=>w.path.split('/').at(-1))).toEqual(['instance1','instance1','separate']);
+});
+test('an item-only deletion whose outcome is unknown says so in words about items',async({page,api})=>{
+  const writes=await selectionFixture(page);
+  await page.route('**/api/resource/template-instances/separate',route=>route.request().method()==='DELETE'?route.abort('failed'):route.fallback());
+  const dialog=await selectDeletion(page,['instance1','separate']);
+  await dialog.getByRole('button',{name:'Delete',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toHaveText([
+    'Deletion stopped. Some items may already have been deleted, and the number confirmed is shown below. No further selected items were attempted. Use Check again to see what remains before deleting again.',
+    'Deletion stopped before every item was deleted. Use Check again before continuing.',
+  ]);
+  await expect(dialog).not.toContainText(/inventory|folder/i);
+  await expect(dialog.getByText('Confirmed deletions so far',{exact:true})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Check again',exact:true})).toBeVisible();
+  expect(writes.map(w=>w.path.split('/').at(-1))).toEqual(['instance1']);
+});
