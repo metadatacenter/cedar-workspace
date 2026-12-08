@@ -1,5 +1,5 @@
 import { ConfirmationOutlet } from "./app/confirmation";
-import { Component } from "@angular/core";
+import { Component, provideAppInitializer } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { provideRouter, RouterOutlet, TitleStrategy } from "@angular/router";
 import { Workspace } from "./app/workspace";
@@ -11,7 +11,7 @@ import {
 } from "./app/i18n";
 import { metadataRoute, leaveMetadata } from "./app/metadata-route";
 import { PageTitles } from "./app/page-title";
-import { loadAnalytics } from "./app/analytics";
+import { loadAnalytics, trackPageViews } from "./app/analytics";
 import { focusPressedControls } from "./app/focus-return";
 @Component({
   selector: "cedar-workspace",
@@ -21,13 +21,14 @@ import { focusPressedControls } from "./app/focus-return";
 class App {}
 const language = detectLanguage();
 document.documentElement.lang = language;
-loadAnalytics();
+const analytics = loadAnalytics();
 focusPressedControls(document);
 void loadWorkspaceTranslations(language)
   .then(() =>
     bootstrapApplication(App, {
       providers: [
         provideWorkspaceTranslations(language),
+        ...(analytics ? [provideAppInitializer(() => trackPageViews(analytics))] : []),
         // Each title is a translation key; the dashboard names itself after what it lists.
         { provide: TitleStrategy, useExisting: PageTitles },
         provideRouter([
