@@ -2,7 +2,8 @@ import { test, expect } from "./fixtures.mjs";
 const key = (id) => ({ id, key: `fixture-value-${id}`, enabled: true, description: id });
 const profile = { "@id": "owner", homeFolderId: "home", firstName: "Alex", apiKeys: [key("analysis"), key("notebook")] };
 for (const action of ["create", "regenerate", "delete"]) {
-  for (const failure of [503, "invalid", "unchanged"]) {
+  const failures = action === "delete" ? [503] : [503, "invalid", "unchanged"];
+  for (const failure of failures) {
     test(`${action} ${failure} keeps the key list and requires reload`, async ({ page, api }) => {
       let writes = 0;
       await page.route("**/api/user/users/owner", route => route.fulfill({ json: profile }));
@@ -34,7 +35,7 @@ test("deleting a key with the keyboard moves focus to the first control of the A
   await page.route("**/api/user/users/owner", route => route.fulfill({ json: { ...profile, apiKeys: keys } }));
   await page.route("**/api/user/users/owner/api-keys**", route => {
     keys = keys.filter(k => k.id !== "analysis");
-    return route.fulfill({ json: { apiKeys: keys } });
+    return route.fulfill({ status: 204 });
   });
   await page.goto("/profile");
   const article = page.getByRole("article", { name: "analysis", exact: true });

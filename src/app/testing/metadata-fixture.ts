@@ -7,7 +7,6 @@ import type {
   CedarEmbeddableEditorElement,
   CeeJsonObject,
   CeeConfig,
-  CeeRecoveryDraft,
   CeeTemplateAndInstance,
 } from "cedar-embeddable-editor";
 import { Backend, HttpError } from "../backend.service";
@@ -116,7 +115,7 @@ export async function metadataRig(mode = "edit", recovery = false) {
     let configuration: CeeConfig | undefined;
     let current: CeeJsonObject = {};
     let template: CeeJsonObject = {};
-    let drafts: CeeRecoveryDraft["drafts"] = [];
+    let drafts: unknown[] = [];
     setValues.set(cee, (value) => {
       current.Value = { "@value": value };
       cee.dispatchEvent(new Event("change"));
@@ -133,24 +132,43 @@ export async function metadataRig(mode = "edit", recovery = false) {
       captureDraft: {
         value: () => ({
           format: "cedar-cee-draft",
-          version: 1,
-          template: structuredClone(template),
-          metadata: structuredClone(current),
-          drafts: structuredClone(drafts),
+          version: 2,
+          state: JSON.stringify({
+            template: structuredClone(template),
+            metadata: structuredClone(current),
+            drafts: structuredClone(drafts),
+          }),
+          hasUnfinishedDrafts: drafts.length > 0,
         }),
       },
       restoreDraft: {
-        value: (value: CeeRecoveryDraft) => {
-          if (
-            accepted ||
-            value.format !== "cedar-cee-draft" ||
-            !Array.isArray(value.drafts)
-          )
-            return false;
+        value: (value: unknown) => {
+          if (accepted || !value || typeof value !== "object") return false;
+          const record = value as Record<string, unknown>;
+          if (record["format"] !== "cedar-cee-draft") return false;
+          if (record["version"] === 2 && typeof record["state"] === "string") {
+            let parsed: {
+              template?: CeeJsonObject;
+              metadata?: CeeJsonObject;
+              drafts?: unknown[];
+            };
+            try {
+              parsed = JSON.parse(record["state"]) as typeof parsed;
+            } catch {
+              return false;
+            }
+            if (!parsed || !Array.isArray(parsed.drafts)) return false;
+            accepted = true;
+            current = structuredClone(parsed.metadata ?? {});
+            template = structuredClone(parsed.template ?? {});
+            drafts = structuredClone(parsed.drafts);
+            return true;
+          }
+          if (!Array.isArray(record["drafts"])) return false;
           accepted = true;
-          current = structuredClone(value.metadata);
-          template = structuredClone(value.template);
-          drafts = structuredClone(value.drafts);
+          current = structuredClone((record["metadata"] as CeeJsonObject) ?? {});
+          template = structuredClone((record["template"] as CeeJsonObject) ?? {});
+          drafts = structuredClone(record["drafts"]);
           return true;
         },
       },

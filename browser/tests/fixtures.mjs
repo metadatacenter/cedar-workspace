@@ -175,7 +175,7 @@ export const test = base.extend({
         },
       };
       let body;
-      if (path.endsWith("/summary")) body = { createdTimestamp: 1767268800000 };
+      if (path.endsWith("/summary")) body = { createdAt: "2026-01-01T12:00:00Z" };
       else if (path.endsWith("/apiKeys")) body = { apiKeys: [] };
       else if (path === "/api/user/users/owner") {
         const submitted = request.method() === "PATCH" ? request.postDataJSON() : {};

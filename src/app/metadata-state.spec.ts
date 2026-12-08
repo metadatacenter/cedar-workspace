@@ -120,6 +120,7 @@ describe("Metadata report", () => {
     const s = state();
     s.observe("valid", "k");
     expect(s.quality()).toEqual({
+      valid: false,
       isValid: false,
       requiredFieldValueCount: 0,
       nonNullRequiredFieldValueCount: 0,

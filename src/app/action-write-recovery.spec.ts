@@ -137,7 +137,7 @@ function actionRig(action: string) {
         useValue: {
           path: Backend.prototype.path,
           request,
-          snapshot: vi.fn(),
+          snapshot: vi.fn().mockResolvedValue({ data: source, etag: '"1"' }),
           report: vi.fn(),
           config: { resourceRestAPI: "https://resource.example" },
           userId: "owner",

@@ -264,20 +264,20 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           this.version =
             this.action === "draft" ? stepVersion(current, 2, 1) : current;
         if (
-          ["rename", "move", "delete", "make-open", "make-not-open"].includes(
+          ["rename", "move", "delete", "make-open", "make-not-open", "publish"].includes(
             this.action,
           )
         ) {
           const reply = await this.api.snapshot(
             r,
-            this.action === "delete" || this.action === "rename",
+            this.action === "delete" || this.action === "rename" || this.action === "publish",
             operation.signal,
           );
           if (!operation.current()) return;
           // The read must be of this item and carry its revision, which the action is sent with.
           if (reply.data?.["@id"] !== r["@id"] || !reply.etag?.trim())
             throw new Error(this.i18n.t("ResourceDialog.NoRevision"));
-          if (recovering) {
+          if (recovering && this.conditional) {
             const report = await this.api.report(r, operation.signal);
             if (!operation.current()) return;
             const capability = recoveryCapabilities[this.action];
@@ -463,7 +463,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     let attempted = false;
     try {
       if (
-        ["rename", "move", "delete", "make-open", "make-not-open"].includes(
+        ["rename", "move", "delete", "make-open", "make-not-open", "publish"].includes(
           this.action,
         ) &&
         !this.etag
@@ -476,10 +476,10 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         case "new-folder": {
           const folder = {
             folderId: resourceSelector(this.folder),
-            name: this.name.trim(),
+            "schema:name": this.name.trim(),
             // The folder API requires a nonempty description even though it is
             // optional in the dialog. Use the folder name as the initial value.
-            description: this.description.trim() || this.name.trim(),
+            "schema:description": this.description.trim() || this.name.trim(),
           };
           await (this.identity
             ? this.api.request(
@@ -518,9 +518,14 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           );
           break;
         case "publish":
-          await this.api.request(this.api.path(this.resource!) + "/publication", "PATCH", {
-            newVersion: formatVersion(this.version),
-          });
+          await this.api.request(
+            this.api.path(this.resource!) + "/publication",
+            "PATCH",
+            {
+              newVersion: formatVersion(this.version),
+            },
+            this.etag,
+          );
           break;
         case "draft":
           await this.api.request("/command/create-draft-artifact", "POST", {
@@ -585,7 +590,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         const occupied =
           !!this.identity &&
           e instanceof HttpError &&
-          [412, 428].includes(e.status);
+          [409, 412, 428].includes(e.status);
         if (occupied) this.error.set("");
         else this.fail(e);
       }
@@ -695,9 +700,16 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           : "unresolved";
       }
       case "publish": {
-        const source = await read(
-          address(collections[r!.resourceType], r!["@id"]),
-        );
+        let reply: { data: Record<string, unknown>; etag?: string | null } | null;
+        try {
+          reply = await this.api.request<Record<string, unknown>>(
+            address(collections[r!.resourceType], r!["@id"]),
+          );
+        } catch (e) {
+          if (e instanceof HttpError && e.status === 404) reply = null;
+          else throw e;
+        }
+        const source = reply?.data;
         // An item that no longer exists can be neither published nor found unpublished.
         if (!source) throw new Error(this.i18n.t("Errors.ItemDeleted"));
         if (
@@ -705,10 +717,14 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           source["pav:version"] === formatVersion(this.sentVersion!)
         )
           return "committed";
-        return source?.["bibo:status"] === "bibo:draft" &&
+        if (
+          source?.["bibo:status"] === "bibo:draft" &&
           source["pav:version"] === r!["pav:version"]
-          ? "absent"
-          : "unresolved";
+        ) {
+          if (reply?.etag?.trim()) this.etag = reply.etag;
+          return "absent";
+        }
+        return "unresolved";
       }
     }
     return "unresolved";

@@ -23,6 +23,7 @@ export type MetadataProblem = Omit<CeeValidationProblem, "severity"> & {
 };
 type ClassifiedProblem = MetadataProblem & { severity: "error" | "warning" };
 type MetadataReport = Omit<CeeDataQualityReport, "problems"> & {
+  valid: boolean;
   pendingValidation?: boolean;
   canSave?: boolean;
   structurallyValid?: boolean;
@@ -104,6 +105,7 @@ function readReport(value: unknown): MetadataReport | null {
   }
   const { canSave, structurallyValid } = value;
   return {
+    valid: value["isValid"],
     isValid: value["isValid"],
     requiredFieldValueCount: count(value["requiredFieldValueCount"]),
     nonNullRequiredFieldValueCount: count(value["nonNullRequiredFieldValueCount"]),
@@ -182,6 +184,7 @@ export class MetadataState extends OperationCoordinator<
     this.currentKey = key;
     if (this.server?.key !== key) this.server = undefined;
     this.local = readReport(value) ?? {
+      valid: false,
       isValid: false,
       requiredFieldValueCount: 0,
       nonNullRequiredFieldValueCount: 0,

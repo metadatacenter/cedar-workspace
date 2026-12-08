@@ -111,7 +111,7 @@ export class Profile implements OnInit, OnDestroy {
       try {
         this.summaryAbort?.abort();
         this.summaryAbort = new AbortController();
-        const summary = await this.api.request<{ createdTimestamp: number }>(
+        const summary = await this.api.request<{ createdAt: string }>(
           this.api.userPath + "/summary",
           "GET",
           undefined,
@@ -119,7 +119,7 @@ export class Profile implements OnInit, OnDestroy {
           this.summaryAbort.signal,
         );
         if (operation.current())
-          this.memberSince.set(this.date(summary.data?.createdTimestamp));
+          this.memberSince.set(this.date(summary.data?.createdAt));
       } catch {
         /* Account creation time is optional. */
       }
@@ -240,13 +240,19 @@ export class Profile implements OnInit, OnDestroy {
         action === "delete" ? undefined : body,
       );
       if (!operation.current()) return;
-      if (
-        !validApiKeys(result.data?.apiKeys) ||
-        !acknowledgesKeys(before, result.data.apiKeys, action, key)
-      )
-        throw new Error(this.i18n.t("Account.Profile.InvalidResponse"));
-      this.keys.set(result.data.apiKeys);
-      this.api.profile.apiKeys = result.data.apiKeys;
+      if (action === "delete") {
+        const nextKeys = before.filter((k) => k.id !== key!.id);
+        this.keys.set(nextKeys);
+        this.api.profile.apiKeys = nextKeys;
+      } else {
+        if (
+          !validApiKeys(result.data?.apiKeys) ||
+          !acknowledgesKeys(before, result.data.apiKeys, action, key)
+        )
+          throw new Error(this.i18n.t("Account.Profile.InvalidResponse"));
+        this.keys.set(result.data.apiKeys);
+        this.api.profile.apiKeys = result.data.apiKeys;
+      }
       this.revealed.set(new Set());
       if (action === "create" && this.description === description)
         this.description = "";

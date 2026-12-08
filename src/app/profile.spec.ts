@@ -143,21 +143,23 @@ describe("Profile", () => {
         expect(host.description).toBe("Keep description");
       });
     }
-    for (const invalid of [
-      null,
-      {},
-      [{ ...key, enabled: "true" }],
-      [key, key],
-    ]) {
-      it(`${action} rejects malformed acknowledgement ${JSON.stringify(invalid)}`, async () => {
-        const keys = [key, { ...key, id: "other" }];
-        host.keys.set(keys);
-        request.mockResolvedValue({ data: { apiKeys: invalid } });
-        await host.mutate(action, action === "create" ? undefined : key);
-        expect(host.keys()).toBe(keys);
-        expect(host.reloadRequired()).toBe(true);
-        expect(host.error()).toContain("valid API-key state");
-      });
+    if (action !== "delete") {
+      for (const invalid of [
+        null,
+        {},
+        [{ ...key, enabled: "true" }],
+        [key, key],
+      ]) {
+        it(`${action} rejects malformed acknowledgement ${JSON.stringify(invalid)}`, async () => {
+          const keys = [key, { ...key, id: "other" }];
+          host.keys.set(keys);
+          request.mockResolvedValue({ data: { apiKeys: invalid } });
+          await host.mutate(action, action === "create" ? undefined : key);
+          expect(host.keys()).toBe(keys);
+          expect(host.reloadRequired()).toBe(true);
+          expect(host.error()).toContain("valid API-key state");
+        });
+      }
     }
     for (const outcome of ["success", "failure"]) {
       it(`${action} ignores ${outcome} after page destruction`, async () => {
@@ -258,7 +260,7 @@ describe("Profile", () => {
       expect(host.ready()).toBe(true); expect(host.error()).toBe("");
     });
   }
-  for (const action of ["create", "regenerate", "delete"] as const) {
+  for (const action of ["create", "regenerate"] as const) {
     it(`unchanged successful ${action} response is not an acknowledgement`, async () => {
       const keys = [key, { ...key, id: "other" }]; host.keys.set(keys);
       request.mockResolvedValueOnce({ data: { apiKeys: keys } });
@@ -267,5 +269,14 @@ describe("Profile", () => {
       expect(host.notice()).toBe("");
     });
   }
+  it("delete removes the deleted key on 204 No Content", async () => {
+    const other = { ...key, id: "other" };
+    host.keys.set([key, other]);
+    request.mockResolvedValueOnce({ data: undefined });
+    await host.mutate("delete", key);
+    expect(host.keys()).toEqual([other]);
+    expect(host.reloadRequired()).toBe(false);
+    expect(host.notice()).not.toBe("");
+  });
 
 });

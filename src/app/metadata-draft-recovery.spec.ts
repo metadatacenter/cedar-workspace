@@ -298,6 +298,7 @@ it("restoration failure retains both current input and the offered recovery copy
   const next = await m.recreate();
   const draft = defined(next.recoveryDraft(), "recovery draft");
   // A damaged copy holds a value its type forbids, so it is written past the type.
+  Reflect.set(draft.draft, "state", "{damaged");
   Reflect.set(draft.draft, "drafts", null);
   const editor = next.editor.nativeElement;
   await next.restoreRecovery();

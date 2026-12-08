@@ -231,7 +231,18 @@ export class Backend {
         Accept: accept,
         "CEDAR-Client-Session-Id": this.session,
       };
-      if (body !== undefined) headers["Content-Type"] = "application/json";
+      if (body !== undefined) {
+        const pathname = new URL(url).pathname;
+        const mergePatch =
+          method === "PATCH" &&
+          !pathname.includes("/users/") &&
+          !pathname.endsWith("/permissions") &&
+          !pathname.endsWith("/publication") &&
+          !pathname.endsWith("/annotations");
+        headers["Content-Type"] = mergePatch
+          ? "application/merge-patch+json"
+          : "application/json";
+      }
       const tag = strongEtag(etag);
       if (tag) headers["If-Match"] = tag;
       under.throwIfAborted();

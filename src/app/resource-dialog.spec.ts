@@ -67,8 +67,8 @@ describe("Conditional action dialogs", () => {
     expect(body).toEqual({
       "@id": minted("folders"),
       folderId: "parent",
-      name: "New folder",
-      description: "New folder",
+      "schema:name": "New folder",
+      "schema:description": "New folder",
     });
     expect([path, method]).toEqual([
       "/folders/" + text(jsonObject(body, "new folder")["@id"], "folder identity").split("/").at(-1),
@@ -249,6 +249,7 @@ describe("Conditional action dialogs", () => {
       "/templates/id/publication",
       "PATCH",
       { newVersion: "1.0.0" },
+      '"read-revision"',
     );
   });
   for (const [title, stored] of [
@@ -355,6 +356,7 @@ describe("the Retry control of an action whose outcome is unknown", () => {
           useValue: {
             path: Backend.prototype.path,
             request,
+            snapshot: vi.fn().mockResolvedValue({ data: resource, etag: '"1"' }),
             config: { resourceRestAPI: "https://resource.example" },
             userId: "owner",
           },
@@ -497,6 +499,7 @@ describe("a dialog action while the deployment's base is unknown", () => {
           useValue: {
             path: Backend.prototype.path,
             request,
+            snapshot: vi.fn().mockResolvedValue({ data: resource, etag: '"1"' }),
             config: { resourceRestAPI: "https://resource.example" },
             userId: "owner",
           },
@@ -515,8 +518,8 @@ describe("a dialog action while the deployment's base is unknown", () => {
     fixture.detectChanges();
     expect(request).toHaveBeenCalledWith("/folders", "POST", {
       folderId: "home",
-      name: "Results",
-      description: "Results",
+      "schema:name": "Results",
+      "schema:description": "Results",
     });
     const page = host(fixture);
     expect(fixture.componentInstance.inspectionRequired()).toBe(true);
@@ -604,6 +607,7 @@ describe("Publish and Create Draft refused by the server", () => {
           useValue: {
             path: Backend.prototype.path,
             request,
+            snapshot: vi.fn().mockResolvedValue({ data: resource, etag: '"1"' }),
             config: { resourceRestAPI: "https://resource.example" },
             userId: "owner",
           },

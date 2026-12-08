@@ -24,10 +24,10 @@ function shownViewer(preview: ArtifactPreview): Viewer {
   return viewer;
 }
 /** CEE's report that the viewer drew its form. */
-const ready = (viewer: Viewer) => defined(viewer.eventHandler.ready, "ready handler")();
+const ready = (viewer: Viewer) => defined(viewer.eventHandler?.ready, "ready handler")();
 /** CEE's report of a failure, which concerns no particular object. */
 const failure = (viewer: Viewer, message: string) =>
-  defined(viewer.eventHandler.error, "error handler")(message, null);
+  defined(viewer.eventHandler?.error, "error handler")(message, null);
 
 afterEach(() => vi.unstubAllGlobals());
 for (const type of ["template", "element", "field", "instance"]) {

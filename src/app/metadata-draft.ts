@@ -25,6 +25,13 @@ export type StoredCeeDraft =
   | CeeRecoveryDraft
   | {
       format: "cedar-cee-draft";
+      version: 1;
+      template: CeeJsonObject;
+      metadata: CeeJsonObject;
+      drafts: readonly unknown[];
+    }
+  | {
+      format: "cedar-cee-draft";
       version: 2;
       state: string;
       hasUnfinishedDrafts: boolean;

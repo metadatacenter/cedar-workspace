@@ -106,9 +106,18 @@ export function unreadKeys(config, readers) {
 /** The member names of an interface in a TypeScript declaration file. */
 export function interfaceKeys(declarations, name) {
   const text = stripComments(declarations);
-  const start = text.search(new RegExp(String.raw`\binterface\s+${name}\s*\{`));
-  if (start < 0) throw new Error(`No interface ${name}`);
+  const match = new RegExp(
+    String.raw`\binterface\s+${name}(?:\s+extends\s+([^{]+))?\s*\{`,
+  ).exec(text);
+  if (!match) throw new Error(`No interface ${name}`);
   const keys = [];
+  if (match[1]) {
+    for (const parent of match[1].split(",")) {
+      const parentName = parent.trim().split(/[\s<]/, 1)[0];
+      if (parentName) keys.push(...interfaceKeys(declarations, parentName));
+    }
+  }
+  const start = match.index;
   let depth = 0;
   for (let i = text.indexOf("{", start); i < text.length; i++) {
     if (text[i] === "{") depth++;
