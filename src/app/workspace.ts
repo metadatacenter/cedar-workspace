@@ -576,6 +576,10 @@ export class Workspace {
           this.sort,
           this.offset(),
         ),
+        "GET",
+        undefined,
+        undefined,
+        operation.signal,
       );
       if (!operation.current()) return;
       if (!validListing(data)) throw new Error(this.i18n.t("Errors.InvalidListing"));
@@ -745,6 +749,10 @@ export class Workspace {
     try {
       const { data } = await this.api.request<Resource>(
         "/folders/" + encodeURIComponent(resourcePathId(this.folder)),
+        "GET",
+        undefined,
+        undefined,
+        operation.signal,
       );
       if (!operation.current()) return;
       this.checkReport({ "@id": this.folder, resourceType: "folder" }, data);
@@ -921,7 +929,7 @@ export class Workspace {
     // Only an artifact with versions has the Version tab.
     this.tab = tab === "version" && versioned(r) ? "version" : "info";
     try {
-      const { data } = await this.api.report(r);
+      const { data } = await this.api.report(r, operation.signal);
       if (operation.current()) {
         if (owner.current()) {
           this.checkReport(r, data);
@@ -1100,6 +1108,10 @@ export class Workspace {
         "/search?is_based_on=" +
           encodeURIComponent(resourceSelector(r["@id"])) +
           "&limit=50&offset=0",
+        "GET",
+        undefined,
+        undefined,
+        operation.signal,
       );
       if (operation.current()) {
         if (!validListing(data)) throw new Error(this.i18n.t("Errors.InvalidListing"));
@@ -1172,7 +1184,7 @@ export class Workspace {
       { injector: this.injector },
     );
     try {
-      const { data } = await this.api.report(r);
+      const { data } = await this.api.report(r, operation.signal);
       if (!operation.current()) return;
       if (owner.current() && this.menu() === r["@id"]) {
         this.checkReport(r, data);

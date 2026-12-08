@@ -84,7 +84,13 @@ export class Profile implements OnInit, OnDestroy {
     this.revealed.set(new Set());
     try {
       if (!(await this.api.init()) || !operation.current()) return;
-      const response = await this.api.request<UserProfile>(this.api.userPath);
+      const response = await this.api.request<UserProfile>(
+        this.api.userPath,
+        "GET",
+        undefined,
+        undefined,
+        operation.signal,
+      );
       if (!operation.current()) return;
       const profile = response.data;
       if (

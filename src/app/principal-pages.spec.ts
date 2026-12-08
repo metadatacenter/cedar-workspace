@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { principalPages } from "./principal-pages";
+import { principalPageLimit, principalPages } from "./principal-pages";
+import { testConfig } from "../testing/config";
+
+const config = testConfig({ resourceRestAPI: "https://resource.example/" });
 
 describe("principal paging", () => {
   it("keeps users from every page in order", async () => {
@@ -13,7 +16,7 @@ describe("principal paging", () => {
       })
       .mockResolvedValueOnce({ data: { users: [{ "@id": "b" }], paging: {} } });
     const result = await principalPages<{ users: { "@id": string }[] }>(
-      { request },
+      { request, config },
       "/users",
       "users",
       "Invalid response",
@@ -33,7 +36,7 @@ describe("principal paging", () => {
       .mockRejectedValueOnce(new Error("unavailable"));
     await expect(
       principalPages<{ groups: unknown[] }>(
-        { request },
+        { request, config },
         "/groups",
         "groups",
         "Invalid pagination",
@@ -46,7 +49,7 @@ describe("principal paging", () => {
       .mockResolvedValue({ data: { groups: [], paging: { next: "/groups" } } });
     await expect(
       principalPages<{ groups: unknown[] }>(
-        { request },
+        { request, config },
         "/groups",
         "groups",
         "Invalid pagination",
@@ -61,6 +64,7 @@ describe("principal paging rules", () => {
     principalPages<{ users: { "@id": string }[] }>(
       {
         request: vi.fn().mockImplementation(async (path: string) => ({ data: replies[path] })),
+        config,
       },
       "/users",
       "users",
@@ -87,5 +91,48 @@ describe("principal paging rules", () => {
       "/b": { users: [{ "@id": "b" }] },
     });
     expect(result.data.users).toEqual([{ "@id": "a" }, { "@id": "b" }]);
+  });
+});
+
+describe("principal paging bounds", () => {
+  it("recognises a next page that names the first page absolutely", async () => {
+    const request = vi.fn().mockImplementation(async (path: string) => ({
+      data:
+        path === "/users?limit=500"
+          ? { users: [{ "@id": "a" }], paging: { next: "https://resource.example/b" } }
+          : { users: [], paging: { next: "https://resource.example/users?limit=500" } },
+    }));
+    await expect(
+      principalPages<{ users: unknown[] }>({ request, config }, "/users?limit=500", "users", "Invalid response"),
+    ).rejects.toThrow("Invalid response");
+    expect(request.mock.calls.map(([path]: unknown[]) => path)).toEqual([
+      "/users?limit=500",
+      "https://resource.example/b",
+    ]);
+  });
+  it("stops after the page limit", async () => {
+    const request = vi.fn().mockImplementation(async (path: string) => ({
+      data: { users: [{ "@id": path }], paging: { next: path + "x" } },
+    }));
+    await expect(
+      principalPages<{ users: unknown[] }>({ request, config }, "/u", "users", "Invalid response"),
+    ).rejects.toThrow("Invalid response");
+    expect(request).toHaveBeenCalledTimes(principalPageLimit);
+  });
+  it("refuses a next page that is not an address", async () => {
+    const request = vi.fn().mockResolvedValue({ data: { users: [], paging: { next: "http://[" } } });
+    await expect(
+      principalPages<{ users: unknown[] }>({ request, config }, "/users", "users", "Invalid response"),
+    ).rejects.toThrow("Invalid response");
+    expect(request).toHaveBeenCalledOnce();
+  });
+  it("reads every page under the signal it is given", async () => {
+    const signal = new AbortController().signal;
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { users: [], paging: { next: "/b" } } })
+      .mockResolvedValueOnce({ data: { users: [] } });
+    await principalPages<{ users: unknown[] }>({ request, config }, "/users", "users", "Invalid", signal);
+    expect(request.mock.calls.map((call: unknown[]) => call[4])).toEqual([signal, signal]);
   });
 });

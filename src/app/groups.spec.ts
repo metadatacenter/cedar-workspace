@@ -28,7 +28,7 @@ describe("Groups", () => {
           useValue: {
             request,
             profile: { "@id": "me" },
-            config: { groupRestAPI: "https://group.example" },
+            config: { groupRestAPI: "https://group.example", resourceRestAPI: "https://resource.example" },
             init: async () => true,
           },
         },

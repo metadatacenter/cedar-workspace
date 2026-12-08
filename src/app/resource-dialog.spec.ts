@@ -109,7 +109,7 @@ describe("Conditional action dialogs", () => {
     async (action) => {
       const d = dialog(action);
       await d.load();
-      expect(api.snapshot).toHaveBeenCalledWith(resource, true);
+      expect(api.snapshot).toHaveBeenCalledWith(resource, true, expect.any(AbortSignal));
     },
   );
   it.each(["move", "make-open", "make-not-open"])(
@@ -117,7 +117,7 @@ describe("Conditional action dialogs", () => {
     async (action) => {
       const d = dialog(action);
       await d.load();
-      expect(api.snapshot).toHaveBeenCalledWith(resource, false);
+      expect(api.snapshot).toHaveBeenCalledWith(resource, false, expect.any(AbortSignal));
     },
   );
   // Inside an open folder a resource stays in OpenView whatever its own flag says,

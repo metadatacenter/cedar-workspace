@@ -42,7 +42,7 @@ async function render(
           init: async () => true,
           request,
           profile: { "@id": "me" },
-          config: { groupRestAPI: "https://groups.example" },
+          config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" },
         },
       },
     ],

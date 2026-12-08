@@ -41,7 +41,8 @@ export class SelectionInventoryError extends Error {
 export class SelectionDeletion {
   private readonly api = inject(Backend);
   private readonly i18n = inject(I18n);
-  async prepare(selection: Resource[]): Promise<SelectionPlan> {
+  /** Check a selection for deletion. Every read is made under `signal`, which ends a check no one waits for. */
+  async prepare(selection: Resource[], signal?: AbortSignal): Promise<SelectionPlan> {
     const resources = [
       ...new Map(selection.map((r) => [r["@id"], r])).values(),
     ];
@@ -52,6 +53,10 @@ export class SelectionDeletion {
       folders.map(async (resource) => {
         const response = await this.api.request<DeletionPlan>(
           this.api.path(resource) + "/deletion",
+          "GET",
+          undefined,
+          undefined,
+          signal,
         );
         if (!validDeletionPlan(response.data, resource["@id"]))
           throw new Error(
@@ -109,8 +114,8 @@ export class SelectionDeletion {
     for (const resource of resources.filter(
       (r) => r.resourceType !== "folder" && !seen.has(r["@id"]),
     )) {
-      const report = (await this.api.report(resource)).data;
-      const snapshot = await this.api.snapshot(resource, true);
+      const report = (await this.api.report(resource, signal)).data;
+      const snapshot = await this.api.snapshot(resource, true, signal);
       if (
         !validAccessReport(report, resource) ||
         snapshot.data?.["@id"] !== resource["@id"] ||

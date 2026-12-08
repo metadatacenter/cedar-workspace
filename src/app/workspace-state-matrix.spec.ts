@@ -125,6 +125,10 @@ for (const query of [
         await workspace.load();
         expect(api.request).toHaveBeenCalledWith(
           expect.stringContaining("/search?"),
+          "GET",
+          undefined,
+          undefined,
+          expect.any(AbortSignal),
         );
         expect(workspace.error()).toBe("");
         expect(workspace.rows()).toEqual(rows);

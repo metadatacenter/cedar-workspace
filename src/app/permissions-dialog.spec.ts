@@ -43,13 +43,13 @@ describe("Permissions dialog", () => {
     request: Mock<Request>;
     report: Mock<Report>;
     path: () => string;
-    config: { groupRestAPI: string };
+    config: { groupRestAPI: string; resourceRestAPI: string };
   };
   beforeEach(async () => {
     api = {
       report: vi.fn<Report>().mockResolvedValue({ data: resource }),
       path: () => "/templates/artifact",
-      config: { groupRestAPI: "https://groups.example" },
+      config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" },
       request: vi.fn<Request>(async (path) => {
         if (path === userDirectory) return { data: { users: [owner, user] } };
         if (path.endsWith("/groups")) return { data: { groups: [everyone] } };

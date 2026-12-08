@@ -457,12 +457,15 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         etag: string | null = null,
         template: CeeJsonObject,
         writable: boolean;
+      // Leaving the page or opening another ends these reads.
+      const read = <T>(path: string) =>
+        this.api.request<T>(path, "GET", undefined, undefined, operation.signal);
       if (mode === "edit") {
         const path =
           "/template-instances/" + encodeURIComponent(resourcePathId(id));
         const [instance, report] = await Promise.all([
-          this.api.request<CeeJsonObject>(path),
-          this.api.request<Resource>(path + "/report"),
+          read<CeeJsonObject>(path),
+          read<Resource>(path + "/report"),
         ]);
         if (!operation.current()) return;
         saved = instance.data;
@@ -473,7 +476,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
           throw new Error(this.i18n.t("Metadata.NoTemplate"));
         try {
           template = (
-            await this.api.request<CeeJsonObject>(
+            await read<CeeJsonObject>(
               "/templates/" + encodeURIComponent(resourcePathId(templateId)),
             )
           ).data;
@@ -489,12 +492,8 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         }
       } else {
         const [result, folder] = await Promise.all([
-          this.api.request<CeeJsonObject>(
-            "/templates/" + encodeURIComponent(resourcePathId(id)),
-          ),
-          this.api.request<Resource>(
-            "/folders/" + encodeURIComponent(resourcePathId(this.folder)),
-          ),
+          read<CeeJsonObject>("/templates/" + encodeURIComponent(resourcePathId(id))),
+          read<Resource>("/folders/" + encodeURIComponent(resourcePathId(this.folder))),
         ]);
         template = result.data;
         writable = can(folder.data, "createInFolder");

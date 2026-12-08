@@ -330,9 +330,13 @@ export class Backend {
       "GET", undefined, undefined, signal,
     );
   }
-  snapshot(r: Resource, content = false) {
+  snapshot(r: Resource, content = false, signal?: AbortSignal) {
     return this.request<Resource>(
       this.path(r) + (r.resourceType === "folder" || content ? "" : "/details"),
+      "GET",
+      undefined,
+      undefined,
+      signal,
     );
   }
 }

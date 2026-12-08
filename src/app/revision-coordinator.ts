@@ -46,6 +46,7 @@ export class RevisionCoordinator {
     this.phase.set(kind);
     return {
       current: op.current,
+      signal: op.signal,
       finish: () => {
         if (!op.current()) return;
         op.finish();

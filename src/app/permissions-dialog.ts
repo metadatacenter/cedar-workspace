@@ -235,13 +235,20 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     this.etag = null;
     try {
       const [report, permissions, groups] = await Promise.all([
-        this.api.report(resource),
-        this.api.request<Permissions>(this.api.path(resource) + "/permissions"),
+        this.api.report(resource, operation.signal),
+        this.api.request<Permissions>(
+          this.api.path(resource) + "/permissions",
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
         principalPages<{ groups: Principal[] }>(
           this.api,
           this.api.config.groupRestAPI.replace(/\/$/, "") + "/groups",
           "groups",
           this.i18n.t("Permissions.InvalidResponse"),
+          operation.signal,
         ),
       ]);
       if (!operation.current()) return;
@@ -261,6 +268,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
           userDirectory,
           "users",
           this.i18n.t("Permissions.InvalidResponse"),
+          operation.signal,
         );
         if (!operation.current()) return;
         if (

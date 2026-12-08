@@ -267,12 +267,13 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           const reply = await this.api.snapshot(
             r,
             this.action === "delete" || this.action === "rename",
+            operation.signal,
           );
           if (!operation.current()) return;
           if (recovering) {
             if (reply.data?.["@id"] !== r["@id"] || !reply.etag?.trim())
               throw new Error(this.i18n.t("ResourceDialog.NoRevision"));
-            const report = await this.api.report(r);
+            const report = await this.api.report(r, operation.signal);
             if (!operation.current()) return;
             const capability = recoveryCapabilities[this.action];
             if (!capability || !validAccessReport(report.data, r) || !can(report.data, capability))
@@ -345,8 +346,18 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
             sort +
             "&limit=50&offset=" +
             offset,
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
         ),
-        this.api.request<Resource>("/folders/" + encodeURIComponent(resourcePathId(id))),
+        this.api.request<Resource>(
+          "/folders/" + encodeURIComponent(resourcePathId(id)),
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
       ]);
       if (!operation.current()) return;
       if (!validListing(reply.data))

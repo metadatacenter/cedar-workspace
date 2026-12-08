@@ -252,12 +252,14 @@ export class Groups implements OnInit, OnDestroy {
           this.base,
           "groups",
           this.i18n.t("Groups.InvalidResponse"),
+          operation.signal,
         ),
         principalPages<{ users: GroupUser[] }>(
           this.api,
           userDirectory,
           "users",
           this.i18n.t("Groups.InvalidResponse"),
+          operation.signal,
         ),
       ]);
       if (!operation.current()) return;
@@ -338,7 +340,13 @@ export class Groups implements OnInit, OnDestroy {
     this.recoveryGroup.set(null);
     this.newMember = "";
     try {
-      const detail = await this.api.request<Group>(this.path(g));
+      const detail = await this.api.request<Group>(
+        this.path(g),
+        "GET",
+        undefined,
+        undefined,
+        operation.signal,
+      );
       if (!operation.current()) return;
       if (!validGroup(detail.data) || detail.data["@id"] !== g["@id"])
         throw new Error(this.i18n.t("Groups.InvalidResponse"));
@@ -349,6 +357,10 @@ export class Groups implements OnInit, OnDestroy {
         try {
           const roster = await this.api.request<{ users: Member[] }>(
             this.path(g) + "/users",
+            "GET",
+            undefined,
+            undefined,
+            operation.signal,
           );
           if (!operation.current()) return;
           if (!validMembers(roster.data?.users))

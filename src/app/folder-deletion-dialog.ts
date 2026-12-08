@@ -255,6 +255,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         this.prepared = null;
         const prepared = await this.selectionDeletion.prepare(
           this.resources.filter((r) => !this.completedIds.has(r["@id"])),
+          operation.signal,
         );
         if (operation.current() && context === this.context) {
           this.preparedContext = context;
@@ -264,7 +265,13 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         }
         return;
       }
-      const response = await this.api.request<DeletionPlan>(this.path);
+      const response = await this.api.request<DeletionPlan>(
+        this.path,
+        "GET",
+        undefined,
+        undefined,
+        operation.signal,
+      );
       if (!operation.current() || context !== this.context) return;
       if (!validDeletionPlan(response.data, this.resource["@id"]))
         throw new Error(this.i18n.t("FolderDeletion.InventoryUnavailable"));

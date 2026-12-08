@@ -136,7 +136,8 @@ describe("selection deletion preparation", () => {
     const { service, request } = setup();
     request.mockRejectedValue(new Error("timeout"));
     await expect(service.prepare([folder, a])).rejects.toThrow();
-    expect(request.mock.calls.every((c) => c.length === 1)).toBe(true);
+    // Every request it made was a read.
+    expect(request.mock.calls.every((c) => (c[1] ?? "GET") === "GET" && c[2] === undefined)).toBe(true);
   });
   it("fails closed if independent folder inventories overlap after a concurrent move", async () => {
     const { service } = setup({
@@ -339,7 +340,7 @@ describe("selection deletion rules", () => {
   it("reads each selected item's content, whose ETag guards its delete", async () => {
     const { service, snapshot } = setup();
     await service.prepare([a]);
-    expect(snapshot).toHaveBeenCalledWith(a, true);
+    expect(snapshot).toHaveBeenCalledWith(a, true, undefined);
   });
   it("refuses an item whose report, content or ETag cannot be trusted", async () => {
     const { service, report, snapshot } = setup();

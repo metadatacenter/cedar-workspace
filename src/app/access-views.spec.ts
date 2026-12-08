@@ -77,7 +77,7 @@ describe("Groups legacy view contracts", () => {
           useValue: {
             init: async () => true,
             request,
-            config: { groupRestAPI: "https://groups.example" },
+            config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" },
             profile: owner,
           },
         },
@@ -289,7 +289,7 @@ describe("Permissions legacy view contracts", () => {
             request,
             report: async () => ({ data: resource }),
             path: () => "/templates/artifact",
-            config: { groupRestAPI: "https://groups.example" },
+            config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" },
           },
         },
       ],

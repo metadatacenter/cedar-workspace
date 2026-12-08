@@ -11,19 +11,20 @@ for (const failure of [false, true]) {
       const path = new URL(route.request().url()).pathname;
       const item = items.find(item => path.includes("/" + item["@id"])) ?? items[0];
       if (path.endsWith("/first")) { started(); await gate; }
+      // The page ends the obsolete read, so this answer may find no request to fulfil.
       await route.fulfill(path.endsWith("/first") && failure
         ? { status: 503, json: { message: "obsolete description failure" } }
-        : { json: item, headers: { ETag: '"' + item["@id"] + '"' } });
+        : { json: item, headers: { ETag: '"' + item["@id"] + '"' } }).catch(() => {});
     });
     await page.goto("/dashboard");
     await page.locator('.explorer-item[data-resource-id="first"]').click();
     await requested;
+    const obsoleteRead = page.waitForEvent("requestfailed", request => new URL(request.url()).pathname.endsWith("/first"));
     await page.locator('.explorer-item[data-resource-id="second"]').click();
+    await obsoleteRead;
     const description = page.locator("#resource-description");
     await expect(description).toHaveValue("second description");
-    const obsoleteReply = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/first"));
     release();
-    await obsoleteReply;
     await expect(description).toBeEnabled();
     await description.fill("second edited");
     await expect(description).toHaveValue("second edited");

@@ -2,13 +2,23 @@ export interface Operation {
   current(): boolean;
   finish(): void;
   fail(error: unknown): void;
+  /**
+   * Aborted once the operation is replaced, cancelled or disposed. A read passes it to its requests,
+   * so that a read whose answer nothing will use ends. A write never does, because ending a write
+   * that was sent leaves its outcome unknown without stopping the server.
+   */
+  readonly signal: AbortSignal;
 }
 
 /** Owns asynchronous results by scope. Replaced or disposed operations cannot change current state. */
 export class OperationCoordinator<Scope extends string> {
   private readonly operations = new Map<
     Scope,
-    { status: "pending" | "ready" | "error"; message: string }
+    {
+      status: "pending" | "ready" | "error";
+      message: string;
+      controller: AbortController;
+    }
   >();
   private disposed = false;
   private generation = 0;
@@ -24,12 +34,16 @@ export class OperationCoordinator<Scope extends string> {
     const state = {
       status: "pending" as "pending" | "ready" | "error",
       message: "",
+      controller: new AbortController(),
     };
-    if (!this.disposed) this.operations.set(scope, state);
+    this.operations.get(scope)?.controller.abort();
+    if (this.disposed) state.controller.abort();
+    else this.operations.set(scope, state);
     const current = () =>
       !this.disposed && this.operations.get(scope) === state;
     return {
       current,
+      signal: state.controller.signal,
       finish: () => {
         if (current()) state.status = "ready";
       },
@@ -43,16 +57,24 @@ export class OperationCoordinator<Scope extends string> {
 
   cancel(...scopes: Scope[]) {
     this.generation++;
-    scopes.forEach((scope) => this.operations.delete(scope));
+    for (const scope of scopes) {
+      this.operations.get(scope)?.controller.abort();
+      this.operations.delete(scope);
+    }
   }
   dispose() {
     this.disposed = true;
+    for (const state of this.operations.values()) state.controller.abort();
     this.operations.clear();
   }
   get active() {
     return !this.disposed;
   }
   get report() {
-    return [...this.operations].map(([scope, state]) => ({ scope, ...state }));
+    return [...this.operations].map(([scope, { status, message }]) => ({
+      scope,
+      status,
+      message,
+    }));
   }
 }

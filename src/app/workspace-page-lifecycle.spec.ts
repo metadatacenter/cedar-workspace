@@ -57,3 +57,28 @@ for (const status of [0, 404]) {
     m.fixture.destroy();
   });
 }
+
+// A read whose answer the page will not use ends, so it does not keep the connection or the server
+// busy. Such reads are the listing a newer listing replaced, the details of an item no longer
+// selected, and every read under way when the page closes.
+it("ends the reads that a newer listing, selection or closing replaced", async () => {
+  const m = await workspaceRig();
+  const signals: AbortSignal[] = [];
+  const hold = (signal: AbortSignal | undefined) => {
+    signals.push(instance(signal, AbortSignal, "read signal"));
+    return deferred<never>().promise;
+  };
+  m.api.request.mockImplementation((_path, _method, _body, _etag, signal) => hold(signal));
+  void m.host.load();
+  await vi.waitFor(() => expect(signals).toHaveLength(1));
+  void m.host.load();
+  await vi.waitFor(() => expect(signals).toHaveLength(2));
+  expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+  m.api.report.mockImplementation((_r, signal) => hold(signal));
+  void m.host.select(resource("a", "template"));
+  void m.host.select(resource("b", "template"));
+  await vi.waitFor(() => expect(signals).toHaveLength(4));
+  expect(signals.map((signal) => signal.aborted)).toEqual([true, false, true, false]);
+  m.fixture.destroy();
+  expect(signals.every((signal) => signal.aborted)).toBe(true);
+});

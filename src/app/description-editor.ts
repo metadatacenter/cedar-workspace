@@ -161,7 +161,7 @@ export class DescriptionEditor {
     this.error.set("");
     if (!preserveDraft) this.snapshot.set(null);
     try {
-      const reply = await this.api.snapshot(r, true);
+      const reply = await this.api.snapshot(r, true, operation.signal);
       if (!operation.current()) return;
       if (!reply.etag)
         throw new Error(this.i18n.t("ResourceDialog.NoRevision"));
