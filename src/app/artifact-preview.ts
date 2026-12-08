@@ -19,6 +19,7 @@ import {
 import { TranslatePipe } from "@ngx-translate/core";
 import type {
   CedarEmbeddableEditorElement,
+  CedarEmbeddableFieldConfig,
   CedarEmbeddableFieldElement,
   CeeConfig,
   CeeJsonObject,
@@ -50,7 +51,14 @@ export function previewElement(element: CeeJsonObject): CeeJsonObject {
 
 @Component({
   selector: "cedar-artifact-preview",
-  imports: [Tooltip, DialogKeyboard, Icon, TranslatePipe, FriendlyDatePipe, StatusRegion],
+  imports: [
+    Tooltip,
+    DialogKeyboard,
+    Icon,
+    TranslatePipe,
+    FriendlyDatePipe,
+    StatusRegion,
+  ],
   template: `
     <dialog
       #dialog
@@ -62,7 +70,14 @@ export function previewElement(element: CeeJsonObject): CeeJsonObject {
     >
       <!-- One status region says that the preview is loading, then that a trial saves nothing. -->
       <cedar-status
-        [text]="(loading() ? 'Common.Loading' : trying() && !error() ? 'Preview.Unsaved' : '') | translate"
+        [text]="
+          (loading()
+            ? 'Common.Loading'
+            : trying() && !error()
+              ? 'Preview.Unsaved'
+              : ''
+          ) | translate
+        "
       />
       @if (loading()) {
         <div class="dialog-preparing-status">
@@ -318,21 +333,34 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
       },
     };
     // Configure a fresh editor before inputs. No persistence handlers are attached.
-    viewer.config = {
-      ...config,
+    const sharedConfig = {
+      terminologyBaseUrl: config.terminologyBaseUrl,
+      bridgeBaseUrl: config.bridgeBaseUrl,
       readOnlyMode: !this.trying(),
-      wrapFieldNames: !this.trying(),
       previewMode: true,
-      // The preview's title gives a field's name, so the field states its type beneath it.
-      showFieldType: true,
       suppressEmptyFieldErrors: true,
       trustTemplateRichText: false,
-      showDownloadMenu: false,
-      showExpandCollapseAll: false,
-      showTemplateDescription: true,
       defaultLanguage: this.i18n.language,
       fallbackLanguage,
     };
+    if (field) {
+      const fieldConfig: CedarEmbeddableFieldConfig = {
+        ...sharedConfig,
+        // The preview's title gives a field's name, so the field states its type beneath it.
+        showFieldType: true,
+      };
+      (viewer as CedarEmbeddableFieldElement).config = fieldConfig;
+    } else {
+      const editorConfig: CeeConfig = {
+        ...config,
+        ...sharedConfig,
+        wrapFieldNames: !this.trying(),
+        showDownloadMenu: false,
+        showExpandCollapseAll: false,
+        showTemplateDescription: true,
+      };
+      (viewer as CedarEmbeddableEditorElement).config = editorConfig;
+    }
     this.mount.nativeElement.replaceChildren(viewer);
     if (field) {
       (viewer as CedarEmbeddableFieldElement).fieldObject = artifact;
