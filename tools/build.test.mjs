@@ -222,6 +222,85 @@ test("staging serves the build without its module graph, which stays beside the 
     await rm(dir, { recursive: true, force: true });
   }
 });
+// Stage one build from a fresh .workspace-build holding the given files, as Angular writes it.
+async function stageBuild(dir, build) {
+  await rm(join(dir, ".workspace-build"), { recursive: true, force: true });
+  for (const [path, body] of Object.entries(build)) {
+    await mkdir(join(dir, ".workspace-build", path, ".."), { recursive: true });
+    await writeFile(join(dir, ".workspace-build", path), body);
+  }
+  execFileSync(process.execPath, [join(dir, "tools/stage-workspace.mjs")]);
+}
+async function servedBuild(dir) {
+  const { readdir } = await import("node:fs/promises");
+  const served = await readdir(join(dir, "app/workspace-build"), { recursive: true, withFileTypes: true });
+  return served
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => join(entry.parentPath, entry.name).slice(join(dir, "app/workspace-build/").length))
+    .sort();
+}
+const build = (name) => ({
+  "index.html": `<script src="main-${name}.js"></script>`,
+  [`main-${name}.js`]: `import("./chunk-${name}.js")`,
+  [`chunk-${name}.js`]: name,
+  [`media/font-${name}.woff2`]: name,
+  "keycloak/silent-check-sso.html": "same in every build",
+});
+test("staging keeps the build it replaces and removes every older one", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cedar-workspace-stage-"));
+  try {
+    await mkdir(join(dir, "tools"));
+    await cp(join(root, "tools/stage-workspace.mjs"), join(dir, "tools/stage-workspace.mjs"));
+    for (const name of ["a", "b", "c"]) await stageBuild(dir, build(name));
+    assert.deepEqual(await servedBuild(dir), [
+      "chunk-b.js",
+      "chunk-c.js",
+      "index.html",
+      "keycloak/silent-check-sso.html",
+      "main-b.js",
+      "main-c.js",
+      "media/font-b.woff2",
+      "media/font-c.woff2",
+      "staged-files.json",
+    ]);
+    assert.match(await readFile(join(dir, "app/workspace-build/index.html"), "utf8"), /main-c/);
+    // A directory that only older builds used goes with them.
+    await stageBuild(dir, { "index.html": "d", "main-d.js": "d" });
+    await stageBuild(dir, { "index.html": "e", "main-e.js": "e" });
+    assert.deepEqual(await servedBuild(dir), ["index.html", "main-d.js", "main-e.js", "staged-files.json"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+test("a first staging removes nothing, and staging one build twice serves that build alone", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cedar-workspace-stage-"));
+  try {
+    await mkdir(join(dir, "tools"));
+    await cp(join(root, "tools/stage-workspace.mjs"), join(dir, "tools/stage-workspace.mjs"));
+    // Assets of builds staged before staging kept a record of its files.
+    await mkdir(join(dir, "app/workspace-build"), { recursive: true });
+    await writeFile(join(dir, "app/workspace-build/main-old.js"), "old");
+    await stageBuild(dir, build("a"));
+    assert.ok((await servedBuild(dir)).includes("main-old.js"));
+    await stageBuild(dir, build("a"));
+    const once = await servedBuild(dir);
+    assert.deepEqual(once, [
+      "chunk-a.js",
+      "index.html",
+      "keycloak/silent-check-sso.html",
+      "main-a.js",
+      "media/font-a.woff2",
+      "staged-files.json",
+    ]);
+    // A host whose history differs serves the same tree once it has staged the build twice.
+    await stageBuild(dir, build("b"));
+    await stageBuild(dir, build("a"));
+    await stageBuild(dir, build("a"));
+    assert.deepEqual(await servedBuild(dir), once);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 test("installed lock and packed source contain no retired runtime or vendor tree", async () => {
   const lock = JSON.parse(
     await readFile(join(root, "package-lock.json"), "utf8"),
