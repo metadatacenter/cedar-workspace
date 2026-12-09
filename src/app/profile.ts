@@ -5,7 +5,16 @@ import { validApiKeys, canChangeKey, acknowledgesKeys } from "./api-key-state";
 import { Tooltip } from "./tooltip";
 import { Icon } from "./icon";
 import { Confirmation } from "./confirmation";
-import { Component, OnInit, OnDestroy, inject, signal } from "@angular/core";
+import {
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  OnDestroy,
+  inject,
+  signal,
+} from "@angular/core";
+import { focusTakenFrom } from "./focus-return";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend } from "./backend.service";
@@ -22,16 +31,12 @@ export function displayAccountDate(
   locale?: string,
 ): string {
   if (value === undefined || value === null) return "";
-  const date = Array.isArray(value)
-    ? new Date(
-        value[0],
-        value[1] - 1,
-        value[2],
-        value[3] || 0,
-        value[4] || 0,
-        value[5] || 0,
-      )
-    : new Date(value);
+  let date: Date;
+  if (Array.isArray(value)) {
+    const [year, month, day, hours, minutes, seconds] = value;
+    if (year === undefined || month === undefined) return "";
+    date = new Date(year, month - 1, day, hours || 0, minutes || 0, seconds || 0);
+  } else date = new Date(value);
   return isNaN(date.getTime()) ? "" : date.toLocaleString(locale);
 }
 @Component({
@@ -44,11 +49,18 @@ export class Profile implements OnInit, OnDestroy {
   readonly confirmation = inject(Confirmation);
   readonly api = inject(Backend);
   private readonly i18n = inject(I18n);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, {
+    optional: true,
+  });
+  private readonly injector = inject(Injector);
   readonly coordinator = new RevisionCoordinator();
   readonly reloadRequired = this.coordinator.reloadRequired;
   readonly ready = signal(false);
   readonly loading = signal(true);
+  private summaryAbort?: AbortController;
   ngOnDestroy() {
+    this.summaryAbort?.abort();
+    this.notices.cancel();
     this.coordinator.dispose();
     this.revealed.set(new Set());
   }
@@ -75,7 +87,13 @@ export class Profile implements OnInit, OnDestroy {
     this.revealed.set(new Set());
     try {
       if (!(await this.api.init()) || !operation.current()) return;
-      const response = await this.api.request<UserProfile>(this.api.userPath);
+      const response = await this.api.request<UserProfile>(
+        this.api.userPath,
+        "GET",
+        undefined,
+        undefined,
+        operation.signal,
+      );
       if (!operation.current()) return;
       const profile = response.data;
       if (
@@ -91,11 +109,17 @@ export class Profile implements OnInit, OnDestroy {
       operation.finish();
       this.loading.set(false);
       try {
-        const summary = await this.api.request<{ createdTimestamp: number }>(
+        this.summaryAbort?.abort();
+        this.summaryAbort = new AbortController();
+        const summary = await this.api.request<{ createdAt: string }>(
           this.api.userPath + "/summary",
+          "GET",
+          undefined,
+          undefined,
+          this.summaryAbort.signal,
         );
         if (operation.current())
-          this.memberSince.set(this.date(summary.data?.createdTimestamp));
+          this.memberSince.set(this.date(summary.data?.createdAt));
       } catch {
         /* Account creation time is optional. */
       }
@@ -191,6 +215,8 @@ export class Profile implements OnInit, OnDestroy {
     const operation = this.coordinator.write();
     if (!operation) return;
     const description = this.description;
+    // Changing a key disables the key controls, and deleting one removes the row that had focus.
+    const refocus = focusTakenFrom(this.host?.nativeElement, this.injector);
     this.busy.set(true);
     this.error.set("");
     this.notices.cancel();
@@ -214,18 +240,24 @@ export class Profile implements OnInit, OnDestroy {
         action === "delete" ? undefined : body,
       );
       if (!operation.current()) return;
-      if (
-        !validApiKeys(result.data?.apiKeys) ||
-        !acknowledgesKeys(before, result.data.apiKeys, action, key)
-      )
-        throw new Error(this.i18n.t("Account.Profile.InvalidResponse"));
-      this.keys.set(result.data.apiKeys);
-      this.api.profile.apiKeys = result.data.apiKeys;
+      if (action === "delete") {
+        const nextKeys = before.filter((k) => k.id !== key!.id);
+        this.keys.set(nextKeys);
+        this.api.profile.apiKeys = nextKeys;
+      } else {
+        if (
+          !validApiKeys(result.data?.apiKeys) ||
+          !acknowledgesKeys(before, result.data.apiKeys, action, key)
+        )
+          throw new Error(this.i18n.t("Account.Profile.InvalidResponse"));
+        this.keys.set(result.data.apiKeys);
+        this.api.profile.apiKeys = result.data.apiKeys;
+      }
       this.revealed.set(new Set());
       if (action === "create" && this.description === description)
         this.description = "";
       operation.finish();
-      this.notice.set(
+      this.notices.show(
         this.i18n.t(
           action === "create"
             ? "Account.Profile.KeyCreated"
@@ -239,10 +271,13 @@ export class Profile implements OnInit, OnDestroy {
       operation.fail(e);
       this.error.set(e instanceof Error ? e.message : String(e));
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
     }
   }
-  get examples() {
+  get examples(): readonly (readonly [key: string, command: string])[] {
     if (!this.profile) return [];
     const base = this.api.config.resourceRestAPI;
     const curl =

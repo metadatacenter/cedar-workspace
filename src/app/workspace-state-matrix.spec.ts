@@ -6,16 +6,9 @@ import { ResourceDialog } from "./resource-dialog";
 import { DescriptionEditor } from "./description-editor";
 import { Workspace } from "./workspace";
 import { Resource } from "./resource";
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
+import { defined } from "../testing/defined";
+import { clickOn } from "../testing/click";
+import { deferred } from "../testing/deferred";
 const resource = (
   id: string,
   type: Resource["resourceType"] = "element",
@@ -132,6 +125,10 @@ for (const query of [
         await workspace.load();
         expect(api.request).toHaveBeenCalledWith(
           expect.stringContaining("/search?"),
+          "GET",
+          undefined,
+          undefined,
+          expect.any(AbortSignal),
         );
         expect(workspace.error()).toBe("");
         expect(workspace.rows()).toEqual(rows);
@@ -152,7 +149,7 @@ for (const oldFails of [false, true]) {
           const api = {
             path: Backend.prototype.path,
             request: vi.fn(async (path: string) => {
-              const id = path.split("/")[2].split("?")[0];
+              const id = defined(defined(path.split("/")[2], "identifier segment").split("?")[0], "identifier");
               if (id === "old") await old.promise;
               if (id === "current") await current.promise;
               return {
@@ -302,7 +299,7 @@ describe("listing, menu and selection ownership", () => {
         const workspace = fixture.componentInstance;
         api.report.mockReturnValue(pending.promise);
         const button = document.createElement("button");
-        const event = { currentTarget: button } as unknown as MouseEvent;
+        const event = clickOn(button);
         const opening = workspace.toggleMenu(resource("same"), event);
         if (transition === "refresh") await workspace.load(true);
         if (transition === "close")
@@ -315,7 +312,7 @@ describe("listing, menu and selection ownership", () => {
             });
         await opening;
         expect(workspace.error()).toBe("");
-        expect(workspace.rows()[0]["schema:name"]).toBe("same");
+        expect(workspace.rows()[0]?.["schema:name"]).toBe("same");
         if (transition !== "dispose") fixture.destroy();
       });
     }

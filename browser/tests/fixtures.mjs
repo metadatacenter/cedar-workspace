@@ -44,6 +44,17 @@ const home = {
   "schema:name": "My workspace",
 };
 export const test = base.extend({
+  // Safari on macOS, under the system's default keyboard settings, moves Tab between text fields
+  // only, and Option-Tab through every control, as Tab does in the other engines and in WebKit
+  // elsewhere. There a Tab a test presses is sent as Option-Tab.
+  page: async ({ page, browserName }, use) => {
+    if (process.platform === "darwin" && browserName === "webkit") {
+      const press = page.keyboard.press.bind(page.keyboard);
+      page.keyboard.press = (key, options) =>
+        press(/^(Shift\+)?Tab$/.test(key) ? `Alt+${key}` : key, options);
+    }
+    await use(page);
+  },
   api: async ({ page, baseURL }, use) => {
     await page.clock.setFixedTime(new Date("2026-01-03T12:00:00Z"));
     const state = {
@@ -164,7 +175,7 @@ export const test = base.extend({
         },
       };
       let body;
-      if (path.endsWith("/summary")) body = { createdTimestamp: 1767268800000 };
+      if (path.endsWith("/summary")) body = { createdAt: "2026-01-01T12:00:00Z" };
       else if (path.endsWith("/apiKeys")) body = { apiKeys: [] };
       else if (path === "/api/user/users/owner") {
         const submitted = request.method() === "PATCH" ? request.postDataJSON() : {};
@@ -213,7 +224,9 @@ export const test = base.extend({
             user: member.user["@id"] === owner["@id"] ? owner : collaborator,
           }));
         body = { users: state.members };
-      } else if (path.endsWith("/groups/team")) body = group;
+      } else if (path.endsWith("/groups/team")) {
+        body = request.method() === "PUT" ? { ...group, ...request.postDataJSON() } : group;
+      }
       else if (path.endsWith("/groups"))
         body = request.method() === "POST" ? group : { groups: [group] };
       else if (path.endsWith("/users")) body = { users: [owner, collaborator] };

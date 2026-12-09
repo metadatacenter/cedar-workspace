@@ -32,6 +32,7 @@
 </header>
 <main class="metadata-content">
   <cedar-status [text]="recoveryDraft() ? ('Metadata.DraftAvailable' | translate) : ''" />
+  <cedar-status [text]="revealNotice()" />
   @if(draftStorageError()) {
   <p role="alert" class="alert">
     {{'Metadata.DraftStorageFailed' | translate}}
@@ -152,13 +153,19 @@
         >
       </summary>
       <ul>
-        @for(issue of validationErrors; track $index){
+        @for(issue of validationErrors; track $index; let i = $index){
         <li>
           @if(issue.problem){
-          <button type="button" (click)="reveal(issue)">
+          <button
+            type="button"
+            (click)="reveal(issue)"
+            [attr.aria-describedby]="issue.hidden ? 'metadata-error-hidden-' + i : null"
+          >
             @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span>
           </button>
-          } @else { @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span> } @if(issue.diagnostic) {
+          @if(issue.hidden){&ngsp;<span [id]="'metadata-error-hidden-' + i"
+            >{{'Metadata.FieldHidden' | translate}}</span
+          >} } @else { @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span> } @if(issue.diagnostic) {
           <details class="metadata-diagnostic">
             <summary>
               <cedar-icon
@@ -192,13 +199,19 @@
         >
       </summary>
       <ul>
-        @for(issue of validationWarnings; track $index){
+        @for(issue of validationWarnings; track $index; let i = $index){
         <li>
           @if(issue.problem){
-          <button type="button" (click)="reveal(issue)">
+          <button
+            type="button"
+            (click)="reveal(issue)"
+            [attr.aria-describedby]="issue.hidden ? 'metadata-warning-hidden-' + i : null"
+          >
             @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span>
           </button>
-          } @else { @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span> }
+          @if(issue.hidden){&ngsp;<span [id]="'metadata-warning-hidden-' + i"
+            >{{'Metadata.FieldHidden' | translate}}</span
+          >} } @else { @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span> }
         </li>
         }
       </ul>

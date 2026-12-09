@@ -5,6 +5,7 @@ import type {
   CeeValidationProblem,
 } from "cedar-embeddable-editor";
 import { OperationCoordinator } from "./operation-coordinator";
+import { JsonSourcePolicy } from "./json-policy";
 import {
   ValidationPolicy,
   type ValidationCategory,
@@ -22,6 +23,7 @@ export type MetadataProblem = Omit<CeeValidationProblem, "severity"> & {
 };
 type ClassifiedProblem = MetadataProblem & { severity: "error" | "warning" };
 type MetadataReport = Omit<CeeDataQualityReport, "problems"> & {
+  valid: boolean;
   pendingValidation?: boolean;
   canSave?: boolean;
   structurallyValid?: boolean;
@@ -39,6 +41,80 @@ export const problemSeverity = (problem: MetadataProblem) =>
         : "error";
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
+
+const texts = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((part) => typeof part === "string");
+const indexes = (value: unknown): value is number[] =>
+  Array.isArray(value) &&
+  value.every((index) => typeof index === "number" && Number.isSafeInteger(index) && index >= 0);
+const count = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+const categories = new Set<unknown>(["structural", "constraint", "completeness", "verification"]);
+const statuses = new Set<unknown>(["passed", "failed", "notChecked", "unavailable"]);
+const isCategory = (value: unknown): value is ValidationCategory => categories.has(value);
+const isStatus = (value: unknown): value is VerificationStatus => statuses.has(value);
+/**
+ * A problem's value as this state's own copy. Exact numbers stay exact. A value that is not JSON
+ * is left out, and the problem keeps CEE's message in its place.
+ */
+function ownValue(value: unknown): { value?: unknown } {
+  try {
+    return { value: JsonSourcePolicy.clone(value) };
+  } catch {
+    return {};
+  }
+}
+/**
+ * A problem CEE reported, copied field by field. A field an older component leaves out takes its
+ * empty value. Answers null for a problem that cannot be shown or located.
+ */
+function readProblem(value: unknown): ClassifiedProblem | null {
+  if (!object(value) || typeof value["code"] !== "string" || !texts(value["path"])) return null;
+  const { displayMessage, occurrences, field, inputType, message, location } = value;
+  const { severity, blocksSave, category, verificationStatus } = value;
+  if (displayMessage !== undefined && typeof displayMessage !== "string") return null;
+  if (occurrences !== undefined && !indexes(occurrences)) return null;
+  const problem: MetadataProblem = {
+    code: value["code"],
+    path: [...value["path"]],
+    occurrences: occurrences === undefined ? [] : [...occurrences],
+    field: typeof field === "string" ? field : "",
+    inputType: typeof inputType === "string" ? inputType : null,
+    message: typeof message === "string" ? message : "",
+    // Any severity but a warning has always been read as an error.
+    ...(severity === undefined ? {} : { severity: severity === "warning" ? "warning" : "error" }),
+    ...(displayMessage === undefined ? {} : { displayMessage }),
+    ...(typeof location === "string" ? { location } : {}),
+    ...(typeof blocksSave === "boolean" ? { blocksSave } : {}),
+    ...(isCategory(category) ? { category } : {}),
+    ...(isStatus(verificationStatus) ? { verificationStatus } : {}),
+    ...("value" in value ? ownValue(value["value"]) : {}),
+  };
+  return { ...problem, severity: problemSeverity(problem) };
+}
+/** CEE's data-quality report, copied field by field. Answers null for a report that cannot be read. */
+function readReport(value: unknown): MetadataReport | null {
+  if (!object(value) || typeof value["isValid"] !== "boolean") return null;
+  const listed: unknown = value["problems"];
+  if (listed !== undefined && !Array.isArray(listed)) return null;
+  const problems: ClassifiedProblem[] = [];
+  for (const entry of listed ?? []) {
+    const problem = readProblem(entry);
+    if (!problem) return null;
+    problems.push(problem);
+  }
+  const { canSave, structurallyValid } = value;
+  return {
+    valid: value["isValid"],
+    isValid: value["isValid"],
+    requiredFieldValueCount: count(value["requiredFieldValueCount"]),
+    nonNullRequiredFieldValueCount: count(value["nonNullRequiredFieldValueCount"]),
+    ...(typeof canSave === "boolean" ? { canSave } : {}),
+    ...(typeof structurallyValid === "boolean" ? { structurallyValid } : {}),
+    ...(value["pendingValidation"] === true ? { pendingValidation: true } : {}),
+    problems,
+  };
+}
 
 /** Converts an instance JSON Pointer to CEE's declaration path and repeated-entry coordinates. */
 export function metadataLocation(
@@ -61,6 +137,7 @@ export function metadataLocation(
   let parent = template;
   for (let i = 0; i < segments.length; i++) {
     const key = segments[i];
+    if (key === undefined) return undefined;
     const properties = parent["properties"];
     const property = object(properties) ? properties[key] : undefined;
     if (!object(property)) return undefined;
@@ -68,21 +145,22 @@ export function metadataLocation(
     let child = property;
     if (property["type"] === "array" && object(property["items"])) {
       child = property["items"];
-      if (i + 1 < segments.length && /^(0|[1-9]\d*)$/.test(segments[i + 1])) {
-        const index = Number(segments[++i]);
+      const next = segments[i + 1];
+      if (next !== undefined && /^(0|[1-9]\d*)$/.test(next)) {
+        i++;
+        const index = Number(next);
         if (!Number.isSafeInteger(index)) return undefined;
         const input = object(child["_ui"])
           ? child["_ui"]["inputType"]
           : undefined;
         if (input !== "checkbox" && input !== "list") occurrences.push(index);
-      } else if (i + 1 < segments.length) return undefined;
+      } else if (next !== undefined) return undefined;
     }
     // Value wrappers and language/type annotations belong to this field, not another control.
+    const last = i + 1 === segments.length - 1 ? segments[i + 1] : undefined;
     if (
-      i + 1 === segments.length - 1 &&
-      ["@id", "@value", "@type", "@language", "rdfs:label"].includes(
-        segments[i + 1],
-      )
+      last !== undefined &&
+      ["@id", "@value", "@type", "@language", "rdfs:label"].includes(last)
     )
       break;
     parent = child as CeeJsonObject;
@@ -105,55 +183,23 @@ export class MetadataState extends OperationCoordinator<
   observe(value: unknown, key: string) {
     this.currentKey = key;
     if (this.server?.key !== key) this.server = undefined;
-    const valid =
-      object(value) &&
-      typeof value["isValid"] === "boolean" &&
-      (value["problems"] === undefined ||
-        (Array.isArray(value["problems"]) &&
-          value["problems"].every(
-            (p) =>
-              object(p) &&
-              typeof p["code"] === "string" &&
-              (p["displayMessage"] === undefined ||
-                typeof p["displayMessage"] === "string") &&
-              Array.isArray(p["path"]) &&
-              p["path"].every((part) => typeof part === "string") &&
-              (p["occurrences"] === undefined ||
-                (Array.isArray(p["occurrences"]) &&
-                  p["occurrences"].every(
-                    (index) => Number.isSafeInteger(index) && index >= 0,
-                  ))),
-          )));
-    const incoming = valid
-      ? (structuredClone(value) as unknown as CeeDataQualityReport)
-      : null;
-    this.local = incoming
-      ? {
-          ...incoming,
-          ...(object(value) && value["pendingValidation"] === true
-            ? { pendingValidation: true }
-            : {}),
-          problems: (incoming.problems ?? []).map((problem) => ({
-            ...problem,
-            severity: problemSeverity(problem),
-          })),
-        }
-      : {
-          isValid: false,
-          requiredFieldValueCount: 0,
-          nonNullRequiredFieldValueCount: 0,
-          problems: [
-            {
-              code: "reportUnavailable",
-              severity: "error",
-              path: [],
-              occurrences: [],
-              field: "",
-              inputType: null,
-              message: "",
-            },
-          ],
-        };
+    this.local = readReport(value) ?? {
+      valid: false,
+      isValid: false,
+      requiredFieldValueCount: 0,
+      nonNullRequiredFieldValueCount: 0,
+      problems: [
+        {
+          code: "reportUnavailable",
+          severity: "error",
+          path: [],
+          occurrences: [],
+          field: "",
+          inputType: null,
+          message: "",
+        },
+      ],
+    };
     this.publish();
   }
   reject(value: unknown, key: string, template: CeeJsonObject) {
@@ -243,6 +289,7 @@ export class MetadataState extends OperationCoordinator<
       problems,
       canSave:
         this.local.canSave !== false &&
+        this.local.structurallyValid !== false &&
         !problems.some((p) => problemSeverity(p) === "error"),
       structurallyValid:
         this.local.structurallyValid !== false &&

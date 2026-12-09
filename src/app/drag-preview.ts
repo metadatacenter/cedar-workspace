@@ -1,4 +1,4 @@
-import { Component, input } from "@angular/core";
+import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Icon } from "./icon";
 import { Resource, title } from "./resource";
@@ -6,6 +6,7 @@ import { Resource, title } from "./resource";
 /** Pointer-only feedback; the original cards retain selection and semantics. */
 @Component({
   selector: "cedar-drag-preview",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, TranslatePipe],
   template: `
     <div class="stack" [class.multiple]="resources().length > 1" aria-hidden="true">

@@ -1,4 +1,4 @@
-import { principalPages } from "./principal-pages";
+import { principalPages, userDirectory } from "./principal-pages";
 import { RevisionCoordinator } from "./revision-coordinator";
 import {
   samePermissions,
@@ -15,14 +15,18 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  Injector,
   Input,
   OnDestroy,
   OnInit,
   Output,
   ViewChild,
+  computed,
   inject,
   signal,
 } from "@angular/core";
+import { focusTakenFrom } from "./focus-return";
+import { NoticeRepeater } from "./notice-repeater";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError } from "./backend.service";
@@ -109,9 +113,11 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   @Output() closed = new EventEmitter<string | undefined>();
   @ViewChild("dialog", { static: true }) dialog!: ElementRef<HTMLDialogElement>;
   readonly api = inject(Backend);
+  private readonly injector = inject(Injector);
   readonly busy = signal(true);
   readonly error = signal("");
   readonly notice = signal("");
+  private readonly notices = new NoticeRepeater(this.notice);
   readonly failedChange = signal("");
   readonly coordinator = new RevisionCoordinator();
   readonly stale = this.coordinator.reloadRequired;
@@ -151,36 +157,37 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       ? "Permissions.CanManage"
       : "Permissions.CannotManage";
   }
-  get grants(): Grant[] {
+  // The grants and the people who can be added follow the permissions and the directory, and are
+  // computed again only when those change. A manager's directory holds every user of the
+  // deployment, and the template reads both on every check of the page.
+  private readonly grantList = computed((): Grant[] => {
     const p = this.permissions();
-    return p
-      ? [
-          ...p.userPermissions.map((g) => ({
-            node: g.user,
-            role: g.role,
-            kind: "user" as const,
-          })),
-          ...p.groupPermissions.map((g) => ({
-            // Permission extracts omit specialGroup; the directory owns that identity.
-            node: {
-              ...g.group,
-              ...this.people().find(
-                (p) => p.kind === "group" && p["@id"] === g.group["@id"],
-              ),
-            },
-            role: g.role,
-            kind: "group" as const,
-          })),
-        ]
-      : [];
-  }
-  get options() {
+    if (!p) return [];
+    const groups = new Map(
+      this.people()
+        .filter((person) => person.kind === "group")
+        .map((group) => [group["@id"], group]),
+    );
+    return [
+      ...p.userPermissions.map((g) => ({
+        node: g.user,
+        role: g.role,
+        kind: "user" as const,
+      })),
+      ...p.groupPermissions.map((g) => ({
+        // Permission extracts omit specialGroup; the directory owns that identity.
+        node: { ...g.group, ...groups.get(g.group["@id"]) },
+        role: g.role,
+        kind: "group" as const,
+      })),
+    ];
+  });
+  private readonly optionList = computed(() => {
+    const excluded = new Set(this.grantList().map((g) => g.node["@id"]));
+    const owner = this.permissions()?.owner["@id"];
+    if (owner !== undefined) excluded.add(owner);
     return this.people()
-      .filter(
-        (p) =>
-          p["@id"] !== this.permissions()?.owner["@id"] &&
-          !this.grants.some((g) => g.node["@id"] === p["@id"]),
-      )
+      .filter((p) => !excluded.has(p["@id"]))
       .map((p) => ({
         id: p["@id"],
         label:
@@ -190,7 +197,13 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
               })
             : this.principalName(p),
       }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .sort((a, b) => a.label.localeCompare(b.label, this.i18n.locale(undefined)));
+  });
+  get grants(): Grant[] {
+    return this.grantList();
+  }
+  get options() {
+    return this.optionList();
   }
   get selectedPerson() {
     return this.people().find((p) => p["@id"] === this.personId);
@@ -203,8 +216,11 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     this.dialog.nativeElement.showModal();
   }
   ngOnDestroy() {
+    this.notices.cancel();
     this.coordinator.dispose();
-    this.originalFocus?.focus();
+    const dialog = this.dialog?.nativeElement;
+    if (dialog?.open) dialog.close?.();
+    if (this.originalFocus?.isConnected) this.originalFocus.focus();
   }
   close() {
     if (!this.busy()) this.closed.emit();
@@ -213,6 +229,8 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     const operation = this.coordinator.read();
     if (!operation) return;
     const resource = this.resource;
+    const refocus = this.focusTaken();
+    this.notices.cancel();
     this.notice.set("");
     this.failedChange.set("");
     this.permissions.set(null);
@@ -223,13 +241,20 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     this.etag = null;
     try {
       const [report, permissions, groups] = await Promise.all([
-        this.api.report(resource),
-        this.api.request<Permissions>(this.api.path(resource) + "/permissions"),
+        this.api.report(resource, operation.signal),
+        this.api.request<Permissions>(
+          this.api.path(resource) + "/permissions",
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
         principalPages<{ groups: Principal[] }>(
           this.api,
           this.api.config.groupRestAPI.replace(/\/$/, "") + "/groups",
           "groups",
           this.i18n.t("Permissions.InvalidResponse"),
+          operation.signal,
         ),
       ]);
       if (!operation.current()) return;
@@ -246,9 +271,10 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       if (can(report.data, "manageGrants")) {
         const users = await principalPages<{ users: Principal[] }>(
           this.api,
-          "/users",
+          userDirectory,
           "users",
           this.i18n.t("Permissions.InvalidResponse"),
+          operation.signal,
         );
         if (!operation.current()) return;
         if (
@@ -279,8 +305,18 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       operation.fail(e);
       this.fail(e);
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
     }
+  }
+  /**
+   * Note focus that loading or a change takes, to return it when they end. Both disable the
+   * dialog's controls, and a change can remove the row whose control had focus.
+   */
+  private focusTaken() {
+    return focusTakenFrom(this.dialog?.nativeElement, this.injector);
   }
   private fail(e: unknown) {
     if (!this.coordinator.active) return;
@@ -466,8 +502,10 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     const operation = this.coordinator.write();
     if (!operation) return false;
     const resource = this.resource;
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.error.set("");
+    this.notices.cancel();
     this.notice.set("");
     this.failedChange.set("");
     let saved = false;
@@ -485,7 +523,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       this.permissions.set(reply.data);
       this.etag = reply.etag;
       saved = true;
-      this.notice.set(this.i18n.t("Permissions.Saved"));
+      this.notices.show(this.i18n.t("Permissions.Saved"));
       // Keep the existing layout while all mutation controls remain disabled.
       // Apply refreshed privileges atomically, including a genuine self-demotion.
       const report = await this.api.report(resource);
@@ -493,7 +531,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       if (!validAccessReport(report.data, resource))
         throw new Error(this.i18n.t("Permissions.InvalidResponse"));
       this.current.set(report.data);
-      if (!this.etag?.trim())
+      if ((this.canManage || this.canTransfer) && !this.etag?.trim())
         throw new Error(this.i18n.t("Permissions.NoRevision"));
       operation.finish();
     } catch (e) {
@@ -508,7 +546,10 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       if (!saved && e instanceof HttpError && !uncertainWrite(e))
         this.failedChange.set(description);
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
     }
     return saved;
   }

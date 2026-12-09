@@ -2,8 +2,15 @@ import { TestBed } from "@angular/core/testing";
 import { describe, it, expect, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { FolderDeletionDialog, DeletionPlan } from "./folder-deletion-dialog";
-import { provideWorkspaceTranslations, translations } from "./i18n";
-import { Config } from "./resource";
+import { provideWorkspaceTranslations } from "./i18n";
+import en from "../assets/i18n/en.json";
+import hu from "../assets/i18n/hu.json";
+import { defined } from "../testing/defined";
+import { testConfig } from "../testing/config";
+import { dialogRef } from "../testing/dialog";
+import type { Resource } from "./resource";
+
+const translations = { en, hu } as const;
 
 const counts = { folder: 0, template: 0, element: 0, field: 0, instance: 0 };
 const plan: DeletionPlan = {
@@ -93,11 +100,11 @@ const refusedOutcome = (status: "changed" | "blocked") => {
 /** The error a real Backend raises for an answer, so each case reads the body the server sends. */
 async function answer(status: number, body: unknown): Promise<HttpError> {
   const api = TestBed.runInInjectionContext(() => new Backend());
-  api.config = {
+  api.config = testConfig({
     resourceRestAPI: "https://resource.example",
     userRestAPI: "https://user.example",
     groupRestAPI: "https://group.example",
-  } as Config;
+  });
   Object.assign(api, {
     auth: {
       refreshToken: (_seconds: number, ok: () => void) => ok(),
@@ -339,13 +346,14 @@ for (const language of ["en", "hu"] as const) {
         },
       });
       await host.confirm();
-      expect(host.outcome()!.deleted.instance).toBe(2);
-      expect(host.outcomeMessage(host.outcome()!)).toBe(
+      const outcome = defined(host.outcome(), "deletion outcome");
+      expect(outcome.deleted.instance).toBe(2);
+      expect(host.outcomeMessage(outcome)).toBe(
         translations[language].FolderDeletion.CleanupPending,
       );
-      expect(
-        host.outcomeMessage({ ...host.outcome()!, code: "constructor" }),
-      ).toBe(translations[language].FolderDeletion.Stopped);
+      // The alert already says that the deletion stopped, so no reason repeats it.
+      for (const code of [undefined, "FOLDER_DELETE_STOPPED", "constructor"])
+        expect(host.outcomeMessage({ ...outcome, code })).toBe("");
     });
   });
 }
@@ -353,7 +361,7 @@ for (const language of ["en", "hu"] as const) {
 it("closes a completed deletion without rendering a stopped outcome", async () => {
   const { host, request } = setup("en");
   const close = vi.fn();
-  host.dialog = { nativeElement: { close } } as unknown as typeof host.dialog;
+  host.dialog = dialogRef(close);
   host.plan.set(plan);
   request.mockResolvedValue({
     data: { status: "completed", deleted: plan.counts, remaining: 0 },
@@ -365,5 +373,87 @@ it("closes a completed deletion without rendering a stopped outcome", async () =
   });
   host.saved.subscribe(saved);
   await host.confirm();
-  expect(saved).toHaveBeenCalledOnce();
+  expect(saved).toHaveBeenCalledExactlyOnceWith([
+    "folder",
+    "folder",
+    "instance-1",
+    "instance-2",
+    "instance-3",
+    "instance-4",
+  ]);
+});
+
+// A row's check states its number of outside instances only when that is what it reports.
+for (const language of ["en", "hu"] as const)
+  it(`states each item's deletion check in words, whatever its outside instances (${language})`, () => {
+    const { host } = setup(language);
+    const words = translations[language].FolderDeletion;
+    const item = { ...defined(plan.items[1], "second item"), type: "template" as const };
+    for (const outside of [0, 1, 2]) {
+      expect(host.check({ ...item, deletable: false, instancesOutside: outside })).toBe(words.NoPermission);
+      expect(host.check({ ...item, protectedFolder: true, instancesOutside: outside })).toBe(words.ProtectedItem);
+    }
+    expect(host.check(item)).toBe(words.Eligible);
+    expect(host.check({ ...item, instancesOutside: 1 })).toBe(words.ExternalCountOne.replace("{{count}}", "1"));
+    expect(host.check({ ...item, instancesOutside: 2 })).toBe(words.ExternalCount.replace("{{count}}", "2"));
+  });
+
+// A refusal is the server's answer that it deleted nothing of that item, so the dialog says which item
+// and why. Only an unknown outcome may have deleted what the counts do not show.
+describe("a selection's deletion stopped by one item", () => {
+  const record: Resource = { "@id": "record", resourceType: "instance", "schema:name": "Record" };
+  const projects: Resource = { "@id": "folder", resourceType: "folder", "schema:name": "Projects" };
+  // The failure is made once the test module is set up, since an answer from the server needs it.
+  // The later item is an instance unless the test gives another; a selection with a folder has an
+  // inventory, and one of items alone has none.
+  async function stop(
+    root: Resource,
+    failure: () => unknown,
+    later: Resource = { "@id": "later", resourceType: "instance" },
+  ) {
+    const { host, request } = setup("en");
+    host.dialog = dialogRef();
+    host.resources = [root, later];
+    const kept = (resource: Resource) =>
+      resource.resourceType === "folder" ? { resource, plan } : { resource, etag: '"1"' };
+    host["prepared"] = { inventory: plan, roots: [kept(root), kept(later)] };
+    host.plan.set(plan);
+    request.mockRejectedValueOnce(await failure());
+    await host.confirm();
+    expect(request).toHaveBeenCalledOnce();
+    return host;
+  }
+  it("names a refused record and says it changed, pointing to Check again", async () => {
+    const host = await stop(record, () => new HttpError(412, "Changed"));
+    expect(host.error()).toBe("Record: " + en.SelectionDeletion.ItemChanged);
+    expect(host.outcome()).toBeNull();
+  });
+  it("names a refused record selected with a folder and points to the inventory", async () => {
+    const host = await stop(record, () => new HttpError(412, "Changed"), projects);
+    expect(host.error()).toBe("Record: " + en.FolderDeletion.ItemChanged);
+  });
+  it("names a refused record and says the session ended", async () => {
+    const host = await stop(record, () => new HttpError(401, "Expired"));
+    expect(host.error()).toBe("Record: " + en.FolderDeletion.SessionExpired);
+  });
+  it("names a refused folder and gives the folder's reason", async () => {
+    const host = await stop(projects, () => answer(403, notOwner));
+    expect(host.error()).toBe("Projects: " + en.FolderDeletion.NotOwner);
+    expect(host.outcome()).toBeNull();
+  });
+  it.each([
+    ["an unknown outcome", new HttpError(503, "Unavailable")],
+    ["no answer", new HttpError(0, "Unreachable")],
+  ])("says that items may have been deleted after %s", async (_, failure) => {
+    const host = await stop(record, () => failure);
+    expect(host.error()).toBe(en.SelectionDeletion.ItemsUncertain);
+    expect(host.outcome()).toEqual({ status: "stopped", deleted: counts, remaining: 0 });
+  });
+  it.each([
+    ["an unknown outcome", new HttpError(503, "Unavailable")],
+    ["no answer", new HttpError(0, "Unreachable")],
+  ])("points a selection with a folder to its inventory after %s", async (_, failure) => {
+    const host = await stop(record, () => failure, projects);
+    expect(host.error()).toBe(en.SelectionDeletion.Uncertain);
+  });
 });

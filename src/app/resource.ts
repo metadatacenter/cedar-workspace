@@ -87,7 +87,6 @@ export interface Config {
   workspaceFrontend: string;
   templateDesignerFrontend: string;
   openViewBase: string;
-  dataciteDOIBase: string;
   monitoringFrontend: string;
 }
 export const collections: Record<ResourceType, string> = {
@@ -97,9 +96,8 @@ export const collections: Record<ResourceType, string> = {
   field: "template-fields",
   instance: "template-instances",
 };
-// The English default is what a nameless resource is saved under; screens pass
-// the translated word instead.
-export const title = (r: Resource, untitled = "Untitled") =>
+// A resource's name, or the word the screen shows for one that has none, in the page's language.
+export const title = (r: Resource, untitled: string) =>
   r["schema:name"] || r.name || untitled;
 // Templates, elements and fields have versions; instances and folders do not.
 export const versioned = (r: Resource) =>

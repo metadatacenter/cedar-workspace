@@ -1,5 +1,5 @@
 import type {} from "./settings";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { TestBed } from "@angular/core/testing";
 import { Router, provideRouter } from "@angular/router";
 import { Backend } from "./backend.service";
@@ -15,6 +15,10 @@ import {
   storedPreferences,
 } from "./listing-preferences";
 import type { Resource } from "./resource";
+import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
+/** A request to the server. A save's answer carries nothing the page reads. */
+type Request = (path: string, method?: string, body?: unknown) => Promise<unknown>;
 
 const chosen: ListingPreferences = {
   resourceTypes: ["folder", "template"],
@@ -85,15 +89,15 @@ describe("Saved listing", () => {
   let api: {
     profile: { homeFolderId: string; uiPreferences?: { workspace?: unknown } };
     userPath: string;
-    request: ReturnType<typeof vi.fn>;
+    request: Mock<Request>;
   };
   beforeEach(() => {
-    api = { profile: { homeFolderId: "home" }, userPath: "/users/me", request: vi.fn() };
+    api = { profile: { homeFolderId: "home" }, userPath: "/users/me", request: vi.fn<Request>() };
     TestBed.configureTestingModule({ providers: [{ provide: Backend, useValue: api }] });
   });
   it("writes one choice at a time, and only the latest of those made meanwhile", async () => {
-    let finish!: () => void;
-    api.request.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    const firstWrite = deferredCall<void>("first write");
+    api.request.mockImplementationOnce(firstWrite.answer);
     api.request.mockResolvedValue({ data: {} });
     const saved = TestBed.inject(SavedListing);
     saved.save({ ...defaultPreferences(), viewMode: "list" });
@@ -101,13 +105,13 @@ describe("Saved listing", () => {
     saved.save({ ...defaultPreferences(), version: "latest" });
     expect(api.request).toHaveBeenCalledTimes(1);
     expect(saved.current()).toEqual({ ...defaultPreferences(), version: "latest" });
-    finish();
+    firstWrite.resolve();
     await vi.waitFor(() => expect(api.request).toHaveBeenCalledTimes(2));
     expect(api.request.mock.calls.map((call) => call[2])).toEqual([
       { "uiPreferences.workspace": { ...defaultPreferences(), viewMode: "list" } },
       { "uiPreferences.workspace": { ...defaultPreferences(), version: "latest" } },
     ]);
-    expect(api.request.mock.calls[1].slice(0, 2)).toEqual(["/users/me", "PATCH"]);
+    expect(defined(api.request.mock.calls[1], "second request").slice(0, 2)).toEqual(["/users/me", "PATCH"]);
   });
   it("writes nothing for a choice the profile already holds", () => {
     api.profile.uiPreferences = { workspace: chosen };
@@ -229,7 +233,7 @@ describe("Workspace listing preferences", () => {
     const url = new URL(TestBed.inject(Router).url, "https://workspace.example");
     expect(Object.fromEntries(url.searchParams)).toEqual({ folderId: "home", ...preferenceQuery(chosen) });
     expect(listings()).toHaveLength(1);
-    const listing = new URL(listings()[0], "https://api.example").searchParams;
+    const listing = new URL(defined(listings()[0], "listing request"), "https://api.example").searchParams;
     expect(listing.get("resource_types")).toBe("folder,template");
     expect(listing.get("version")).toBe("latest");
     expect(listing.get("sort")).toBe("foldersFirst,-lastUpdatedOnTS");

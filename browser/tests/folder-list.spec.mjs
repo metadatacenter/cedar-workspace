@@ -117,7 +117,7 @@ for (const action of ['Copy', 'Move', 'Create Draft']) {
     await openPicker(page, action, false, {pending});
     const dialog = page.locator('cedar-resource-dialog dialog');
     await expect(dialog).toHaveAttribute('open', '');
-    await expect(dialog).toHaveAttribute('aria-busy', 'true');
+    await expect(dialog.locator('form')).toHaveAttribute('aria-busy', 'true');
     expect(await dialog.evaluate(el => el.matches(':modal'))).toBe(true);
     await expect(dialog.locator('form')).toBeHidden();
     await expect(dialog.locator('.dialog-preparing-status')).toHaveText('Loading…');
@@ -141,7 +141,7 @@ for (const action of ['Copy', 'Move', 'Create Draft']) {
       sample();
     });
     release();
-    await expect(dialog).toHaveAttribute('aria-busy', 'false');
+    await expect(dialog.locator('form')).toHaveAttribute('aria-busy', 'false');
     await expect(dialog.getByRole('button', {name:submitLabel(action), exact:true})).toBeEnabled();
     await expect(dialog.locator('.dialog-preparing-status')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => window.dialogFrames.length)).toBeGreaterThan(2);
@@ -164,7 +164,7 @@ test('initial destination errors are visible and a pending load can be cancelled
   const pending = new Promise(resolve => {release = resolve;});
   const requested = new Promise(resolve => {observed = resolve;});
   await openPicker(page, 'Move', false, {pending, onPendingRequest: observed});
-  await expect(dialog).toHaveAttribute('aria-busy', 'true');
+  await expect(dialog.locator('form')).toHaveAttribute('aria-busy', 'true');
   // Move reads its source before requesting destinations. Closing during that earlier read
   // correctly prevents the folder request; this case must actually have a response in flight.
   const request = await requested;

@@ -1,20 +1,19 @@
 <dialog
   class="action-dialog"
   [class.is-preparing]="preparing()"
-  [attr.aria-busy]="preparing()"
   cedarDialogKeyboard
   #dialog
   aria-labelledby="dialog-title"
   (cancel)="$event.preventDefault(); close()"
 >
-  <!-- One status region says that the dialog is loading, then any revision it must reload or outcome it must check. -->
+  <!-- One status region says that the dialog is loading, then any revision it must reload or outcome it must check. It stays outside the busy form. A screen reader holds back what a busy part of the page says until it is no longer busy, and by then the status has changed. -->
   <cedar-status
     [text]="(preparing() ? 'Common.Loading' : reloadRequired() ? (inspectionRequired() ? (settles ? 'ResourceDialog.InspectOutcome' : 'ResourceDialog.LegacyInspectOutcome') : 'ResourceDialog.RecoverRevision') : '') | translate"
   />
   @if(preparing()) {
   <p class="dialog-preparing-status">{{'Common.Loading' | translate}}</p>
   }
-  <form class="dialog-stack" (ngSubmit)="submit()">
+  <form class="dialog-stack" [attr.aria-busy]="preparing()" (ngSubmit)="submit()">
     <header class="dialog-heading">
       <h2 id="dialog-title" class="resource-dialog-title">
         <cedar-icon [name]="headingIcon" /> {{heading}}
@@ -38,6 +37,8 @@
     </p>
     } @if(error()){
     <p class="alert" role="alert" [attr.lang]="error() | serverLanguage">{{error()}}</p>
+    } @if(journalStorageError()){
+    <p class="alert" role="alert">{{'ResourceDialog.JournalStorageFailed' | translate}}</p>
     }
     @if(reloadRequired()) {
     <p>{{(inspectionRequired() ? (settles ? 'ResourceDialog.InspectOutcome' : 'ResourceDialog.LegacyInspectOutcome') : 'ResourceDialog.RecoverRevision') | translate}}</p>
@@ -93,6 +94,7 @@
           >}<button
             type="button"
             [attr.aria-current]="last ? 'location' : null"
+            [disabled]="reloadRequired()"
             (click)="browse(p['@id'])"
           >
             {{title(p)==='/'?('Common.All' | translate):title(p)}}</button
@@ -103,6 +105,7 @@
           [folders]="folders()"
           [sort]="folderSort"
           [busy]="busy()"
+          [disabled]="reloadRequired()"
           [disabledId]="resource?.['@id']"
           (openFolder)="browse($event)"
           (sortChange)="sortFolders($event)"
@@ -112,13 +115,13 @@
           <button
             type="button"
             (click)="browse(target,targetOffset-50)"
-            [disabled]="targetOffset===0"
+            [disabled]="targetOffset===0||reloadRequired()"
           >
             {{'Common.Previous' | translate}}</button
           ><button
             type="button"
             (click)="browse(target,targetOffset+50)"
-            [disabled]="targetOffset+folders().length>=targetTotal"
+            [disabled]="targetOffset+folders().length>=targetTotal||reloadRequired()"
           >
             {{'Common.Next' | translate}}
           </button>

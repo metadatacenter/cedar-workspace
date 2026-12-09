@@ -4,7 +4,6 @@
   #dialog
   cedarDialogKeyboard
   aria-labelledby="folder-deletion-title"
-  [attr.aria-busy]="busy()"
   [attr.aria-describedby]="simpleConfirmation ? 'simple-deletion-message' : null"
   (cancel)="$event.preventDefault(); $event.stopPropagation(); close()"
 >
@@ -25,7 +24,12 @@
       <cedar-icon name="close" />
     </button>
   </header>
-  <section class="deletion-body dialog-stack">
+  <!-- The status region stays outside the busy section. A screen reader holds back what a busy part of the page says until it is no longer busy, and by then the status is empty. -->
+  <cedar-status
+    [text]="busy() ? ((deleting() ? 'FolderDeletion.Deleting' : simpleConfirmation ?
+    'SelectionDeletion.CheckingItems' : 'FolderDeletion.Checking') | translate) : ''"
+  />
+  <section class="deletion-body dialog-stack" [attr.aria-busy]="busy()">
     @if(simpleConfirmation) {
     <p id="simple-deletion-message">
       {{ i18n.counted('SelectionDeletion.SimpleConfirm', simpleCount) }}
@@ -46,17 +50,13 @@
       <cedar-icon name="folder" />{{ name }}
     </p>
     }
-    <cedar-status
-      [text]="busy() ? ((deleting() ? 'FolderDeletion.Deleting' : simpleConfirmation ?
-      'SelectionDeletion.CheckingItems' : 'FolderDeletion.Checking') | translate) : ''"
-    />
     @if(busy() && !deleting() && !simpleConfirmation) {
     <p>{{ 'FolderDeletion.Checking' | translate }}</p>
     } @if(error()) {
     <p class="alert" role="alert" [attr.lang]="error() | serverLanguage">{{ error() }}</p>
     } @if(outcome(); as result) {
-    <p class="alert" role="alert">{{ 'FolderDeletion.Stopped' | translate }}</p>
-    <p>{{ outcomeMessage(result) }}</p>
+    <p class="alert" role="alert">{{ (simpleConfirmation ? 'SelectionDeletion.ItemsStopped' : 'FolderDeletion.Stopped') | translate }}</p>
+    @if(outcomeMessage(result); as reason) {<p>{{ reason }}</p>}
     <p>{{ 'FolderDeletion.DeletedSoFar' | translate }}</p>
     @if(simpleConfirmation) {
     <p>

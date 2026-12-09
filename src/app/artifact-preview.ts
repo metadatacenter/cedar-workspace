@@ -1,6 +1,7 @@
 import { resourcePathId } from "./resource-address";
 import { OperationCoordinator } from "./operation-coordinator";
 import { Tooltip } from "./tooltip";
+import { DialogKeyboard } from "./dialog-keyboard";
 import {
   AfterViewInit,
   Component,
@@ -18,12 +19,14 @@ import {
 import { TranslatePipe } from "@ngx-translate/core";
 import type {
   CedarEmbeddableEditorElement,
+  CedarEmbeddableFieldConfig,
   CedarEmbeddableFieldElement,
   CeeConfig,
   CeeJsonObject,
 } from "cedar-embeddable-editor";
 import { Backend, refusedRead } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
+import { JsonSourcePolicy } from "./json-policy";
 import { I18n, fallbackLanguage } from "./i18n";
 import { FriendlyDatePipe } from "./friendly-date";
 import { Icon } from "./icon";
@@ -48,10 +51,18 @@ export function previewElement(element: CeeJsonObject): CeeJsonObject {
 
 @Component({
   selector: "cedar-artifact-preview",
-  imports: [Tooltip, Icon, TranslatePipe, FriendlyDatePipe, StatusRegion],
+  imports: [
+    Tooltip,
+    DialogKeyboard,
+    Icon,
+    TranslatePipe,
+    FriendlyDatePipe,
+    StatusRegion,
+  ],
   template: `
     <dialog
       #dialog
+      cedarDialogKeyboard
       class="artifact-preview"
       [class.is-preparing]="loading()"
       [attr.aria-label]="name"
@@ -59,7 +70,14 @@ export function previewElement(element: CeeJsonObject): CeeJsonObject {
     >
       <!-- One status region says that the preview is loading, then that a trial saves nothing. -->
       <cedar-status
-        [text]="(loading() ? 'Common.Loading' : trying() && !error() ? 'Preview.Unsaved' : '') | translate"
+        [text]="
+          (loading()
+            ? 'Common.Loading'
+            : trying() && !error()
+              ? 'Preview.Unsaved'
+              : ''
+          ) | translate
+        "
       />
       @if (loading()) {
         <div class="dialog-preparing-status">
@@ -170,7 +188,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     config: CeeConfig;
   };
   private alive = true;
-  readonly state = new OperationCoordinator<"viewer">();
+  readonly state = new OperationCoordinator<"load" | "viewer">();
   private timer?: ReturnType<typeof setTimeout>;
   private originalFocus = document.activeElement as HTMLElement | null;
   get name() {
@@ -211,6 +229,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
   async ngAfterViewInit() {
     this.dialog.nativeElement.showModal();
     this.timer = setTimeout(this.fail, 30000);
+    const loadOperation = this.state.begin("load");
     try {
       if (this.resource.resourceType === "folder") throw new Error();
       const [reply, config] = await Promise.all([
@@ -219,16 +238,21 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
             collections[this.resource.resourceType] +
             "/" +
             encodeURIComponent(resourcePathId(this.resource["@id"])),
+          "GET",
+          undefined,
+          undefined,
+          loadOperation.signal,
         ),
         fetch("/config/embeddable-editor-config.json", {
           cache: "no-store",
+          signal: loadOperation.signal,
         }).then(async (response) => {
           if (!response.ok) throw new Error();
           return (await response.json()) as CeeConfig;
         }),
         this.loader.load(),
       ]);
-      if (!this.alive || this.error()) return;
+      if (!loadOperation.current() || !this.alive || this.error()) return;
       const artifact = reply.data;
       let template = artifact;
       if (this.resource.resourceType === "instance") {
@@ -238,19 +262,30 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
           template = (
             await this.api.request<CeeJsonObject>(
               "/templates/" + encodeURIComponent(resourcePathId(id)),
+              "GET",
+              undefined,
+              undefined,
+              loadOperation.signal,
             )
           ).data;
         } catch (e) {
           // The instance can be shared with someone its template is not, and trying again will not help.
-          if (refusedRead(e)) return this.fail("Errors.TemplateUnreadable");
+          if (!loadOperation.current()) return;
+          if (refusedRead(e)) {
+            loadOperation.fail(e);
+            return this.fail("Errors.TemplateUnreadable");
+          }
           throw e;
         }
       } else if (this.resource.resourceType === "element")
         template = previewElement(artifact);
-      if (!this.alive || this.error()) return;
+      if (!loadOperation.current() || !this.alive || this.error()) return;
+      loadOperation.finish();
       this.source = { artifact, template, config };
       this.mountViewer();
-    } catch {
+    } catch (e) {
+      if (!loadOperation.current()) return;
+      loadOperation.fail(e);
       this.fail();
     }
   }
@@ -267,42 +302,65 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
   }
   private mountViewer() {
     const operation = this.state.begin("viewer");
-    // Each mode starts from an isolated copy; trial edits never alter the fetched artifact.
-    const { artifact, template, config } = structuredClone(this.source!);
+    // Each mode starts from an isolated copy, so trial edits never alter the fetched artifact. The
+    // copies of the artifact keep its exact numbers, which a structured clone turns into plain
+    // objects.
+    const source = this.source!;
+    const artifact = JsonSourcePolicy.clone(source.artifact);
+    const template = JsonSourcePolicy.clone(source.template);
+    const config = structuredClone(source.config);
     const field = this.resource.resourceType === "field";
     const tag = field ? "cedar-embeddable-field" : "cedar-embeddable-editor";
     if (!customElements.get(tag)) throw new Error();
     const viewer = document.createElement(tag) as
       CedarEmbeddableEditorElement | CedarEmbeddableFieldElement;
+    let shown = false;
     viewer.eventHandler = {
       ready: () => {
         if (!operation.current() || !this.alive || this.error()) return;
+        shown = true;
         operation.finish();
         clearTimeout(this.timer);
         this.reveal();
       },
+      // An error before the form is drawn means the artifact cannot be shown. One after it concerns
+      // something inside the shown form, such as a terminology search, and leaves the form usable,
+      // as the metadata editor leaves it too.
       error: (message) => {
-        if (!operation.current()) return;
+        if (!operation.current() || shown) return;
         operation.fail(message);
         this.fail();
       },
     };
     // Configure a fresh editor before inputs. No persistence handlers are attached.
-    viewer.config = {
-      ...config,
+    const sharedConfig = {
+      terminologyBaseUrl: config.terminologyBaseUrl,
+      bridgeBaseUrl: config.bridgeBaseUrl,
       readOnlyMode: !this.trying(),
-      wrapFieldNames: !this.trying(),
       previewMode: true,
-      // The preview's title gives a field's name, so the field states its type beneath it.
-      showFieldType: true,
       suppressEmptyFieldErrors: true,
       trustTemplateRichText: false,
-      showDownloadMenu: false,
-      showExpandCollapseAll: false,
-      showTemplateDescription: true,
       defaultLanguage: this.i18n.language,
       fallbackLanguage,
     };
+    if (field) {
+      const fieldConfig: CedarEmbeddableFieldConfig = {
+        ...sharedConfig,
+        // The preview's title gives a field's name, so the field states its type beneath it.
+        showFieldType: true,
+      };
+      (viewer as CedarEmbeddableFieldElement).config = fieldConfig;
+    } else {
+      const editorConfig: CeeConfig = {
+        ...config,
+        ...sharedConfig,
+        wrapFieldNames: !this.trying(),
+        showDownloadMenu: false,
+        showExpandCollapseAll: false,
+        showTemplateDescription: true,
+      };
+      (viewer as CedarEmbeddableEditorElement).config = editorConfig;
+    }
     this.mount.nativeElement.replaceChildren(viewer);
     if (field) {
       (viewer as CedarEmbeddableFieldElement).fieldObject = artifact;

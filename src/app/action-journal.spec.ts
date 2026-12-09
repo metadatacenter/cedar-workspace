@@ -9,16 +9,15 @@ import {
 const minted =
   "https://repo.example/templates/0f8fad5b-d9cb-469f-a165-70867728950e";
 const scope = actionJournalScope("api", "user", "copy", "item", "folder");
-const entry = (overrides: Record<string, unknown> = {}): ActionJournal =>
-  ({
-    format: "cedar-workspace-action",
-    version: 1,
-    scope,
-    id: minted,
-    values: { name: "Copy", description: "", version: [1, 0, 0] },
-    uncertain: true,
-    ...overrides,
-  }) as ActionJournal;
+const entry = (overrides: Partial<ActionJournal> = {}): ActionJournal => ({
+  format: "cedar-workspace-action",
+  version: 1,
+  scope,
+  id: minted,
+  values: { name: "Copy", description: "", version: [1, 0, 0] },
+  uncertain: true,
+  ...overrides,
+});
 const values = (overrides: Record<string, unknown>) => ({
   values: { ...entry().values, ...overrides },
 });
@@ -27,18 +26,14 @@ const read = (value: unknown, collection: "templates" | null = "templates") =>
 
 describe("Action journal scope", () => {
   it("separates every part of the scope", () => {
-    const parts = ["api", "user", "copy", "item", "folder"];
+    const parts: Parameters<typeof actionJournalScope> = ["api", "user", "copy", "item", "folder"];
     expect(
       JSON.parse(actionJournalScope("api", "user", "copy", "item", "folder")),
     ).toEqual(parts);
     for (let i = 0; i < parts.length; i++) {
-      const other = [...parts];
+      const other: Parameters<typeof actionJournalScope> = [...parts];
       other[i] = "other";
-      expect(
-        actionJournalScope(
-          ...(other as [string, string, string, string, string]),
-        ),
-      ).not.toBe(scope);
+      expect(actionJournalScope(...other)).not.toBe(scope);
     }
   });
 });
@@ -68,7 +63,7 @@ describe("Action journal reading", () => {
     ["a fractional version part", values({ version: [1, 0.5, 0] })],
     ["an uncertain flag that is not a flag", { uncertain: "yes" }],
   ])("refuses an entry with %s", (_name, overrides) => {
-    expect(() => read(entry(overrides))).toThrow();
+    expect(() => read({ ...entry(), ...overrides })).toThrow();
   });
   it("refuses an identity for an action that creates none", () => {
     expect(() => read(entry(), null)).toThrow();

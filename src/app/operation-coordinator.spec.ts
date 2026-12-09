@@ -35,4 +35,24 @@ describe("Operation coordinator", () => {
     expect(decision()).toBe(false);
     expect(c.report.map((r) => r.scope)).toEqual(["save"]);
   });
+  // A read passes the signal to its requests, so a read whose answer nothing will use ends.
+  it("aborts an operation's signal once it is replaced, cancelled or disposed, and not when it ends", () => {
+    const c = new OperationCoordinator<"load" | "browse" | "save">();
+    const first = c.begin("load");
+    const browse = c.begin("browse");
+    const save = c.begin("save");
+    save.finish();
+    expect([first, browse, save].map((op) => op.signal.aborted)).toEqual([false, false, false]);
+    const second = c.begin("load");
+    expect(first.signal.aborted).toBe(true);
+    c.begin("save", ["browse"]);
+    expect(browse.signal.aborted).toBe(true);
+    expect(save.signal.aborted).toBe(true);
+    c.cancel("load");
+    expect(second.signal.aborted).toBe(true);
+    const third = c.begin("load");
+    c.dispose();
+    expect(third.signal.aborted).toBe(true);
+    expect(c.begin("load").signal.aborted).toBe(true);
+  });
 });

@@ -1,6 +1,6 @@
 {
   "name": "cedar-workspace",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "publishConfig": {
     "registry": "https://nexus.bmir.stanford.edu/repository/npm-cedar/"
   },
@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node tools/workspace.mjs start",
     "test": "mkdir -p test-reports && ng test --watch=false && node --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-reports/TEST-node-9f86d081-$$.xml tools/*.test.mjs",
-    "lint": "eslint src",
+    "lint": "eslint src tools browser",
     "build": "ng build && node tools/stage-workspace.mjs",
     "format": "prettier --write \"src/**/*.{ts,html,scss}\" angular.json tsconfig*.json",
     "build:deployment": "node tools/workspace.mjs build",
@@ -31,6 +31,7 @@
     "@angular/cli": "22.3.0",
     "@angular/compiler-cli": "22.3.0",
     "angular-eslint": "^22.8.0",
+    "chokidar": "^6.0.0",
     "eslint": "^10.15.0",
     "jsdom": "^31.0.1",
     "prettier": "^3.10.1",
@@ -47,16 +48,14 @@
     "@angular/platform-browser": "22.3.0",
     "@angular/router": "22.3.0",
     "@ngx-translate/core": "~18.1.0",
-    "@org.metadatacenter/cedar-design-tokens": "0.1.0-dev.20261204.g659158553654.t0941",
-    "cedar-embeddable-editor": "2.0.41",
-    "cedar-model-typescript-library": "npm:@org.metadatacenter/cedar-model-typescript-library@1.0.33-dev.20261204.gf9d6b960c61c.t0941",
+    "@org.metadatacenter/cedar-design-tokens": "0.1.0-dev.20261208.g3582026c98ba.t2311",
+    "cedar-embeddable-editor": "2.0.43",
+    "cedar-model-typescript-library": "npm:@org.metadatacenter/cedar-model-typescript-library@1.0.35-dev.20261208.ga5e2a8b0ff07.t2311",
+    "keycloak-js": "26.2.5",
     "rxjs": "~7.8.2",
     "tslib": "^2.8.1"
   },
   "engines": {
     "node": "^24.15.0"
-  },
-  "overrides": {
-    "minimatch@>=7 <11.0.1": "11.0.5"
   }
 }

@@ -1,17 +1,28 @@
+// The Keycloak adapter is keycloak-js from npm, which the Angular build copies beside the bundle.
+import Keycloak from "/workspace-build/keycloak/keycloak.js";
+
 function getCedarAuthUrl() {
   var configuredUrl = window.cedarAuthUrl;
   if (configuredUrl) {
     return configuredUrl.replace(/\/$/, '');
   }
-  return window.location.origin.replace('/cedar.', '/auth.');
+  // Each CEDAR application has a host of its own beside the sign-in host, such as
+  // workspace.metadatacenter.org beside auth.metadatacenter.org.
+  var location = window.location;
+  var labels = location.hostname.split('.');
+  if (labels.length < 3 || /^[0-9.]+$/.test(location.hostname)) {
+    return location.origin;
+  }
+  labels[0] = 'auth';
+  return location.protocol + '//' + labels.join('.') + (location.port ? ':' + location.port : '');
 }
 
 function KeycloakUserHandler() {
 
-  const keycloak = Keycloak({
+  const keycloak = new Keycloak({
     "realm"   : "CEDAR",
     "url"     : getCedarAuthUrl(),
-    "clientId": "cedar-angular-app"
+    "clientId": window.cedarKeycloakClientId || "cedar-angular-app"
   });
 
   this.doLogin = function () {
@@ -41,7 +52,10 @@ function KeycloakUserHandler() {
   this.initUserHandler = function (successCallback, failureCallback) {
     return keycloak.init({
           onLoad: 'check-sso',
-          silentCheckSsoRedirectUri: window.location.origin + '/silent-check-sso.html'
+          silentCheckSsoRedirectUri: window.location.origin + '/silent-check-sso.html',
+          // A browser application cannot keep a client secret. Proof Key for Code Exchange binds
+          // the authorization code to this page, so a code seen anywhere else cannot be redeemed.
+          pkceMethod: 'S256'
         }).then(function (authenticated) {
       return successCallback(authenticated);
     }).catch(function (error) {
@@ -51,3 +65,6 @@ function KeycloakUserHandler() {
     });
   };
 }
+
+// The application reads the handler from the window, where a test can put a stand-in.
+window.KeycloakUserHandler = KeycloakUserHandler;

@@ -157,6 +157,7 @@
           <span
             class="owner-cell"
             role="cell"
+            [attr.data-label]="'Common.Owner' | translate"
             [cedarTooltip]="'Permissions.OwnerHelp' | translate"
             ><!-- A disabled checkbox cannot take focus, so its help would need a pointer. This
                  checkbox stands in for it and is drawn by the disabled one it holds. -->
@@ -222,6 +223,7 @@
           <span
             class="owner-cell"
             role="cell"
+            [attr.data-label]="'Common.Owner' | translate"
             [cedarTooltip]="(g.kind === 'group' ? 'Permissions.GroupCannotOwn' : 'Permissions.MakeUserOwner') | translate"
           >
             @if(g.kind === 'group') {

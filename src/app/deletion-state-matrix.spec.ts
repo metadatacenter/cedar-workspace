@@ -4,6 +4,9 @@ import { Backend } from "./backend.service";
 import { DeletionPlan, FolderDeletionDialog } from "./folder-deletion-dialog";
 import { validDeletionPlan, validDeletionOutcome } from "./deletion-validation";
 import { emptyCounts } from "./selection-deletion";
+import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
+import { dialogRef } from "../testing/dialog";
 
 function inventory(depth = 1): DeletionPlan {
   const items = Array.from({ length: depth + 1 }, (_, i) => ({
@@ -39,9 +42,7 @@ function setup(bulk = false) {
   const host = TestBed.runInInjectionContext(() => new FolderDeletionDialog());
   host.resource = { "@id": "folder-0", resourceType: "folder" };
   if (bulk) host.resources = [host.resource];
-  host.dialog = {
-    nativeElement: { close: vi.fn() },
-  } as unknown as typeof host.dialog;
+  host.dialog = dialogRef();
   return { host, request };
 }
 const corruptions: [string, (plan: DeletionPlan) => unknown][] = [
@@ -81,7 +82,7 @@ const corruptions: [string, (plan: DeletionPlan) => unknown][] = [
     "cycle",
     (p) => ({
       ...p,
-      items: [p.items[0], { ...p.items[1], parentId: p.items[1].id }],
+      items: [defined(p.items[0], "root item"), { ...defined(p.items[1], "second item"), parentId: defined(p.items[1], "second item").id }],
     }),
   ],
   [
@@ -177,20 +178,14 @@ for (const bulk of [false, true]) {
             request.mockResolvedValueOnce({ data: inventory() });
             await host.load();
           }
-          let resolve!: (v: unknown) => void, reject!: (e: Error) => void;
-          request.mockImplementationOnce(
-            () =>
-              new Promise((yes, no) => {
-                resolve = yes;
-                reject = no;
-              }),
-          );
+          const reply = deferredCall<unknown>("deletion request");
+          request.mockImplementationOnce(reply.answer);
           const pending = phase === "read" ? host.load() : host.confirm();
           host.ngOnDestroy();
           const saved = vi.spyOn(host.saved, "emit"),
             changed = vi.spyOn(host.changed, "emit");
           if (outcome === "success")
-            resolve({
+            reply.resolve({
               data:
                 phase === "read"
                   ? inventory()
@@ -200,7 +195,7 @@ for (const bulk of [false, true]) {
                       remaining: 0,
                     },
             });
-          else reject(new Error("Late failure"));
+          else reply.reject(new Error("Late failure"));
           await pending;
           await host.confirm();
           await host.load();
@@ -226,20 +221,21 @@ for (const depth of [1, 3, 8]) {
   for (const blocker of ["none", "permission", "protected", "redacted"]) {
     it(`depth ${depth}, ${blocker}: validates deep blockers and redaction without treating them as malformed`, () => {
       const p = inventory(depth);
+      const deep = defined(p.items[depth], "deepest item");
       if (blocker === "permission" || blocker === "redacted") {
-        p.items[depth].deletable = false;
+        deep.deletable = false;
         p.restrictedItems = 1;
         p.allowed = false;
       }
       if (blocker === "protected") {
-        p.items[depth].protectedFolder = true;
+        deep.protectedFolder = true;
         p.protectedFolders = 1;
         p.allowed = false;
       }
       if (blocker === "redacted") {
-        p.items[depth].id = null;
-        p.items[depth].name = null;
-        p.items[depth].parentId = null;
+        deep.id = null;
+        deep.name = null;
+        deep.parentId = null;
       }
       expect(validDeletionPlan(p, "folder-0")).toBe(true);
       for (const status of ["changed", "blocked"])
@@ -290,7 +286,7 @@ for (const rootDepth of [0, 2, 7, 20]) {
         const p = inventory(levels);
         p.items.forEach((item) => (item.depth += rootDepth));
         if (redacted && levels) {
-          const item = p.items[levels];
+          const item = defined(p.items[levels], "deepest item");
           item.id = item.name = item.parentId = null;
           item.deletable = false;
           p.allowed = false;
@@ -298,10 +294,39 @@ for (const rootDepth of [0, 2, 7, 20]) {
         }
         expect(validDeletionPlan(p, "folder-0")).toBe(true);
         if (levels) {
-          p.items[levels].depth = rootDepth;
+          defined(p.items[levels], "deepest item").depth = rootDepth;
           expect(validDeletionPlan(p, "folder-0")).toBe(false);
         }
       });
     }
   }
 }
+
+// The answer to a check of items that changed meanwhile is about the old items. The check ends, the
+// new items are checked, and a deletion can start once they are.
+it("checks the new item when the item changes during a check, and can then delete it", async () => {
+  const { host, request } = setup();
+  const first = deferredCall<unknown>("first inventory");
+  request.mockImplementationOnce(first.answer);
+  const loading = host.load();
+  host.resource = { "@id": "other", resourceType: "folder" };
+  const rerooted = inventory();
+  rerooted.items = rerooted.items.map((item) => ({
+    ...item,
+    id: item.id === "folder-0" ? "other" : item.id,
+    parentId: item.parentId === "folder-0" ? "other" : item.parentId,
+  }));
+  request.mockResolvedValueOnce({ data: rerooted });
+  first.resolve({ data: inventory() });
+  await loading;
+  await vi.waitFor(() => expect(host.plan()).toBe(rerooted));
+  expect(host.coordinator.phase()).toBe("idle");
+  expect(host.busy()).toBe(false);
+  request.mockResolvedValueOnce({
+    data: { status: "completed", deleted: rerooted.counts, remaining: 0 },
+  });
+  await host.confirm();
+  expect(request).toHaveBeenLastCalledWith("/folders/root/deletion", "POST", {
+    token: "confirmed-token",
+  });
+});

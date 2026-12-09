@@ -1,11 +1,12 @@
 import { Tooltip } from "./tooltip";
-import { Component, effect, input, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, effect, input, signal } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Icon } from "./icon";
 import { StatusRegion } from "./status-region";
 
 @Component({
   selector: "cedar-toast",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Tooltip, Icon, TranslatePipe, StatusRegion],
   template: `@if (message() && visible()) {
     <div

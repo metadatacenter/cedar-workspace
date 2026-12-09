@@ -1,5 +1,13 @@
-<header class="topbar">
+<header
+  class="topbar"
+  cedarAppHeader
+  [ready]="ready()"
+  [brandQuery]="navigationQuery()"
+  [(search)]="search"
+  (searched)="submitSearch()"
+>
   <button
+    cedarHeaderStart
     type="button"
     class="panel-toggle"
     (click)="left.set(!left())"
@@ -11,100 +19,8 @@
   >
     <cedar-icon name="panel-left" />
   </button>
-  <!-- Named by its hidden text, which repeats the visible label and stays when a narrow layout hides it. -->
-  <a
-    routerLink="/dashboard"
-    [queryParams]="navigationQuery()"
-    class="brand"
-    ><img src="/img/cedar-mark.png" alt="" /><span class="sr-only">{{ 'Header.Brand' | translate }}</span
-    ><span class="brand-label" aria-hidden="true"
-      >{{'Header.Brand' | translate}}<small class="brand-version"
-        >{{ cedarVersion }}</small
-      ></span
-    ></a
-  >
-  <form class="search" (ngSubmit)="submitSearch()">
-    <input
-      spellcheck="false"
-      autocomplete="off"
-      autocorrect="off"
-      autocapitalize="off"
-      [attr.aria-label]="'Header.SearchWorkspace' | translate"
-      name="search"
-      [(ngModel)]="search"
-      [placeholder]="'Header.SearchPlaceholder' | translate"
-    /><button
-      [attr.aria-label]="'Header.Search' | translate"
-      [cedarTooltip]="'Header.Search' | translate"
-      type="submit"
-    >
-      <cedar-icon name="search" />
-    </button>
-  </form>
-  <details class="header-menu" cedarCloseOnFocusOut>
-    <summary
-      [attr.aria-label]="'Header.UserMenu' | translate"
-      [cedarTooltip]="'Header.UserMenu' | translate"
-    >
-      <cedar-icon name="user" />
-    </summary>
-    <nav>
-      <a href="/profile"
-        ><cedar-icon name="user" /><span
-          >{{'Header.Profile' | translate}}</span
-        ></a
-      ><a href="/settings"
-        ><cedar-icon name="tuning" /><span
-          >{{'Header.Settings' | translate}}</span
-        ></a
-      ><a routerLink="/logout"
-        ><cedar-icon name="sign-out" /><span
-          >{{'Header.Logout' | translate}}</span
-        ></a
-      >
-    </nav>
-  </details>
-  <details class="header-menu" cedarCloseOnFocusOut>
-    <summary
-      [attr.aria-label]="'Header.ActionsMenu' | translate"
-      [cedarTooltip]="'Header.ActionsMenu' | translate"
-    >
-      <cedar-icon name="more" />
-    </summary>
-    <nav>
-      <a href="/groups"
-        ><cedar-icon name="groups" /><span
-          >{{'Header.Groups' | translate}}</span
-        ></a
-      ><a href="/privacy"
-        ><cedar-icon name="permissions" /><span
-          >{{'Header.Privacy' | translate}}</span
-        ></a
-      >@if(ready() && api.monitoringAllowed){<a
-        [href]="api.config.monitoringFrontend"
-        target="_blank"
-        rel="noopener"
-        ><cedar-icon name="activity" /><span
-          >{{'Header.Monitoring' | translate}}</span
-        ></a
-      >}<a
-        href="https://metadatacenter.org/help/#subscribe"
-        target="_blank"
-        rel="noopener"
-        ><cedar-icon name="external" /><span
-          >{{'Header.Help' | translate}}</span
-        ></a
-      ><a
-        href="https://metadatacenter.org/#about"
-        target="_blank"
-        rel="noopener"
-        ><cedar-icon name="external" /><span
-          >{{'Header.About' | translate}}</span
-        ></a
-      >
-    </nav>
-  </details>
   <button
+    cedarHeaderEnd
     type="button"
     class="panel-toggle"
     (click)="toggleInformation()"
@@ -217,11 +133,9 @@
     </nav>
     }
   </aside>
-  <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- The listing's cut and paste shortcuts reach main from the controls inside it, and main itself takes no input. -->
   <main tabindex="-1" (keydown)="explorerKeys($event)">
-    @if(grid()){
+    <!-- The page's one main heading, in each view. The Information panel's title is a section heading. -->
     <h1 class="sr-only">{{'Common.Workspace' | translate}}</h1>
-    }
     <!-- The toolbars and the listing, which scroll together above paging when the central
          column cannot hold them. -->
     <div class="listing-pane">
@@ -361,6 +275,7 @@
             }
             <th class="sort-column">
               <span class="sr-only">{{'Dashboard.Actions' | translate}}</span>
+              @if(!grid()){
               <cedar-sort-menu
                 [sort]="sort"
                 [version]="version"
@@ -369,10 +284,13 @@
                 (sortChange)="setSort($event)"
                 (foldersFirstChange)="setFoldersFirst($event)"
               />
+              }
             </th>
           </tr>
         </thead>
-        <tbody>
+        <!-- The grid view draws the body, its rows and their cells without their table display, so
+             their roles are stated. -->
+        <tbody role="rowgroup">
           @for(r of rows();track r['@id'];let row=$index){
           <!-- The grid view draws each row as a card, in place of its table display. The role is
                stated, so that aria-selected sits on a row whichever way a browser derives one. -->
@@ -387,6 +305,7 @@
             [class.explorer-drop-target]="dropTarget()===r['@id']"
             [class.explorer-drop-eligible]="validDropIds().has(r['@id'])"
             [class.explorer-move-complete]="movedTarget()===r['@id']"
+            [class.explorer-cut]="cutIds().has(r['@id'])"
             [attr.tabindex]="tabStop() === r['@id'] ? 0 : -1"
             (focusin)="rowFocused(r['@id'])"
             cdkDrag
@@ -404,7 +323,7 @@
                 [deleteTarget]="deleteDrop()"
               />
             </ng-template>
-            <td>
+            <td role="gridcell">
               <span class="explorer-heading">
                 <span
                   class="resource-icon"
@@ -456,9 +375,11 @@
                 (click)="$event.stopPropagation()"
                 >{{title(r)}}</a
               >
-              }
+              } @if(cutIds().has(r['@id'])){<span class="sr-only"
+                >&ngsp;({{'Explorer.Cut' | translate}})</span
+              >}
             </td>
-            <td>
+            <td role="gridcell">
               @if(grid() && r.resourceType !== 'folder'){
               <button
                 class="explorer-preview"
@@ -492,7 +413,7 @@
               }
             </td>
             @if(!grid()){
-            <td>
+            <td role="gridcell">
               @if(versioned(r)){
               {{r['pav:version'] || ('Dashboard.Unversioned' | translate)}}<span
                 class="sr-only"
@@ -506,12 +427,12 @@
               }
             </td>
             }
-            <td class="row-actions" (click)="$event.stopPropagation()">
+            <td role="gridcell" class="row-actions" (click)="$event.stopPropagation()">
               <!-- Every row's icon links have the same names, so the row's name describes each. -->
               @if(offeredInOpenView(r)){<a
                 [href]="openView(r)"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 [attr.aria-label]="'Dashboard.OpenInOpenView' | translate"
                 [attr.aria-describedby]="'resource-name-' + row"
                 [attr.tabindex]="rowControlTabindex(r)"
@@ -603,14 +524,15 @@
   >
     @if(right()){ @if(selected();as r){
     <!-- The panel's icon links have the same names for every artifact, so the name here describes each. -->
-    <h1>
+    <h2>
       <cedar-icon [name]="r.resourceType" /><span id="information-name"
         >{{title(r)}}</span
       >
-    </h1>
+    </h2>
     <div
       class="tabs"
       role="tablist"
+      cedarTabList
       [attr.aria-label]="'Dashboard.Details' | translate"
     >
       <button
@@ -618,6 +540,7 @@
         id="information-details-tab"
         aria-controls="information-panel"
         [attr.aria-selected]="tab==='info'"
+        [attr.tabindex]="tab==='info' ? 0 : -1"
         (click)="tab='info'"
       >
         {{'Dashboard.Info' | translate}}
@@ -628,17 +551,21 @@
         id="information-version-tab"
         aria-controls="information-panel"
         [attr.aria-selected]="tab==='version'"
-        (click)="tab='version'"
+        [attr.tabindex]="tab==='version' ? 0 : -1"
+        (click)="openVersionTab(r)"
       >
         {{'Common.Version' | translate}}
       </button>
       }
     </div>
-    @if(tab==='info'){
+    <!-- Once shown, the Info panel stays in place behind the Version tab, so an unsaved description
+         and a save under way survive a look at the version. Hidden, it is no panel. -->
+    @if(tab==='info' || infoKept===r['@id']){
     <div
-      role="tabpanel"
-      id="information-panel"
+      [attr.role]="tab==='info' ? 'tabpanel' : null"
+      [attr.id]="tab==='info' ? 'information-panel' : null"
       aria-labelledby="information-details-tab"
+      [hidden]="tab!=='info'"
     >
     <dl>
       <dt>{{'Common.Type' | translate}}</dt>
@@ -774,7 +701,7 @@
     } @if(r.doi){
     <section class="info-section">
       <div class="description-heading">{{'Dashboard.Doi' | translate}}</div>
-      <a [href]="r.doi" target="_blank" rel="noopener">{{r.doi}}</a>
+      @if(doiLink(r); as doi){<a [href]="doi" target="_blank" rel="noopener noreferrer">{{r.doi}}</a>} @else {{{r.doi}}}
     </section>
     } @if(r.numberOfInstances!==undefined || instances().length){
     <section class="info-section instances-section">
@@ -855,12 +782,12 @@
         {{'Dashboard.OpenView' | translate}}
       </div>
       <div class="detail-with-copy">
-        <a [href]="openViewLink" target="_blank" rel="noopener">{{openViewLink}}</a>
+        <a [href]="openViewLink" target="_blank" rel="noopener noreferrer">{{openViewLink}}</a>
         <a
           class="detail-action"
           [href]="openViewLink"
           target="_blank"
-          rel="noopener"
+          rel="noopener noreferrer"
           [attr.aria-label]="'Dashboard.OpenInOpenView' | translate"
           aria-describedby="information-name"
           [cedarTooltip]="'Dashboard.OpenInOpenView' | translate"
@@ -882,7 +809,7 @@
       }
     </section>
     </div>
-    } @else {
+    } @if(tab==='version'){
     <div
       role="tabpanel"
       id="information-panel"
@@ -1014,13 +941,13 @@ d.resource) {
 <cedar-folder-deletion-dialog
   [resource]="d.resource"
   (closed)="dialog.set(null)"
-  (changed)="load(true)"
-  (saved)="saved()"
+  (changed)="forgetCut($event); load(true)"
+  (saved)="forgetCut($event); saved()"
 />
 } @else {<cedar-resource-dialog
   [action]="d.action"
   [resource]="d.resource"
-  [folder]="folder"
+  [folder]="d.folder"
   (closed)="dialog.set(null)"
   (saved)="saved()"
 />} } } @if(preview();as item){<cedar-artifact-preview
@@ -1032,8 +959,8 @@ d.resource) {
 <cedar-folder-deletion-dialog
   [resources]="items"
   (closed)="deletionSelection.set(null)"
-  (changed)="load(true)"
-  (saved)="deletionSelection.set(null); selectionIds.set([]); saved(items)"
+  (changed)="forgetCut($event); load(true)"
+  (saved)="forgetCut($event); deletionSelection.set(null); selectionIds.set([]); saved(items)"
 />
 }
 <!-- An artifact's version and status after its name, the status marked with its language where that is not the page's. -->

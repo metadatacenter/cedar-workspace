@@ -74,14 +74,7 @@ export async function tabSequence(page, count, key = "Tab") {
           document.querySelector('[data-test-tab-boundary="start"]')?.focus();
       });
     }
-    // Safari on macOS uses Option-Tab to include links with its default keyboard settings.
-    const tab =
-      process.platform === "darwin" &&
-      page.context().browser()?.browserType().name() === "webkit" &&
-      key.includes("Tab")
-        ? `Alt+${key}`
-        : key;
-    await page.keyboard.press(tab);
+    await page.keyboard.press(key);
     stops.push(await focusedControl(page));
   }
   return stops;

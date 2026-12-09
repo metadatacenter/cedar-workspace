@@ -18,6 +18,18 @@
               "browser": ""
             },
             "deployUrl": "/workspace-build/",
+            "assets": [
+              {
+                "glob": "{keycloak,deprecations,keycloak-dpop}.js",
+                "input": "node_modules/keycloak-js/lib",
+                "output": "keycloak"
+              },
+              {
+                "glob": "LICENSE.txt",
+                "input": "node_modules/keycloak-js",
+                "output": "keycloak"
+              }
+            ],
             "styles": [
               "node_modules/@org.metadatacenter/cedar-design-tokens/dist/fonts-hosted.css",
               "src/styles.scss"
@@ -31,10 +43,24 @@
           "configurations": {
             "production": {
               "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": true
+              },
               "budgets": [
                 {
                   "type": "initial",
+                  "maximumWarning": "900kB",
                   "maximumError": "1.05MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "12kB",
+                  "maximumError": "16kB"
                 }
               ]
             },

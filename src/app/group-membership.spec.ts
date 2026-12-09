@@ -1,8 +1,13 @@
 import { TestBed } from "@angular/core/testing";
+import { provideRouter } from "@angular/router";
 import { describe, expect, it, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { Confirmation } from "./confirmation";
 import { Groups, CallerMembership } from "./groups";
+import { userDirectory } from "./principal-pages";
+import { host } from "../testing/host";
+import { deferredCall } from "../testing/deferred";
+import { instance } from "../testing/instance";
 
 const group = { "@id": "team", "schema:name": "Team" };
 const otherGroup = { "@id": "other", "schema:name": "Other" };
@@ -17,7 +22,7 @@ async function render(
     async (path: string): Promise<{ data: unknown; etag?: string }> => {
       if (path.endsWith("/membership/me"))
         return { data: await readMembership() };
-      if (path === "/users") return { data: { users: [] } };
+      if (path === userDirectory) return { data: { users: [] } };
       if (path.endsWith("/users")) throw new HttpError(403, "Forbidden");
       if (path.endsWith("/groups"))
         return { data: { groups: [group, otherGroup] } };
@@ -29,13 +34,15 @@ async function render(
   );
   TestBed.configureTestingModule({
     providers: [
+      // The page's header links to the listing.
+      provideRouter([]),
       {
         provide: Backend,
         useValue: {
           init: async () => true,
           request,
           profile: { "@id": "me" },
-          config: { groupRestAPI: "https://groups.example" },
+          config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" },
         },
       },
     ],
@@ -44,13 +51,12 @@ async function render(
   fixture.detectChanges();
   await vi.waitFor(() => expect(fixture.componentInstance.ready()).toBe(true));
   await fixture.whenStable();
-  const host = fixture.componentInstance;
   return {
     fixture,
-    host,
+    host: fixture.componentInstance,
     request,
     readMembership,
-    el: fixture.nativeElement as HTMLElement,
+    el: host(fixture),
   };
 }
 
@@ -77,7 +83,9 @@ describe("the caller's group membership", () => {
       // The details are read-only rather than disabled, so a long name can still be focused,
       // scrolled and selected.
       for (const id of ["#group-name", "#group-description"]) {
-        const field = el.querySelector(id) as HTMLInputElement | HTMLTextAreaElement;
+        const field = el.querySelector(id);
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement))
+          throw new Error(`Expected a text field at ${id}`);
         expect(field.readOnly).toBe(true);
         expect(field.disabled).toBe(false);
         expect(field.classList.contains("is-read-only")).toBe(true);
@@ -85,7 +93,7 @@ describe("the caller's group membership", () => {
       expect(el.querySelector(".groups-member-count")).toBeNull();
       expect(el.querySelector(".groups-add-member")).toBeNull();
       expect(host.canAdmin).toBe(false);
-      (el.querySelector("#delete-group-tab") as HTMLButtonElement).click();
+      instance(el.querySelector("#delete-group-tab"), HTMLButtonElement, "Delete tab").click();
       await fixture.whenStable();
       expect(el.textContent).toContain(message);
       expect(el.textContent).toContain(
@@ -126,19 +134,14 @@ describe("the caller's group membership", () => {
   it("does not carry membership into another group or accept a late reply", async () => {
     const { host, readMembership } = await render();
     await host.select(group);
-    let resolve!: (value: CallerMembership) => void;
-    readMembership.mockImplementationOnce(
-      () =>
-        new Promise((r) => {
-          resolve = r;
-        }),
-    );
+    const membership = deferredCall<CallerMembership>("membership read");
+    readMembership.mockImplementationOnce(membership.answer);
     const oldSelection = host.select(group);
-    await vi.waitFor(() => expect(resolve).toBeDefined());
+    await vi.waitFor(() => expect(membership.called()).toBe(true));
     expect(host.callerMembership()).toBeNull();
     readMembership.mockResolvedValue({ member: true, administrator: false });
     await host.select(otherGroup);
-    resolve({ member: false, administrator: false });
+    membership.resolve({ member: false, administrator: false });
     await oldSelection;
     expect(host.selected()).toEqual(otherGroup);
     expect(host.callerMembership()).toEqual({

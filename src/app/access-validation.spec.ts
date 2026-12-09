@@ -8,6 +8,7 @@ import {
 } from "./access-validation";
 import type { Permissions, Principal } from "./permissions-dialog";
 import type { Resource } from "./resource";
+import { defined } from "../testing/defined";
 
 const owner: Principal = { "@id": "https://repo.example/users/owner" };
 const alice: Principal = { "@id": "https://repo.example/users/alice" };
@@ -16,10 +17,12 @@ const everybody: Principal = {
   "@id": "https://repo.example/groups/everybody",
   specialGroup: "EVERYBODY",
 };
-const permissions = (
-  users: { user: unknown; role: unknown }[] = [],
-  groups: { group: unknown; role: unknown }[] = [],
-) => ({ owner, userPermissions: users, groupPermissions: groups });
+/** Permissions as the server sends them, before validation, when any grant can be malformed. */
+const permissions = (users: unknown[] = [], groups: unknown[] = []) => ({
+  owner,
+  userPermissions: users,
+  groupPermissions: groups,
+});
 
 describe("Principal validation", () => {
   it.each(["schema:name", "firstName", "lastName"])(
@@ -57,10 +60,10 @@ describe("Permission validation", () => {
   });
   it("refuses an invalid grant in either list", () => {
     const good = { user: alice, role: "viewer" };
-    expect(validPermissions(permissions([good], [null as never]), [])).toBe(
+    expect(validPermissions(permissions([good], [null]), [])).toBe(
       false,
     );
-    expect(validPermissions(permissions([null as never], []), [])).toBe(false);
+    expect(validPermissions(permissions([null], []), [])).toBe(false);
     expect(
       validPermissions(
         permissions([good], [{ group: team, role: "owner" }]),
@@ -205,7 +208,7 @@ describe("Permission comparison", () => {
     };
     const withBob: Permissions = {
       ...base,
-      userPermissions: [...base.userPermissions, reordered.userPermissions[0]],
+      userPermissions: [...base.userPermissions, defined(reordered.userPermissions[0], "first reordered grant")],
     };
     expect(samePermissions(reordered, withBob)).toBe(true);
   });

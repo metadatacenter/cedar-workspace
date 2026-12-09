@@ -1,5 +1,6 @@
 import { test, expect, dashboard, action, resource } from "./fixtures.mjs";
 import AxeBuilder from "@axe-core/playwright";
+import { focusedControl } from "./focus.mjs";
 import { tokenStyles, menuItemSpacing } from './overlay-spacing.mjs';
 
 const owner = { "@id": "owner", firstName: "Alex", lastName: "Researcher" };
@@ -135,6 +136,23 @@ test("removing a direct role asks first, and a refusal keeps the role and return
   ]);
 });
 
+// Removing a role removes the row whose Remove button had focus.
+test("removing a direct role with the keyboard keeps focus in the dialog", async ({ page, api }) => {
+  await dashboard(page);
+  await action(page, "Permissions…");
+  const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
+  const remove = dialog.getByRole("button", { name: "Remove direct role for Sam Curator", exact: true });
+  await expect(remove).toBeEnabled();
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  const confirmation = page.locator("dialog.confirmation-dialog");
+  await expect(confirmation.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await confirmation.getByRole("button", { name: "Yes", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(remove).toHaveCount(0);
+  await expect.poll(() => focusedControl(page)).toBe('combobox "User or group"');
+});
+
 for (const failure of [403, 409, 412, 428, 503, "invalid", "no-revision"]) {
   test(`permissions ${failure} blocks another write until an explicit valid reload`, async ({ page, api }) => {
     let writes = 0;
@@ -215,6 +233,26 @@ for (const width of [1440, 375]) {
     });
   }
 }
+
+// A narrow layout hides the column headings, so each owner checkbox is labelled Owner, in the
+// person's language. A screen reader has the heading, so the label is not read again.
+for (const [language, label, menu, actions, title] of [
+  ["en-US", "Owner", "Permissions…", "Actions for Study metadata", "Permissions"],
+  ["hu-HU", "Tulajdonos", "Jogosultságok…", "Műveletek: Study metadata", "Jogosultságok"],
+])
+  test(`the narrow layout labels each owner checkbox once (${language})`, async ({ page, api }) => {
+    await page.addInitScript((language) => Object.defineProperty(navigator, "languages", { get: () => [language] }), language);
+    await page.setViewportSize({ width: 375, height: 950 });
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: actions, exact: true }).click();
+    await page.locator(".resource-menu").getByRole("button", { name: menu, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: title, exact: true });
+    const cell = dialog.locator('.owner-cell[role="cell"]').first();
+    await expect(cell).toBeVisible();
+    expect(await cell.evaluate((c) => getComputedStyle(c, "::before").content)).toBe(`"${label}" / ""`);
+    const snapshot = await cell.ariaSnapshot();
+    expect(snapshot.split("\n")[0]).not.toContain(label);
+  });
 
 test("caller summary follows a saved self-demotion and clears after a failed access refresh", async ({ page, api }) => {
   let access = { role: "manager", owner: false, capabilities: ["readResource", "manageGrants"] };

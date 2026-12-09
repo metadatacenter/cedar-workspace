@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { Route, UrlSegment, UrlSegmentGroup } from "@angular/router";
+import { UrlSegment, UrlSegmentGroup } from "@angular/router";
 import { metadataRoute } from "./metadata-route";
 
 const match = (...paths: string[]) =>
   metadataRoute(
     paths.map((path) => new UrlSegment(path, {})),
     new UrlSegmentGroup([], {}),
-    {} as Route,
+    {},
   );
 
 describe("Metadata editor route", () => {
@@ -20,9 +20,9 @@ describe("Metadata editor route", () => {
       "x",
     );
     expect(result?.consumed).toHaveLength(6);
-    expect(result?.posParams?.["mode"].path).toBe("edit");
-    expect(result?.posParams?.["id"].path).toBe("https://repo.example/x");
-    expect(match("instances", "create", "t")?.posParams?.["mode"].path).toBe(
+    expect(result?.posParams?.["mode"]?.path).toBe("edit");
+    expect(result?.posParams?.["id"]?.path).toBe("https://repo.example/x");
+    expect(match("instances", "create", "t")?.posParams?.["mode"]?.path).toBe(
       "create",
     );
   });

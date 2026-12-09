@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EMPTY } from "rxjs";
 import { TestBed } from "@angular/core/testing";
 import { ElementRef } from "@angular/core";
 import { ActivatedRoute, Router, convertToParamMap } from "@angular/router";
@@ -16,6 +17,16 @@ import { Backend, HttpError } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
 import { Confirmation } from "./confirmation";
 import { useDeploymentDomain } from "./resource-address";
+import { defined } from "../testing/defined";
+import { deferred } from "../testing/deferred";
+import { isJsonObject } from "../testing/json-object";
+/** A request to the server, whose answers these specs vary beyond what a valid answer holds. */
+type Request = (
+  path: string,
+  method?: string,
+  body?: unknown,
+  etag?: string | null,
+) => Promise<{ data: unknown; etag: string | null }>;
 
 const good = {
   isValid: true,
@@ -67,13 +78,13 @@ describe("metadata validation ownership matrix", () => {
     const state = new MetadataState();
     state.observe(good, "current");
     state.reject({ findings: [passed, failed] }, "current", template);
-    expect(state.quality()!.problems.map((p) => [p.code, p.message])).toEqual([
+    expect(defined(state.quality(), "quality report").problems.map((p) => [p.code, p.message])).toEqual([
       ["controlledTermMembership", "The term is not in its ontology"],
     ]);
     const verified = new MetadataState();
     verified.observe(good, "current");
     verified.reject({ findings: [passed] }, "current", template);
-    expect(verified.quality()!.problems).toEqual([]);
+    expect(defined(verified.quality(), "quality report").problems).toEqual([]);
   });
   it("consumes categorized server facts once and separates quality from saveability", () => {
     const { template, pointer } = nested(1, true, "repeated");
@@ -93,7 +104,7 @@ describe("metadata validation ownership matrix", () => {
       "current",
       template,
     );
-    expect(state.quality()!.problems).toHaveLength(1);
+    expect(defined(state.quality(), "quality report").problems).toHaveLength(1);
     expect(state.quality()).toMatchObject({
       isValid: false,
       canSave: true,
@@ -114,7 +125,7 @@ describe("metadata validation ownership matrix", () => {
       "current",
       template,
     );
-    expect(state.quality()!.problems).toHaveLength(2);
+    expect(defined(state.quality(), "quality report").problems).toHaveLength(2);
     expect(state.quality()).toMatchObject({
       isValid: false,
       canSave: false,
@@ -173,30 +184,30 @@ describe("metadata validation ownership matrix", () => {
               "original",
               template,
             );
-            const problem = state.quality()!.problems[0];
+            const problem = defined(defined(state.quality(), "quality report").problems[0], "first problem");
             expect(problem).toMatchObject({ path, occurrences, severity });
             expect(problemSeverity(problem)).toBe(severity);
             expect(
               metadataFieldLabel(template, problem.path, problem.occurrences),
             ).toContain("Value");
             state.observe(good, "original");
-            expect(state.quality()!.problems).toHaveLength(1);
+            expect(defined(state.quality(), "quality report").problems).toHaveLength(1);
             state.observe(good, "edited");
-            expect(state.quality()!.problems).toEqual([]);
+            expect(defined(state.quality(), "quality report").problems).toEqual([]);
             state.reject(
               { errors: [{ message: "Late old failure", location: pointer }] },
               "original",
               template,
             );
-            expect(state.quality()!.problems).toEqual([]);
+            expect(defined(state.quality(), "quality report").problems).toEqual([]);
             state.reject(
               { errors: [{ message: "Current failure", location: pointer }] },
               "edited",
               template,
             );
-            expect(state.quality()!.problems).toHaveLength(1);
+            expect(defined(state.quality(), "quality report").problems).toHaveLength(1);
             state.clearServer();
-            expect(state.quality()!.problems).toEqual([]);
+            expect(defined(state.quality(), "quality report").problems).toEqual([]);
           });
         }
   for (const code of [
@@ -227,11 +238,11 @@ describe("metadata validation ownership matrix", () => {
         expect(problemSeverity(problem)).toBe(expected);
         const state = new MetadataState();
         state.observe({ ...good, problems: [problem] }, "current");
-        expect(state.quality()!.problems[0]).toMatchObject({
+        expect(defined(state.quality(), "quality report").problems[0]).toMatchObject({
           severity: expected,
         });
-        expect(state.quality()!.isValid).toBe(false);
-        expect(state.quality()!.canSave).toBe(expected === "warning");
+        expect(defined(state.quality(), "quality report").isValid).toBe(false);
+        expect(defined(state.quality(), "quality report").canSave).toBe(expected === "warning");
         expect(problem.severity).toBe(severity);
       });
     }
@@ -249,9 +260,9 @@ describe("metadata validation ownership matrix", () => {
     it(`blocks unusable reports and recovers: ${JSON.stringify(report)}`, () => {
       const state = new MetadataState();
       state.observe(report, "same");
-      expect(state.quality()!.problems[0].code).toBe("reportUnavailable");
+      expect(defined(state.quality(), "quality report").problems[0]?.code).toBe("reportUnavailable");
       state.observe(good, "same");
-      expect(state.quality()!.isValid).toBe(true);
+      expect(defined(state.quality(), "quality report").isValid).toBe(true);
     });
   }
   for (const location of [
@@ -271,7 +282,7 @@ describe("metadata validation ownership matrix", () => {
         "draft",
         nested(1, true, "textfield").template,
       );
-      expect(state.quality()!.problems[0]).toMatchObject({
+      expect(defined(state.quality(), "quality report").problems[0]).toMatchObject({
         path: [],
         field: location,
         message: "Bad value",
@@ -287,7 +298,7 @@ describe("metadata save and recovery matrix", () => {
     ...nested(3, true, "repeated").template,
   };
   let host: MetadataEditor, cee: CedarEmbeddableEditorElement;
-  const request = vi.fn(),
+  const request = vi.fn<Request>(),
     navigate = vi.fn(),
     confirm = vi.fn();
   let route: {
@@ -308,10 +319,10 @@ describe("metadata save and recovery matrix", () => {
     request
       .mockReset()
       .mockImplementation(
-        async (path: string, method = "GET", body?: { "@id"?: string }) => ({
+        async (path, method = "GET", body) => ({
           data:
             method !== "GET"
-              ? { "@id": body?.["@id"] ?? "instance" }
+              ? { "@id": (isJsonObject(body) ? body["@id"] : undefined) ?? "instance" }
               : path === "/templates/template"
                 ? template
                 : path.endsWith("/report") || path.startsWith("/folders/")
@@ -341,7 +352,7 @@ describe("metadata save and recovery matrix", () => {
           },
         },
         { provide: ActivatedRoute, useValue: route },
-        { provide: Router, useValue: { navigateByUrl: navigate } },
+        { provide: Router, useValue: { navigateByUrl: navigate, events: EMPTY } },
         {
           provide: CeeLoader,
           useValue: { load: async () => {}, mountEditor: () => cee },
@@ -349,9 +360,7 @@ describe("metadata save and recovery matrix", () => {
         { provide: Confirmation, useValue: { confirm } },
       ],
     });
-    cee = document.createElement(
-      "cedar-embeddable-editor",
-    ) as CedarEmbeddableEditorElement;
+    cee = document.createElement("cedar-embeddable-editor");
     Object.assign(cee, {
       currentMetadata: { Value: { "@value": "first" } },
       dataQualityReport: structuredClone(good),
@@ -386,19 +395,15 @@ describe("metadata save and recovery matrix", () => {
         await host.ngAfterViewInit();
         host.name = "Unsaved";
         host.changed();
-        let reject!: (error: unknown) => void;
-        request.mockReturnValueOnce(
-          new Promise((_resolve, no) => {
-            reject = no;
-          }),
-        );
+        const write = deferred<{ data: unknown; etag: string | null }>();
+        request.mockReturnValueOnce(write.promise);
         const saving = host.save();
         if (transition === "edited") {
           host.name = "Newer edit";
           host.changed();
         }
         if (transition === "destroyed") host.ngOnDestroy();
-        reject(
+        write.reject(
           new HttpError(status, "Server rejected", "invalidData", {
             errors: [
               {
@@ -461,7 +466,7 @@ describe("metadata save and recovery matrix", () => {
       if (failure === "config")
         vi.mocked(fetch).mockRejectedValueOnce(new Error("Load failed"));
       else {
-        const original = request.getMockImplementation()!;
+        const original = defined(request.getMockImplementation(), "server");
         let failed = false;
         request.mockImplementation(async (path: string, method = "GET") => {
           if (

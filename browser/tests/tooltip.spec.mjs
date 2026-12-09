@@ -147,3 +147,42 @@ for (const input of ["click", "tap"])
       await expect(tip).toHaveText("Close dialog", { timeout: 300 });
     });
   });
+
+// A copy button's help waits and stays as every other help does, and Escape closes only the help.
+test("copy buttons' help waits, stays while the pointer crosses onto it, and Escape closes only it", async ({ page, api }) => {
+  await dashboard(page);
+  const row = page.getByRole("row", { name: /^Template Study metadata/ });
+  await row.click();
+  const copy = page
+    .getByRole("complementary", { name: "Resource information" })
+    .getByRole("button", { name: "Copy identifier", exact: true });
+  await expect(copy).toBeVisible();
+  const tip = page.getByRole("tooltip");
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
+  await copy.hover();
+  await page.clock.runFor(249);
+  await expect(tip).toHaveCount(0);
+  // Angular draws the help at its next frame.
+  await page.clock.runFor(50);
+  await expect(tip).toHaveText("Copy identifier");
+  // The help repeats the button's name, so it does not describe the button as well.
+  await expect(copy).not.toHaveAttribute("aria-describedby");
+  const box = await tip.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+  await page.clock.runFor(300);
+  await expect(tip).toBeVisible();
+  await page.clock.resume();
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await expect(row).toHaveAttribute("aria-selected", "true");
+});
+
+// Help that says no more than a control's name does not describe the control too.
+test("help that repeats a control's name is not also its description", async ({ page, api }) => {
+  await dashboard(page);
+  const search = page.locator('header [aria-label="Search"]');
+  await search.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Search");
+  await expect(search).not.toHaveAttribute("aria-describedby");
+});

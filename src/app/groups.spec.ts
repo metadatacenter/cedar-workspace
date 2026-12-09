@@ -1,6 +1,9 @@
+import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
 import { Confirmation } from "./confirmation";
 import { TestBed } from "@angular/core/testing";
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
+import { I18n } from "./i18n";
 import { Groups, Group, Member } from "./groups";
 import { Backend, HttpError } from "./backend.service";
 const g: Group = { "@id": "group/id", "schema:name": "Team" };
@@ -26,7 +29,7 @@ describe("Groups", () => {
           useValue: {
             request,
             profile: { "@id": "me" },
-            config: { groupRestAPI: "https://group.example" },
+            config: { groupRestAPI: "https://group.example", resourceRestAPI: "https://resource.example" },
             init: async () => true,
           },
         },
@@ -113,7 +116,7 @@ describe("Groups", () => {
     request.mockRejectedValue(new HttpError(412, "changed"));
     await host.save();
     expect(host.editName).toBe("Local edit");
-    expect(host.groups()[0]["schema:name"]).toBe("Team");
+    expect(defined(host.groups()[0], "first group")["schema:name"]).toBe("Team");
     expect(host.error()).toBe("changed");
     expect(host.recoveryGroup()).toEqual(g);
   });
@@ -203,14 +206,14 @@ describe("Groups", () => {
     expect(host.canAdmin).toBe(false);
   });
   it("ignores a late selection response", async () => {
-    let resolve!: (value: unknown) => void;
+    const selection = deferredCall<unknown>("group request");
     request
-      .mockImplementationOnce(() => new Promise((r) => (resolve = r)))
+      .mockImplementationOnce(selection.answer)
       .mockResolvedValueOnce({ data: { ...g, "@id": "new" }, etag: '"new"' })
       .mockResolvedValueOnce({ data: { users: [me] }, etag: '"newMembers"' });
     const first = host.select(g);
     await host.select({ ...g, "@id": "new" });
-    resolve({ data: g, etag: '"old"' });
+    selection.resolve({ data: g, etag: '"old"' });
     await first;
     expect(host.selected()?.["@id"]).toBe("new");
     expect(host.groupEtag).toBe('"new"');
@@ -224,13 +227,37 @@ describe("Groups", () => {
     expect(request).toHaveBeenCalledTimes(1);
     expect(host.selected()?.["@id"]).toBe(g["@id"]);
   });
+  it("sorts groups in the page's language", () => {
+    vi.spyOn(TestBed.inject(I18n), "locale").mockReturnValue("hu-HU");
+    host.groups.set(["Csaba", "Czakó", "Ádám"].map((name) => ({ ...g, "@id": name, "schema:name": name })));
+    // Hungarian treats "cs" as a letter of its own, after "c".
+    expect(host.filteredGroups.map((group) => group["schema:name"])).toEqual(["Ádám", "Czakó", "Csaba"]);
+  });
+  it("forgets a deleted group's revisions with its selection", async () => {
+    host.members.set([me, other]);
+    request.mockResolvedValue({ data: {} });
+    await host.remove();
+    expect(host.selected()).toBeNull();
+    expect([host.groupEtag, host.memberEtag]).toEqual([null, null]);
+  });
+  it("rejects a group details reply that does not acknowledge the submitted name or description", async () => {
+    host.editName = "Renamed";
+    host.editDescription = "New description";
+    request.mockResolvedValue({
+      data: { ...g, "schema:name": "Team", "schema:description": "Old" },
+      etag: '"group2"',
+    });
+    await host.save();
+    expect(host.error()).toContain("incomplete or ambiguous");
+    expect(host.selected()?.["schema:name"]).toBe("Team");
+  });
   it("refuses writes without a read-time revision", async () => {
     host.groupEtag = null;
     await host.save();
     expect(request).not.toHaveBeenCalled();
     expect(host.error()).toContain("revision");
   });
-  it("clears privileged membership after demoting yourself", async () => {
+  it("clears privileged membership after demoting yourself even when no revision returns", async () => {
     host.members.set([me, { ...other, administrator: true }]);
     request.mockResolvedValue({
       data: {
@@ -239,12 +266,14 @@ describe("Groups", () => {
           { ...other, administrator: true },
         ],
       },
-      etag: '"next"',
+      etag: null,
     });
     await host.toggleAdmin(me);
     expect(host.canAdmin).toBe(false);
     expect(host.members()).toBeNull();
     expect(host.restricted()).toBe(true);
+    expect(host.error()).toBe("");
+    expect(host.notice()).not.toBe("");
   });
   it("creates a group, loads its independent revisions and clears the creation input", async () => {
     host.newName = " New ";
@@ -285,30 +314,27 @@ describe("Groups", () => {
     await host.ngOnInit();
     expect(host.activeTab).toBe("manage");
     expect(host.users().map(host.userName)).toEqual(["Me", "Other"]);
-    expect(host.groupOptions[0].label).toBe("Everyone");
+    expect(defined(host.groupOptions[0], "first group option").label).toBe("Everyone");
   });
   it("adds descriptions to group choices only when they contain text", () => {
     host.groups.set([{ ...g, "schema:description": " Genomics team " }]);
-    expect(host.groupOptions[0].label).toBe("Team - Genomics team");
+    expect(defined(host.groupOptions[0], "first group option").label).toBe("Team - Genomics team");
     host.groups.set([{ ...g, "schema:description": "  " }]);
-    expect(host.groupOptions[0].label).toBe("Team");
+    expect(defined(host.groupOptions[0], "first group option").label).toBe("Team");
   });
   it("does not expose email addresses as member names", () => {
-    expect(
-      host.userName({
-        "@id": "id",
-        email: "private@example.org",
-      } as Member["user"]),
-    ).toBe("Unnamed user");
+    // A user record from the server can carry an email address that a member's type does not name.
+    const user = { "@id": "id", email: "private@example.org" };
+    expect(host.userName(user)).toBe("Unnamed user");
   });
   it("serializes creation, retains failed input, and requires reading back an uncertain outcome", async () => {
-    let reject!: (e: Error) => void;
+    const creation = deferredCall<unknown>("creation request");
     host.newName = "Researchers";
-    request.mockImplementationOnce(() => new Promise((_, r) => (reject = r)));
+    request.mockImplementationOnce(creation.answer);
     const pending = host.create();
     await host.create();
     expect(request).toHaveBeenCalledTimes(1);
-    reject(new Error("Unavailable"));
+    creation.reject(new Error("Unavailable"));
     await pending;
     expect(host.newName).toBe("Researchers");
     await host.create();
@@ -336,6 +362,7 @@ describe("Groups", () => {
     expect(host.newName).toBe("");
     await host.selectTab("manage");
     expect(host.selected()).toBeNull();
+    expect([host.groupEtag, host.memberEtag]).toEqual([null, null]);
     expect(host.createdGroup).toEqual(created);
     request
       .mockResolvedValueOnce({ data: created, etag: '"g2"' })
@@ -347,12 +374,10 @@ describe("Groups", () => {
   it("keeps Manage intact until the returning Create group and roster are both ready", async () => {
     const created = { ...g, "@id": "created", "schema:name": "New" };
     host.createdGroup = created;
-    let resolveRoster!: (value: unknown) => void;
+    const roster = deferredCall<unknown>("roster request");
     request
       .mockResolvedValueOnce({ data: created, etag: '"g2"' })
-      .mockImplementationOnce(
-        () => new Promise((resolve) => (resolveRoster = resolve)),
-      );
+      .mockImplementationOnce(roster.answer);
     const pending = host.selectTab("create");
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     expect(host.activeTab).toBe("manage");
@@ -362,7 +387,7 @@ describe("Groups", () => {
     expect(host.selecting()).toBe(false);
     await host.save();
     expect(request).toHaveBeenCalledTimes(2);
-    resolveRoster({ data: { users: [me, other] }, etag: '"m2"' });
+    roster.resolve({ data: { users: [me, other] }, etag: '"m2"' });
     await pending;
     expect(host.activeTab).toBe("create");
     expect(host.selected()).toEqual(created);
@@ -483,14 +508,14 @@ describe("Groups", () => {
   it("serializes membership edits and prevents a tab or selection change while saving", async () => {
     host.members.set([me, other]);
     host.users.set([me.user, other.user]);
-    let resolve!: (value: unknown) => void;
-    request.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const removal = deferredCall<unknown>("removal request");
+    request.mockImplementationOnce(removal.answer);
     const pending = host.removeMember(other);
     await host.toggleAdmin(other);
     await host.selectTab("create");
     expect(host.activeTab).toBe("manage");
     expect(request).toHaveBeenCalledTimes(1);
-    resolve({ data: { users: [me] }, etag: '"m2"' });
+    removal.resolve({ data: { users: [me] }, etag: '"m2"' });
     await pending;
     host.newMember = "other";
     request.mockResolvedValue({ data: { users: [me, other] }, etag: '"m3"' });
@@ -503,9 +528,9 @@ describe("Groups", () => {
     await host.removeMember(other);
     await host.toggleAdmin(other);
     expect(request).toHaveBeenCalledTimes(1);
-    let resolve!: (value: unknown) => void;
+    const selection = deferredCall<unknown>("group request");
     request
-      .mockImplementationOnce(() => new Promise((r) => (resolve = r)))
+      .mockImplementationOnce(selection.answer)
       .mockResolvedValueOnce({
         data: { users: [me, other] },
         etag: '"new-members"',
@@ -513,7 +538,7 @@ describe("Groups", () => {
     const reload = host.select(g);
     await host.toggleAdmin(other);
     expect(request).toHaveBeenCalledTimes(2);
-    resolve({ data: g, etag: '"new-group"' });
+    selection.resolve({ data: g, etag: '"new-group"' });
     await reload;
     request.mockResolvedValueOnce({
       data: { users: [me] },
@@ -635,14 +660,8 @@ describe("Groups", () => {
         host.newName = "New";
         host.users.set([other.user]);
         host.newMember = "other";
-        let resolve!: (v: unknown) => void, reject!: (e: Error) => void;
-        request.mockImplementationOnce(
-          () =>
-            new Promise((yes, no) => {
-              resolve = yes;
-              reject = no;
-            }),
-        );
+        const write = deferredCall<unknown>("write request");
+        request.mockImplementationOnce(write.answer);
         const pending =
           action === "details"
             ? host.save()
@@ -651,7 +670,7 @@ describe("Groups", () => {
               : action === "create"
                 ? host.create()
                 : host.remove();
-        await vi.waitFor(() => expect(resolve).toBeDefined());
+        await vi.waitFor(() => expect(write.called()).toBe(true));
         host.ngOnDestroy();
         const state = [
           host.selected(),
@@ -661,14 +680,14 @@ describe("Groups", () => {
           host.error(),
         ];
         if (outcome === "success")
-          resolve({
+          write.resolve({
             data:
               action === "members"
                 ? { users: [me, other] }
                 : { ...g, "schema:name": "New" },
             etag: '"next"',
           });
-        else reject(new Error("Late failure"));
+        else write.reject(new Error("Late failure"));
         await pending;
         expect([
           host.selected(),
@@ -685,10 +704,8 @@ describe("Groups", () => {
     for (const transition of ["destroy", "reload", "failed-write", "tab"]) {
       it(`${action} confirmation expires after ${transition}`, async () => {
         host.members.set([me, other]);
-        let decide!: (value: boolean) => void;
-        vi.mocked(TestBed.inject(Confirmation).confirm).mockImplementationOnce(
-          () => new Promise((resolve) => (decide = resolve)),
-        );
+        const decision = deferredCall<boolean>("confirmation");
+        vi.mocked(TestBed.inject(Confirmation).confirm).mockImplementationOnce(decision.answer);
         const pending =
           action === "delete"
             ? host.remove()
@@ -711,7 +728,7 @@ describe("Groups", () => {
           await host.save();
         }
         request.mockClear();
-        decide(true);
+        decision.resolve(true);
         await pending;
         expect(request).not.toHaveBeenCalled();
       });

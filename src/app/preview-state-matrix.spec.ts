@@ -3,6 +3,31 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ArtifactPreview } from "./artifact-preview";
 import { Backend } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
+import { ExactDecimal, JsonSourcePolicy } from "./json-policy";
+import type {
+  CedarEmbeddableEditorElement,
+  CedarEmbeddableFieldElement,
+} from "cedar-embeddable-editor";
+import { defined } from "../testing/defined";
+import { jsonObject } from "../testing/json-object";
+
+/** The viewer a preview draws: CEE's editor, or its field for a field. */
+type Viewer = CedarEmbeddableEditorElement | CedarEmbeddableFieldElement;
+/** The viewer a preview shows, which is the only element in its mount. */
+function shownViewer(preview: ArtifactPreview): Viewer {
+  const mount = preview.mount.nativeElement;
+  const viewer =
+    mount.querySelector("cedar-embeddable-editor") ??
+    mount.querySelector("cedar-embeddable-field");
+  if (!viewer || viewer !== mount.firstElementChild)
+    throw new Error("Expected a viewer, found none");
+  return viewer;
+}
+/** CEE's report that the viewer drew its form. */
+const ready = (viewer: Viewer) => defined(viewer.eventHandler?.ready, "ready handler")();
+/** CEE's report of a failure, which concerns no particular object. */
+const failure = (viewer: Viewer, message: string) =>
+  defined(viewer.eventHandler?.error, "error handler")(message, null);
 
 afterEach(() => vi.unstubAllGlobals());
 for (const type of ["template", "element", "field", "instance"]) {
@@ -48,32 +73,125 @@ for (const type of ["template", "element", "field", "instance"]) {
       await vi.waitFor(() =>
         expect(preview.mount.nativeElement.firstElementChild).not.toBeNull(),
       );
-      const viewer = () =>
-        preview.mount.nativeElement.firstElementChild as HTMLElement & {
-          eventHandler: { ready(): void; error(message: string): void };
-        };
+      const viewer = () => shownViewer(preview);
       const first = viewer();
-      first.eventHandler.ready();
+      ready(first);
       preview.toggleTryOut();
       const second = viewer();
       expect(second).not.toBe(first);
       expect(preview.loading()).toBe(true);
-      if (staleEvent === "error") first.eventHandler.error("obsolete error");
-      else first.eventHandler.ready();
+      if (staleEvent === "error") failure(first, "obsolete error");
+      else ready(first);
       expect(viewer()).toBe(second);
       expect(preview.error()).toBeNull();
       expect(preview.loading()).toBe(true);
-      second.eventHandler.ready();
+      ready(second);
       expect(preview.loading()).toBe(false);
       preview.toggleTryOut();
       const third = viewer();
-      second.eventHandler.error("old trial error");
-      third.eventHandler.ready();
+      failure(second, "old trial error");
+      ready(third);
       expect(preview.error()).toBeNull();
       expect(preview.trying()).toBe(false);
       fixture.destroy();
-      third.eventHandler.error("disposed error");
+      failure(third, "disposed error");
       expect(preview.error()).toBeNull();
     });
   }
 }
+
+/** A preview of `artifact` as a `type`, drawn into a viewer that records its inputs. */
+async function previewOf(type: string, artifact: Record<string, unknown>) {
+  for (const name of ["cedar-embeddable-editor", "cedar-embeddable-field"])
+    if (!customElements.get(name))
+      customElements.define(name, class extends HTMLElement {});
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+    configurable: true,
+    value: vi.fn(),
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }),
+  );
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: Backend,
+        useValue: { request: vi.fn().mockResolvedValue({ data: artifact }) },
+      },
+      {
+        provide: CeeLoader,
+        useValue: { load: vi.fn().mockResolvedValue(undefined) },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(ArtifactPreview);
+  fixture.componentRef.setInput("resource", { ...artifact, resourceType: type });
+  fixture.detectChanges();
+  const preview = fixture.componentInstance;
+  await vi.waitFor(() =>
+    expect(preview.mount.nativeElement.firstElementChild).not.toBeNull(),
+  );
+  const viewer = () => shownViewer(preview);
+  return { fixture, preview, viewer };
+}
+
+for (const trying of [false, true])
+  it(`keeps a drawn preview when CEE reports a failure inside it (${trying ? "Try out" : "read-only"})`, async () => {
+    const { fixture, preview, viewer } = await previewOf("template", {
+      "@id": "artifact",
+      "schema:name": "Preview",
+    });
+    if (trying) {
+      ready(viewer());
+      preview.toggleTryOut();
+    }
+    const shown = viewer();
+    ready(shown);
+    failure(shown, "Terminology search failed");
+    expect(preview.error()).toBeNull();
+    expect(viewer()).toBe(shown);
+    fixture.destroy();
+  });
+
+it("cannot preview an artifact CEE refuses before drawing it", async () => {
+  const { fixture, preview, viewer } = await previewOf("template", {
+    "@id": "artifact",
+    "schema:name": "Preview",
+  });
+  failure(viewer(), "Unreadable template");
+  expect(preview.error()).toBe("Preview.Unavailable");
+  expect(preview.mount.nativeElement.firstElementChild).toBeNull();
+  fixture.destroy();
+});
+
+// A bound beyond what a double holds is read as an exact number, which the viewer must receive as
+// one. CEE refuses a bound that is not a JSON number.
+for (const type of ["template", "field"])
+  it(`gives the ${type} viewer the artifact's exact numbers, in both modes`, async () => {
+    const artifact = JsonSourcePolicy.parse(
+      '{"@id":"artifact","schema:name":"Preview","_valueConstraints":{"minValue":9007199254740993,"maxValue":0.10000000000000001}}',
+    );
+    const { fixture, preview, viewer } = await previewOf(type, artifact);
+    const exact = () => {
+      const mount = preview.mount.nativeElement;
+      const input =
+        type === "field"
+          ? defined(mount.querySelector("cedar-embeddable-field"), "field viewer").fieldObject
+          : defined(mount.querySelector("cedar-embeddable-editor"), "template viewer").templateObject;
+      const bounds = jsonObject(input?.["_valueConstraints"], "value constraints");
+      return [bounds["minValue"], bounds["maxValue"]].map((value) => [
+        ExactDecimal.isExact(value),
+        JsonSourcePolicy.stringify(value),
+      ]);
+    };
+    const expected = [
+      [true, "9007199254740993"],
+      [true, "0.10000000000000001"],
+    ];
+    expect(exact()).toEqual(expected);
+    ready(viewer());
+    preview.toggleTryOut();
+    expect(exact()).toEqual(expected);
+    fixture.destroy();
+  });

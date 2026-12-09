@@ -1,5 +1,6 @@
 @use "sass:meta";
 @use "./overlay-spacing";
+@use "./page-layout";
 @use "@org.metadatacenter/cedar-design-tokens/patterns";
 @use "@org.metadatacenter/cedar-design-tokens/motion";
 @use "@org.metadatacenter/cedar-design-tokens/controls";
@@ -73,8 +74,11 @@ textarea {
 textarea {
   resize: none;
 }
+:root {
+  --workspace-topbar-height: #{page-layout.$topbar-height};
+}
 .topbar {
-  min-height: 80px;
+  min-height: var(--workspace-topbar-height);
   display: flex;
   align-items: center;
   gap: var(--cedar-space-6);
@@ -82,6 +86,8 @@ textarea {
   background: var(--cedar-surface-raised);
   color: var(--cedar-text-primary);
   border-bottom: 1px solid var(--cedar-border-rule);
+  // The header and its menus keep the same spacing on every page, whatever line height the page sets.
+  line-height: normal;
 }
 .brand {
   display: flex;
@@ -426,8 +432,9 @@ tr.selected:hover {
 }
 .resource-menu {
   position: fixed;
-  width: min(220px, calc(100vw - 16px));
-  max-height: calc(100dvh - 16px);
+  // The placement keeps the same inset from each edge of the window.
+  width: min(220px, calc(100vw - 2 * var(--cedar-space-2)));
+  max-height: calc(100dvh - 2 * var(--cedar-space-2));
   overflow: auto;
 }
 .resource-menu button {
@@ -451,7 +458,7 @@ tr.selected:hover {
   padding: var(--cedar-space-2) var(--cedar-space-4) var(--cedar-space-4);
   overflow-wrap: anywhere;
 }
-.information h1 {
+.information h2 {
   // The panel names the selected item beside a page that already has a title, so it takes a section heading.
   @include patterns.section-heading;
   display: flex;
@@ -459,7 +466,7 @@ tr.selected:hover {
   gap: var(--cedar-space-2);
   margin: 0 0 var(--cedar-space-1);
 }
-.information h1 cedar-icon {
+.information h2 cedar-icon {
   flex: none;
   // One line tall, so the icon centres on the first line and a long name wraps beneath the text.
   height: 1lh;
@@ -598,7 +605,7 @@ cedar-description-editor .no-description {
   @include patterns.visually-hidden;
 }
 dialog {
-  width: min(620px, calc(100vw - 32px));
+  width: min(620px, calc(100vw - 2 * var(--cedar-space-4)));
   max-height: 90vh;
   @include patterns.dialog-surface;
 }
@@ -710,7 +717,7 @@ label {
   .workspace {
     display: flex;
     flex-wrap: wrap;
-    min-height: calc(100vh - 80px);
+    min-height: calc(100vh - var(--workspace-topbar-height));
   }
   .workspace > .navigation,
   .workspace > .information {

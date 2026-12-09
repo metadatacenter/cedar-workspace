@@ -2,7 +2,10 @@ import { TestBed } from "@angular/core/testing";
 import { expect, it, vi } from "vitest";
 import { Resource } from "./resource";
 import { Workspace } from "./workspace";
-import { resource, workspaceRig, deferred } from "./testing/workspace-fixture";
+import { resource, workspaceRig } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
+import { defined } from "../testing/defined";
+import { clickOn } from "../testing/click";
 
 // The same resource is published by different scopes, including callbacks belonging
 // to a destroyed component while its replacement uses the same backend service.
@@ -28,9 +31,7 @@ for (const scopes of [
             const m = await workspaceRig(report);
             let fixture = m.fixture;
             let host = m.host;
-            const event = {
-              currentTarget: document.createElement("button"),
-            } as unknown as MouseEvent;
+            const event = clickOn(document.createElement("button"));
             let oldWork: Promise<void> | undefined;
             if (scopes[0] !== "enrichment") {
               report.mockReturnValueOnce(old.promise);
@@ -81,7 +82,7 @@ for (const scopes of [
             expect(host.rows()[0]).toEqual(latest);
             expect(
               host
-                .actions(host.rows()[0])
+                .actions(defined(host.rows()[0], "first row"))
                 .find((action) => action.id === "rename")?.enabled,
             ).toBe(writable);
             if (host.selected()) expect(host.selected()).toEqual(latest);

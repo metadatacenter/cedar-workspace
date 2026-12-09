@@ -1,12 +1,25 @@
 import { TestBed } from "@angular/core/testing";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ResourceDialog } from "./resource-dialog";
 import { Backend, HttpError } from "./backend.service";
 import { Confirmation } from "./confirmation";
 import { Resource } from "./resource";
 import { useDeploymentDomain } from "./resource-address";
 import { provideWorkspaceTranslations } from "./i18n";
-const minted = (collection: string) =>
+import { defined } from "../testing/defined";
+import { host } from "../testing/host";
+import { instance } from "../testing/instance";
+import { jsonObject } from "../testing/json-object";
+import { text } from "../testing/text";
+/** A request to the server, whose answers these specs vary beyond what a valid answer holds. */
+type Request = (
+  path: string,
+  method?: string,
+  body?: unknown,
+  etag?: string | null,
+) => Promise<{ data: unknown; etag?: string | null }>;
+/** A matcher for an identity minted in `collection`, held as `unknown` because Vitest types it `any`. */
+const minted = (collection: string): unknown =>
   expect.stringMatching(
     new RegExp(`^https://repo\\.example/${collection}/[0-9a-f-]{36}$`),
   );
@@ -18,19 +31,19 @@ const resource: Resource = {
 };
 describe("Conditional action dialogs", () => {
   let api: {
-    snapshot: ReturnType<typeof vi.fn>;
-    request: ReturnType<typeof vi.fn>;
-    path: ReturnType<typeof vi.fn>;
+    snapshot: Mock<(r: Resource) => Promise<{ data: unknown; etag: string | null }>>;
+    request: Mock<Request>;
+    path: Mock<(r: Resource) => string>;
   };
   afterEach(() => useDeploymentDomain(null));
   beforeEach(() => {
     useDeploymentDomain("example");
     api = {
       snapshot: vi
-        .fn()
+        .fn<(r: Resource) => Promise<{ data: unknown; etag: string | null }>>()
         .mockResolvedValue({ data: resource, etag: '"read-revision"' }),
-      request: vi.fn(),
-      path: vi.fn().mockReturnValue("/templates/id"),
+      request: vi.fn<Request>(),
+      path: vi.fn<(r: Resource) => string>().mockReturnValue("/templates/id"),
     };
     TestBed.configureTestingModule({
       providers: [{ provide: Backend, useValue: api }],
@@ -50,15 +63,15 @@ describe("Conditional action dialogs", () => {
     d.description = "   ";
     await d.submit();
     // The folder is created under an identity minted for it, so a lost reply can be looked up.
-    const [path, method, body] = api.request.mock.lastCall!;
+    const [path, method, body] = defined(api.request.mock.lastCall, "create");
     expect(body).toEqual({
       "@id": minted("folders"),
       folderId: "parent",
-      name: "New folder",
-      description: "New folder",
+      "schema:name": "New folder",
+      "schema:description": "New folder",
     });
     expect([path, method]).toEqual([
-      "/folders/" + body["@id"].split("/").at(-1),
+      "/folders/" + text(jsonObject(body, "new folder")["@id"], "folder identity").split("/").at(-1),
       "PUT",
     ]);
   });
@@ -83,10 +96,14 @@ describe("Conditional action dialogs", () => {
     expect(saved).not.toHaveBeenCalled();
     expect(api.snapshot).toHaveBeenCalledTimes(1);
   });
-  it("fails closed when the read omits an ETag", async () => {
-    api.snapshot.mockResolvedValue({ data: resource, etag: null });
+  it.each([
+    ["omits an ETag", { data: resource, etag: null }],
+    ["is of another item", { data: { ...resource, "@id": "https://repo.example.org/templates/other" }, etag: '"other"' }],
+  ])("fails closed as it opens when the read %s", async (_name, reply) => {
+    api.snapshot.mockResolvedValue(reply);
     const d = dialog();
     await d.load();
+    expect(d.error()).toContain("validator");
     await d.submit();
     expect(api.request).not.toHaveBeenCalled();
     expect(d.error()).toContain("validator");
@@ -96,7 +113,7 @@ describe("Conditional action dialogs", () => {
     async (action) => {
       const d = dialog(action);
       await d.load();
-      expect(api.snapshot).toHaveBeenCalledWith(resource, true);
+      expect(api.snapshot).toHaveBeenCalledWith(resource, true, expect.any(AbortSignal));
     },
   );
   it.each(["move", "make-open", "make-not-open"])(
@@ -104,7 +121,7 @@ describe("Conditional action dialogs", () => {
     async (action) => {
       const d = dialog(action);
       await d.load();
-      expect(api.snapshot).toHaveBeenCalledWith(resource, false);
+      expect(api.snapshot).toHaveBeenCalledWith(resource, false, expect.any(AbortSignal));
     },
   );
   // Inside an open folder a resource stays in OpenView whatever its own flag says,
@@ -232,6 +249,7 @@ describe("Conditional action dialogs", () => {
       "/templates/id/publication",
       "PATCH",
       { newVersion: "1.0.0" },
+      '"read-revision"',
     );
   });
   for (const [title, stored] of [
@@ -329,8 +347,8 @@ describe("the Retry control of an action whose outcome is unknown", () => {
       Object.defineProperty(HTMLDialogElement.prototype, "showModal", original);
     else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
   });
-  it("appears only while a new folder's outcome is unknown, and the status names it", async () => {
-    const request = vi.fn();
+  async function openNewFolder() {
+    const request = vi.fn<Request>();
     TestBed.configureTestingModule({
       providers: [
         {
@@ -338,6 +356,7 @@ describe("the Retry control of an action whose outcome is unknown", () => {
           useValue: {
             path: Backend.prototype.path,
             request,
+            snapshot: vi.fn().mockResolvedValue({ data: resource, etag: '"1"' }),
             config: { resourceRestAPI: "https://resource.example" },
             userId: "owner",
           },
@@ -352,13 +371,17 @@ describe("the Retry control of an action whose outcome is unknown", () => {
       expect(fixture.componentInstance.preparing()).toBe(false),
     );
     fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
+    const page = host(fixture);
     const retry = () =>
       [...page.querySelectorAll("button")].filter(
         (button) => button.textContent?.trim() === "Retry",
       );
     const submit = () =>
-      page.querySelector<HTMLButtonElement>("button[type=submit]")!;
+      instance(page.querySelector("button[type=submit]"), HTMLButtonElement, "submit button");
+    return { request, fixture, page, retry, submit };
+  }
+  it("appears only while a new folder's outcome is unknown, and the status names it", async () => {
+    const { request, fixture, page, retry, submit } = await openNewFolder();
     expect(retry()).toHaveLength(0);
     expect(page.textContent).not.toContain("Use Retry");
     fixture.componentInstance.name = "Results";
@@ -370,22 +393,52 @@ describe("the Retry control of an action whose outcome is unknown", () => {
       "This operation may already have completed. Use Retry to check its result before trying again.",
     );
     expect(submit().disabled).toBe(true);
-    const [, , body] = request.mock.lastCall!;
+    const [, , body] = defined(request.mock.lastCall, "create");
     request.mockRejectedValueOnce(new HttpError(404, "Not found"));
-    retry()[0].click();
+    defined(retry()[0], "Retry control").click();
     await vi.waitFor(() => {
       fixture.detectChanges();
       expect(retry()).toHaveLength(0);
     });
     expect(request.mock.lastCall?.[0]).toBe(
-      "/folders/" + body["@id"].split("/").at(-1),
+      "/folders/" + text(jsonObject(body, "new folder")["@id"], "folder identity").split("/").at(-1),
     );
     expect(page.textContent).not.toContain("Use Retry");
     expect(submit().disabled).toBe(false);
     fixture.destroy();
   });
+  it("says so while the browser cannot keep the record of an action whose outcome is unknown", async () => {
+    const { request, fixture, page, retry } = await openNewFolder();
+    const warning =
+      "The browser could not keep a record of this action. Keep this dialog open until the action is complete.";
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    });
+    fixture.componentInstance.name = "Results";
+    request.mockRejectedValueOnce(new HttpError(0, "No reply"));
+    try {
+      await fixture.componentInstance.submit();
+    } finally {
+      setItem.mockRestore();
+    }
+    fixture.detectChanges();
+    expect(retry()).toHaveLength(1);
+    expect([...page.querySelectorAll("[role=alert]")].map((alert) => alert.textContent?.trim())).toContain(
+      warning,
+    );
+    // The lookup finds nothing, and the browser keeps the record it now writes.
+    request.mockRejectedValueOnce(new HttpError(404, "Not found"));
+    defined(retry()[0], "Retry control").click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(retry()).toHaveLength(0);
+    });
+    expect(page.textContent).not.toContain(warning);
+    expect(sessionStorage.length).toBe(1);
+    fixture.destroy();
+  });
   it("sends the copy's identity with Copy", async () => {
-    const request = vi.fn().mockResolvedValue({
+    const request = vi.fn<Request>().mockResolvedValue({
       data: { resources: [], totalCount: 0, pathInfo: [] },
     });
     TestBed.configureTestingModule({
@@ -438,7 +491,7 @@ describe("a dialog action while the deployment's base is unknown", () => {
     else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
   });
   it("creates a folder by POST and offers no Retry for an unknown outcome", async () => {
-    const request = vi.fn().mockRejectedValue(new HttpError(0, "No reply"));
+    const request = vi.fn<Request>().mockRejectedValue(new HttpError(0, "No reply"));
     TestBed.configureTestingModule({
       providers: [
         {
@@ -446,6 +499,7 @@ describe("a dialog action while the deployment's base is unknown", () => {
           useValue: {
             path: Backend.prototype.path,
             request,
+            snapshot: vi.fn().mockResolvedValue({ data: resource, etag: '"1"' }),
             config: { resourceRestAPI: "https://resource.example" },
             userId: "owner",
           },
@@ -464,10 +518,10 @@ describe("a dialog action while the deployment's base is unknown", () => {
     fixture.detectChanges();
     expect(request).toHaveBeenCalledWith("/folders", "POST", {
       folderId: "home",
-      name: "Results",
-      description: "Results",
+      "schema:name": "Results",
+      "schema:description": "Results",
     });
-    const page = fixture.nativeElement as HTMLElement;
+    const page = host(fixture);
     expect(fixture.componentInstance.inspectionRequired()).toBe(true);
     expect(fixture.componentInstance.settles).toBe(false);
     expect(
@@ -482,7 +536,7 @@ describe("a dialog action while the deployment's base is unknown", () => {
     fixture.destroy();
   });
   it.each(["copy", "draft"])("sends %s without an identity", async (action) => {
-    const request = vi.fn().mockResolvedValue({
+    const request = vi.fn<Request>().mockResolvedValue({
       data: { resources: [], totalCount: 0, pathInfo: [] },
     });
     TestBed.configureTestingModule({
@@ -499,7 +553,7 @@ describe("a dialog action while the deployment's base is unknown", () => {
       currentUserPermissions: { capabilities: ["copyIntoFolder"] },
     };
     await d.submit();
-    const body = request.mock.lastCall?.[2];
+    const body = jsonObject(request.mock.lastCall?.[2], "command");
     expect(body).not.toHaveProperty("copyId");
     expect(body).not.toHaveProperty("draftId");
     expect(body["@id"]).toBe("id");
@@ -553,6 +607,7 @@ describe("Publish and Create Draft refused by the server", () => {
           useValue: {
             path: Backend.prototype.path,
             request,
+            snapshot: vi.fn().mockResolvedValue({ data: resource, etag: '"1"' }),
             config: { resourceRestAPI: "https://resource.example" },
             userId: "owner",
           },
@@ -572,7 +627,7 @@ describe("Publish and Create Draft refused by the server", () => {
       expect(fixture.componentInstance.preparing()).toBe(false),
     );
     fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
+    const page = host(fixture);
     return {
       fixture,
       request,
@@ -581,7 +636,7 @@ describe("Publish and Create Draft refused by the server", () => {
         [...page.querySelectorAll("button")].filter(
           (button) => button.textContent?.trim() === "Retry",
         ),
-      submit: () => page.querySelector<HTMLButtonElement>("button[type=submit]")!,
+      submit: () => instance(page.querySelector("button[type=submit]"), HTMLButtonElement, "submit button"),
       text: () => page.textContent ?? "",
     };
   }
@@ -592,7 +647,7 @@ describe("Publish and Create Draft refused by the server", () => {
     ["draft", "Only the owner of this artifact can create a draft of it."],
   ]) {
     it(`${action}: refused to anyone but the owner says so, with no Retry and nothing kept`, async () => {
-      const d = await open(action);
+      const d = await open(defined(action, "action"));
       expect(d.submit().disabled).toBe(false);
       d.request.mockRejectedValueOnce(refused(403, "versioningOnlyByOwner"));
       await d.fixture.componentInstance.submit();
@@ -607,7 +662,7 @@ describe("Publish and Create Draft refused by the server", () => {
     });
     for (const code of [undefined, "noWriteAccessToFolder"])
       it(`${action}: a 403 ${code ? `under ${code}` : "without a key"} still offers Retry to check the outcome`, async () => {
-        const d = await open(action);
+        const d = await open(defined(action, "action"));
         d.request.mockRejectedValueOnce(refused(403, code));
         await d.fixture.componentInstance.submit();
         d.fixture.detectChanges();
@@ -622,7 +677,7 @@ describe("Publish and Create Draft refused by the server", () => {
       });
     for (const code of ["publishOnlyDraft", "createDraftOnlyFromPublished", "versioningOnlyOnLatest", "nonVersionedArtifactType"])
       it(`${action}: a 400 under ${code} is still a plain refusal`, async () => {
-        const d = await open(action);
+        const d = await open(defined(action, "action"));
         d.request.mockRejectedValueOnce(refused(400, code));
         await d.fixture.componentInstance.submit();
         d.fixture.detectChanges();
@@ -638,7 +693,7 @@ describe("Publish and Create Draft refused by the server", () => {
     ["draft", "Ebből az erőforrásból csak a tulajdonosa hozhat létre vázlatot."],
   ])
     it(`${action}: refused to anyone but the owner says so in Hungarian`, async () => {
-      const d = await open(action, "hu");
+      const d = await open(defined(action, "action"), "hu");
       d.request.mockRejectedValueOnce(refused(403, "versioningOnlyByOwner"));
       await d.fixture.componentInstance.submit();
       d.fixture.detectChanges();

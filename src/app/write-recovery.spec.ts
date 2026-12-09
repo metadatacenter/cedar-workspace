@@ -5,6 +5,8 @@ import { HttpError } from "./backend.service";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { useDeploymentDomain } from "./resource-address";
 import { metadataCreateRig, metadataRig } from "./testing/metadata-fixture";
+import { defined } from "../testing/defined";
+import { ceeJsonObject } from "../testing/json-object";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -20,13 +22,13 @@ for (const status of [
   const uncertainCreate = uncertain || [412, 428].includes(status);
   it(`revision recovery after HTTP ${status} requires a successful read`, () => {
     const state = new RevisionCoordinator();
-    state.write()!.fail(new HttpError(status, "Write failed"));
+    defined(state.write(), "write").fail(new HttpError(status, "Write failed"));
     expect(state.reloadRequired()).toBe(recovery);
     if (recovery) {
       expect(state.write()).toBeNull();
-      state.read()!.fail(new Error("Read failed"));
+      defined(state.read(), "read").fail(new Error("Read failed"));
       expect(state.write()).toBeNull();
-      state.read()!.finish();
+      defined(state.read(), "read").finish();
       expect(state.write()).not.toBeNull();
     }
     state.dispose();
@@ -95,7 +97,7 @@ describe("a metadata create under a minted identity", () => {
       m.request.mockClear();
       m.request.mockRejectedValueOnce(new HttpError(0, "No reply"));
       await m.host.save();
-      const [path, method, body, etag] = m.request.mock.lastCall!;
+      const [path, method, body, etag] = defined(m.request.mock.lastCall, "create");
       expect([path, method, etag]).toEqual([
         "/template-instances?folder_id=home",
         "POST",
@@ -138,7 +140,7 @@ describe("a metadata create under a minted identity", () => {
           m.host.changed();
         }
         await m.host.checkSaveStatus();
-        const id = [...m.identities()][0];
+        const id = defined([...m.identities()][0], "adopted identity");
         expect(m.host.state.uncertainCreation()).toBe(false);
         expect(m.host.state.reloadRequired()).toBe(false);
         expect(m.host.canCheckSave()).toBe(false);
@@ -199,7 +201,7 @@ describe("a metadata create under a minted identity", () => {
         await m.host.save();
         await m.host.checkSaveStatus();
         // The first attempt commits after the check found nothing.
-        const first = m.creates()[0][2] as Record<string, unknown>;
+        const first = ceeJsonObject(defined(m.creates()[0], "first create")[2], "created instance");
         m.world.stored = structuredClone(first);
         m.world.refuse = status;
         m.host.name = "Newer";
@@ -270,6 +272,7 @@ describe("a metadata create under a minted identity", () => {
       expect(m.host.error()).toBe(
         "The stored version could not be reconciled with your save. Your edits have been kept; saving remains blocked.",
       );
+      expect(m.host.state.report.find((op) => op.scope === "recovery")?.status).toBe("ready");
     } finally {
       m.host.ngOnDestroy();
     }

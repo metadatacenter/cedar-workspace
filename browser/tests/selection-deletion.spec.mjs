@@ -40,7 +40,9 @@ test('a failure after deleting a folder reports its confirmed contents and does 
   const writes=await selectionFixture(page,{failAt:2});const dialog=await selectDeletion(page,['folder','separate']);
   await dialog.getByRole('button',{name:'Delete selected items and contents'}).click();
   await expect(dialog).toContainText('Confirmed deletions so far');
-  await expect(dialog).toContainText('Some items may already have been deleted');
+  // The server refused the record, so nothing of it was deleted, and the dialog says which and why.
+  await expect(dialog.getByRole('alert').first()).toHaveText('Separate record: An item changed or its permission changed. Refresh the inventory before continuing.');
+  await expect(dialog).not.toContainText('Some items may already have been deleted');
   await expect(dialog.getByRole('button',{name:'Delete selected items and contents'})).toBeDisabled();
   expect(writes).toHaveLength(2);
   await dialog.getByRole('button',{name:'Refresh inventory'}).click();
@@ -94,7 +96,7 @@ for(const width of [1440,375]) test(`item-only deletion is a simple confirmation
   expect(writes).toHaveLength(0);
 });
 
-// Delete stays disabled while the dialog checks the items, and the dialog says it is busy then, so
+// Delete stays disabled while the dialog checks the items, and its content says it is busy then, so
 // nothing reads or captures the disabled button as the confirmation's resting state. Once the check
 // finishes, Delete shows the destructive style at full strength.
 test('a simple confirmation is busy while it checks the items, then offers Delete at full strength',async({page,api})=>{
@@ -104,10 +106,10 @@ test('a simple confirmation is busy while it checks the items, then offers Delet
   await page.locator('[data-resource-id="separate"] .resource-icon').click();
   await page.getByRole('button',{name:'Delete (1)',exact:true}).click();
   const dialog=page.getByRole('dialog'),remove=dialog.getByRole('button',{name:'Delete',exact:true});
-  await expect(dialog).toHaveAttribute('aria-busy','true');
+  await expect(dialog.locator('.deletion-body')).toHaveAttribute('aria-busy','true');
   await expect(remove).toBeDisabled();
   release();
-  await expect(dialog).toHaveAttribute('aria-busy','false');
+  await expect(dialog.locator('.deletion-body')).toHaveAttribute('aria-busy','false');
   await expect(remove).toBeEnabled();
   const style=await remove.evaluate(el=>{
     const probe=document.createElement('span');probe.style.color='var(--cedar-status-error-text)';el.append(probe);
@@ -228,4 +230,42 @@ test('items with delete permission but no move permission can be dragged to the 
   expect(writes).toHaveLength(0);
   await dialog.getByRole('button',{name:'Delete',exact:true}).click();
   await expect(dialog).toBeHidden();expect(writes).toHaveLength(1);
+});
+
+// Items alone have no inventory to refresh, so what their deletion says when it stops points to
+// Check again and never to an inventory or a folder.
+test('an item-only deletion that is refused says so in words about items',async({page,api})=>{
+  const writes=await selectionFixture(page,{failAt:1});const dialog=await selectDeletion(page,['instance1','separate']);
+  await dialog.getByRole('button',{name:'Delete',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Record one: An item changed or its permission changed. Use Check again before continuing.');
+  await expect(dialog).not.toContainText(/inventory|folder/i);
+  expect(writes).toHaveLength(1);
+  await dialog.getByRole('button',{name:'Check again',exact:true}).click();
+  await dialog.getByRole('button',{name:'Delete',exact:true}).click();
+  await expect(dialog).toBeHidden();
+  expect(writes.map(w=>w.path.split('/').at(-1))).toEqual(['instance1','instance1','separate']);
+});
+test('an item-only deletion whose outcome is unknown says so in words about items',async({page,api})=>{
+  const writes=await selectionFixture(page);
+  await page.route('**/api/resource/template-instances/separate',route=>route.request().method()==='DELETE'?route.abort('failed'):route.fallback());
+  const dialog=await selectDeletion(page,['instance1','separate']);
+  await dialog.getByRole('button',{name:'Delete',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toHaveText([
+    'Deletion stopped. Some items may already have been deleted, and the number confirmed is shown below. No further selected items were attempted. Use Check again to see what remains before deleting again.',
+    'Deletion stopped before every item was deleted. Use Check again before continuing.',
+  ]);
+  await expect(dialog).not.toContainText(/inventory|folder/i);
+  await expect(dialog.getByText('Confirmed deletions so far',{exact:true})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Check again',exact:true})).toBeVisible();
+  expect(writes.map(w=>w.path.split('/').at(-1))).toEqual(['instance1']);
+});
+// A stop without a reason from the server is said once, by the alert, and not again beneath it.
+test('a deletion with a folder that stops without a reason says it stopped once',async({page,api})=>{
+  const writes=await selectionFixture(page);
+  await page.route('**/api/resource/template-instances/separate',route=>route.request().method()==='DELETE'?route.abort('failed'):route.fallback());
+  const dialog=await selectDeletion(page,['folder','separate']);
+  await dialog.getByRole('button',{name:'Delete selected items and contents',exact:true}).click();
+  await expect(dialog).toContainText('Confirmed deletions so far');
+  await expect(dialog.getByText('Deletion stopped before everything was removed. Review a fresh inventory before continuing.',{exact:true})).toHaveCount(1);
+  expect(writes.map(w=>w.path.split('/').at(-1))).toEqual(['deletion']);
 });

@@ -1,5 +1,9 @@
-import { expect, it } from "vitest";
-import { workspaceRig, resource, deferred } from "./testing/workspace-fixture";
+import { expect, it, vi } from "vitest";
+import { workspaceRig, resource } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
+import { defined } from "../testing/defined";
+import { host } from "../testing/host";
+import { instance } from "../testing/instance";
 
 for (const transition of ["destroy", "navigate", "none"])
   for (const failure of [true, false])
@@ -32,3 +36,99 @@ for (const transition of ["destroy", "navigate", "none"])
       expect(m.api.request).not.toHaveBeenCalled();
       expect(m.move).toHaveBeenCalledTimes(1);
     });
+
+it("an item that moved is no longer cut, even after the person moved on", async () => {
+  const m = await workspaceRig();
+  const moved = resource("moved");
+  const kept = resource("kept");
+  m.host.cutItems.set([moved, kept]);
+  const pending = deferred<{ moved: string[]; failed: { resource: typeof kept; message: string }[] }>();
+  m.move.mockReturnValue(pending.promise);
+  const moving = m.host.moveItems([moved, kept], "target");
+  await m.host.load();
+  pending.resolve({ moved: ["moved"], failed: [{ resource: kept, message: "Refused" }] });
+  await moving;
+  expect(m.host.cutItems().map((r) => r["@id"])).toEqual(["kept"]);
+  m.fixture.destroy();
+});
+
+// Search results, shared items and community folders show no one folder. The Home folder they fall
+// back to is not on screen, so the keyboard paste has nowhere visible to put the cut items.
+for (const [listing, value] of [
+  ["folderId", "home"],
+  ["search", "study"],
+  ["sharing", "shared-with-me"],
+  ["viewMode", "view-special-folders"],
+])
+  it(`pastes cut items with the keyboard only into a shown folder (${listing})`, async () => {
+    const m = await workspaceRig();
+    const moveItems = vi.spyOn(m.host, "moveItems").mockResolvedValue();
+    m.host.cutItems.set([resource("item")]);
+    m.host.params.set(defined(listing, "listing name"), defined(value, "listing value"));
+    const paste = new KeyboardEvent("keydown", { key: "v", ctrlKey: true, cancelable: true });
+    Object.defineProperty(paste, "target", { value: document.createElement("div") });
+    m.host.explorerKeys(paste);
+    if (listing === "folderId")
+      expect(moveItems).toHaveBeenCalledExactlyOnceWith([resource("item")], "home");
+    else expect(moveItems).not.toHaveBeenCalled();
+    expect(paste.defaultPrevented).toBe(listing === "folderId");
+    m.fixture.destroy();
+  });
+
+it("dims cut items and names them to a screen reader until the cut ends", async () => {
+  const m = await workspaceRig();
+  await vi.waitFor(() => expect(m.host.rows()).toHaveLength(1));
+  const row = () =>
+    instance(host(m.fixture).querySelector('[data-resource-id="item"]'), HTMLElement, "item row");
+  m.fixture.detectChanges();
+  expect(row().classList).not.toContain("explorer-cut");
+  m.host.cutItems.set([resource("item", "template")]);
+  m.fixture.detectChanges();
+  expect(row().classList).toContain("explorer-cut");
+  expect(defined(row().querySelector("td")?.textContent, "name cell text").replace(/\s+/g, " ")).toMatch(
+    /item \(\S+\)/,
+  );
+  m.host.cutItems.set([]);
+  m.fixture.detectChanges();
+  expect(row().classList).not.toContain("explorer-cut");
+  m.fixture.destroy();
+});
+
+it("cancels a cut on Escape, unless Escape closes something first", async () => {
+  const m = await workspaceRig();
+  const escape = (target: Element) => {
+    const event = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    Object.defineProperty(event, "target", { value: target });
+    m.host.explorerKeys(event);
+  };
+  const menu = document.createElement("details");
+  menu.append(document.createElement("summary"));
+  m.host.cutItems.set([resource("item")]);
+  escape(defined(menu.firstElementChild, "menu summary"));
+  escape(document.createElement("input"));
+  expect(m.host.cutItems()).toHaveLength(1);
+  const tooltip = document.body.appendChild(document.createElement("div"));
+  tooltip.setAttribute("role", "tooltip");
+  escape(document.createElement("div"));
+  expect(m.host.cutItems()).toHaveLength(1);
+  tooltip.remove();
+  escape(document.createElement("div"));
+  expect(m.host.cutItems()).toEqual([]);
+  m.fixture.destroy();
+});
+
+it("takes deleted items out of the cut", async () => {
+  const m = await workspaceRig();
+  const cut = () => m.host.cutItems().map((r) => r["@id"]);
+  m.host.cutItems.set([resource("a"), resource("b"), resource("c")]);
+  m.host.dialog.set({ action: "delete", resource: resource("a"), folder: "home" });
+  m.host.saved();
+  expect(cut()).toEqual(["b", "c"]);
+  m.host.dialog.set({ action: "rename", resource: resource("b"), folder: "home" });
+  m.host.saved();
+  expect(cut()).toEqual(["b", "c"]);
+  // A deleted folder takes its contents with it.
+  m.host.forgetCut(["folder", "c"]);
+  expect(cut()).toEqual(["b"]);
+  m.fixture.destroy();
+});

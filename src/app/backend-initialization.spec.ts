@@ -2,6 +2,7 @@ import { TestBed } from "@angular/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Backend } from "./backend.service";
 import { resourceSelector, useDeploymentDomain } from "./resource-address";
+import { instance } from "../testing/instance";
 
 const config = { resourceRestAPI: "https://resource.example", userRestAPI: "https://user.example", groupRestAPI: "https://group.example" };
 const profile = { "@id": "me", homeFolderId: "https://repo.example/folders/home" };
@@ -48,9 +49,16 @@ describe("Backend initialization recovery", () => {
     });
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(config)));
     const api = TestBed.runInInjectionContext(() => new Backend());
-    const error = await api.init().catch(error => error);
+    const error = instance(await api.init().catch((error: unknown) => error), Error, "sign-in failure");
     expect(error.message).toBe("Sign-in failed. Please reload.");
     expect(error.cause).toBe(cause);
+  });
+  it("reports a configuration whose body cannot be read as unavailable", async () => {
+    vi.stubGlobal("KeycloakUserHandler", class {});
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"resourceRestAPI": "https://res', { status: 200 })));
+    const api = TestBed.runInInjectionContext(() => new Backend());
+    const error = instance(await api.init().catch((error: unknown) => error), Error, "configuration failure");
+    expect(error.message).toBe("Unable to load workspace configuration.");
   });
   // The configured resource API names the base; a home folder minted under an earlier domain does not.
   it("learns the base to shorten against from the configured resource API, not the home folder", async () => {

@@ -5,7 +5,9 @@ import { Workspace } from "./workspace";
 import { ResourceDialog } from "./resource-dialog";
 import { ResourceMoves } from "./resource-moves";
 import { Backend } from "./backend.service";
-import { Config, Resource } from "./resource";
+import { Resource } from "./resource";
+import { defined } from "../testing/defined";
+import { testConfig } from "../testing/config";
 
 /**
  * Where an item may be moved, asked three ways: dragging it onto a folder, the Move dialog, and the
@@ -14,7 +16,7 @@ import { Config, Resource } from "./resource";
  * dragging onto one is allowed and the move reads the folder's capabilities before writing. The
  * dialog and the move judge the folder as the server reports it.
  */
-const config = { openViewBase: "https://openview.example" } as Config;
+const config = testConfig({ openViewBase: "https://openview.example" });
 const caps = (...capabilities: string[]) => ({ currentUserPermissions: { capabilities } });
 const folder = (id: string, path: string[], ...capabilities: string[]): Resource => ({
   "@id": id,
@@ -51,29 +53,33 @@ const TARGETS: Record<string, { target: Resource; shown: "row" | "breadcrumb" | 
 const cases: [string, string][] = [];
 for (const source of Object.keys(SOURCES)) for (const target of Object.keys(TARGETS)) cases.push([source, target]);
 
+const backend = () => ({
+  init: vi.fn().mockResolvedValue(true),
+  request: vi.fn<(path: string) => Promise<{ data: unknown }>>(),
+  report: vi.fn<(r: Resource) => Promise<{ data: Resource }>>(),
+  snapshot: vi.fn<(r: Resource) => Promise<{ data: Resource; etag: string }>>(),
+  path: vi.fn(),
+  profile: { homeFolderId: "home" },
+  config,
+});
+
 describe("move eligibility across dragging, the Move dialog and the move", () => {
-  let api: Record<string, ReturnType<typeof vi.fn> | unknown>;
+  let api: ReturnType<typeof backend>;
   beforeEach(() => {
-    api = {
-      init: vi.fn().mockResolvedValue(true),
-      request: vi.fn(),
-      report: vi.fn(),
-      snapshot: vi.fn(),
-      path: vi.fn(),
-      profile: { homeFolderId: "home" },
-      config,
-    };
+    api = backend();
     TestBed.configureTestingModule({
       providers: [provideRouter([]), { provide: Backend, useValue: api }],
     });
   });
 
   it.each(cases)("%s into %s", async (sourceName, targetName) => {
-    const sources = SOURCES[sourceName];
-    const { target, shown } = TARGETS[targetName];
+    const sources = defined(SOURCES[sourceName], "source group");
+    const { target, shown } = defined(TARGETS[targetName], "target");
     const accepts = !!target.currentUserPermissions?.capabilities?.includes("moveIntoFolder");
     const intoItself = sources.some(
-      (s) => s["@id"] === target["@id"] || target.pathInfo!.some((p) => p["@id"] === s["@id"] && p["@id"] !== target["@id"]),
+      (s) =>
+        s["@id"] === target["@id"] ||
+        defined(target.pathInfo, "target path").some((p) => p["@id"] === s["@id"] && p["@id"] !== target["@id"]),
     );
     const sourcesMovable = sources.every((s) => s.currentUserPermissions?.capabilities?.includes("moveResource"));
     const shapeAllowed = accepts && !intoItself;
@@ -94,18 +100,18 @@ describe("move eligibility across dragging, the Move dialog and the move", () =>
     if (sources.length === 1) {
       const d = TestBed.runInInjectionContext(() => new ResourceDialog());
       d.action = "move";
-      d.resource = sources[0];
+      d.resource = defined(sources[0], "only source");
       d.target = target["@id"];
       d.targetResource = target;
       expect(d.destinationAllowed, "dialog").toBe(shapeAllowed);
     }
 
     // The move reads the destination and every item afresh before writing anything.
-    (api.request as ReturnType<typeof vi.fn>).mockImplementation(async (path: string) =>
+    api.request.mockImplementation(async (path) =>
       path.startsWith("/folders/") ? { data: target } : { data: {} },
     );
-    (api.report as ReturnType<typeof vi.fn>).mockImplementation(async (r: Resource) => ({ data: {...r, pathInfo: r.pathInfo ?? TRAIL.map(id => ({"@id":id,resourceType:"folder"}))} }));
-    (api.snapshot as ReturnType<typeof vi.fn>).mockImplementation(async (r: Resource) => ({ data: r, etag: '"1"' }));
+    api.report.mockImplementation(async (r) => ({ data: {...r, pathInfo: r.pathInfo ?? TRAIL.map(id => ({"@id":id,resourceType:"folder"}))} }));
+    api.snapshot.mockImplementation(async (r) => ({ data: r, etag: '"1"' }));
     const moves = TestBed.inject(ResourceMoves);
     const attempt = moves.move(sources, target["@id"]);
     if (!shapeAllowed) await expect(attempt, "move").rejects.toThrow("You cannot use this folder as the destination.");

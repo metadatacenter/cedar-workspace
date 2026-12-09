@@ -4,6 +4,7 @@ import {
   HostListener,
   Injector,
   afterNextRender,
+  computed,
   inject,
   input,
   output,
@@ -43,60 +44,82 @@ export class ResourceFilters {
   private readonly injector = inject(Injector);
   private readonly i18n = inject(I18n);
   private trigger?: HTMLElement;
-  get presets(): { value: DatePreset; label: string }[] {
-    const year = new Date().getFullYear();
-    const t = this.i18n.t.bind(this.i18n);
-    return [
-      { value: "today", label: t("Filters.Presets.Today") },
-      { value: "week", label: t("Filters.Presets.Week") },
-      { value: "month", label: t("Filters.Presets.Month") },
-      { value: "year", label: t("Filters.Presets.Year", { year }) },
-      {
-        value: "last-year",
-        label: t("Filters.Presets.LastYear", { year: year - 1 }),
-      },
-      { value: "custom", label: t("Filters.Presets.Custom") },
-    ];
+  private dateFormatter?: { locale: string; format: Intl.DateTimeFormat };
+  private formatDate(value: string): string {
+    const locale = this.i18n.locale("en-GB");
+    if (this.dateFormatter?.locale !== locale) {
+      this.dateFormatter = {
+        locale,
+        format: new Intl.DateTimeFormat(locale, {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }),
+      };
+    }
+    return this.dateFormatter.format.format(parseDate(value)!);
   }
-  get typeLabel(): string {
-    return (
+  private readonly presetList = computed<{ value: DatePreset; label: string }[]>(
+    () => {
+      const year = new Date().getFullYear();
+      const t = this.i18n.t.bind(this.i18n);
+      return [
+        { value: "today", label: t("Filters.Presets.Today") },
+        { value: "week", label: t("Filters.Presets.Week") },
+        { value: "month", label: t("Filters.Presets.Month") },
+        { value: "year", label: t("Filters.Presets.Year", { year }) },
+        {
+          value: "last-year",
+          label: t("Filters.Presets.LastYear", { year: year - 1 }),
+        },
+        { value: "custom", label: t("Filters.Presets.Custom") },
+      ];
+    },
+  );
+  private readonly typeLabelValue = computed<string>(
+    () =>
       this.types
         .filter((type) => this.value().types.includes(type.value))
         .map((type) => this.i18n.t(type.label))
-        .join(", ") || this.i18n.t("Common.Type")
-    );
-  }
-  get dateLabel(): string {
+        .join(", ") || this.i18n.t("Common.Type"),
+  );
+  private readonly dateLabelValue = computed<string>(() => {
     const v = this.value();
     if (v.modified !== "custom")
       return (
-        this.presets.find((p) => p.value === v.modified)?.label ||
+        this.presetList().find((p) => p.value === v.modified)?.label ||
         this.i18n.t("Common.LastModified")
       );
-    const format = (value: string) =>
-      new Intl.DateTimeFormat(this.i18n.locale("en-GB"), {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      }).format(parseDate(value)!);
     if (v.after && v.before)
       return this.i18n.t("Filters.Range", {
-        after: format(v.after),
-        before: format(v.before),
+        after: this.formatDate(v.after),
+        before: this.formatDate(v.before),
       });
     return v.after
-      ? this.i18n.t("Filters.From", { date: format(v.after) })
+      ? this.i18n.t("Filters.From", { date: this.formatDate(v.after) })
       : v.before
-        ? this.i18n.t("Filters.Through", { date: format(v.before) })
+        ? this.i18n.t("Filters.Through", { date: this.formatDate(v.before) })
         : this.i18n.t("Common.LastModified");
-  }
-  get rangeError(): string {
+  });
+  private readonly rangeErrorValue = computed<string>(() => {
     const d = this.draft();
     if ((d.after && !parseDate(d.after)) || (d.before && !parseDate(d.before)))
       return this.i18n.t("Filters.InvalidDate");
     return d.after && d.before && d.after > d.before
       ? this.i18n.t("Filters.RangeOrder")
       : "";
+  });
+  get presets(): { value: DatePreset; label: string }[] {
+    return this.presetList();
+  }
+  get typeLabel(): string {
+    return this.typeLabelValue();
+  }
+  get dateLabel(): string {
+    return this.dateLabelValue();
+  }
+  get rangeError(): string {
+    return this.rangeErrorValue();
   }
   toggle(kind: "type" | "date") {
     if (this.open() === kind) {
@@ -207,9 +230,22 @@ export class ResourceFilters {
     );
     this.close(false);
   }
+  private insidePopoverOrChip(node: Node | null): boolean {
+    if (!(node instanceof Element)) return false;
+    return !!node.closest('cedar-filter-chip, [role="dialog"]');
+  }
   @HostListener("document:click", ["$event"])
   outside(event: MouseEvent) {
-    if (!this.host.nativeElement.contains(event.target as Node))
+    if (this.open() && !this.insidePopoverOrChip(event.target as Node | null))
+      this.close(false);
+  }
+  @HostListener("focusout", ["$event"])
+  leave(event: FocusEvent) {
+    if (
+      this.open() &&
+      event.relatedTarget instanceof Node &&
+      !this.insidePopoverOrChip(event.relatedTarget)
+    )
       this.close(false);
   }
   @HostListener("keydown", ["$event"])

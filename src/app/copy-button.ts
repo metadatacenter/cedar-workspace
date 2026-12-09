@@ -18,9 +18,8 @@ import { TooltipController } from "./tooltip-controller";
   selector: "cedar-copy-button",
   imports: [Icon],
   host: {
-    "(mouseenter)": "enter()",
-    "(mouseleave)": "hovered.set(false)",
-    "(document:keydown.escape)": "dismissed.set(true)",
+    "(pointerenter)": "enter($event)",
+    "(pointerleave)": "leave()",
     "(window:resize)": "dismissed.set(true)",
   },
   template: `
@@ -28,7 +27,7 @@ import { TooltipController } from "./tooltip-controller";
       type="button"
       class="copy-icon"
       [attr.aria-label]="label()"
-      [attr.aria-describedby]="visible() ? id : null"
+      [attr.aria-describedby]="visible() && !repeatsLabel() ? id : null"
       (focus)="focus($event)"
       (blur)="focused.set(false)"
       (click)="copied.emit()"
@@ -56,6 +55,9 @@ export class CopyButton {
   readonly visible = computed(
     () => !this.controller.suppressed() && !this.dismissed() && (this.hovered() || this.focused()),
   );
+  /** Help that repeats the button's name adds nothing, so a screen reader is not given it twice. */
+  readonly repeatsLabel = computed(() => !this.help() || this.help() === this.label());
+  private timer?: ReturnType<typeof setTimeout>;
   constructor() {
     effect(() => {
       if (this.controller.suppressed()) {
@@ -79,18 +81,40 @@ export class CopyButton {
       tip.style.visibility = "visible";
     });
     const dismiss = () => this.dismissed.set(true);
+    // Escape closes the help and nothing else, such as the dialog the button is in.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !this.visible()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.dismissed.set(true);
+    };
     document.addEventListener("scroll", dismiss, true);
-    inject(DestroyRef).onDestroy(() =>
-      document.removeEventListener("scroll", dismiss, true),
-    );
+    document.addEventListener("keydown", escape, true);
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.timer);
+      document.removeEventListener("scroll", dismiss, true);
+      document.removeEventListener("keydown", escape, true);
+    });
   }
-  enter() {
-    if (this.controller.suppressed()) return;
-    this.dismissed.set(false);
-    this.hovered.set(true);
+  /** The help opens after the same short wait as every other help, so a passing pointer opens none. */
+  enter(event: PointerEvent) {
+    if (event.pointerType === "touch" || this.controller.suppressed()) return;
+    clearTimeout(this.timer);
+    // The pointer came back from the help, or onto it, before the help closed.
+    if (this.hovered() && !this.dismissed()) return;
+    this.timer = setTimeout(() => {
+      this.dismissed.set(false);
+      this.hovered.set(true);
+    }, 250);
+  }
+  /** The help stays a moment after the pointer leaves, so that the pointer can cross onto it. */
+  leave() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.hovered.set(false), 100);
   }
   focus(event: FocusEvent) {
-    if (this.controller.suppressed()) return;
+    // WebKit counts focus a script moves as focus-visible, so help opens on focus only after a key.
+    if (this.controller.suppressed() || !this.controller.keyboardLast()) return;
     this.dismissed.set(false);
     this.focused.set((event.target as HTMLElement).matches(":focus-visible"));
   }

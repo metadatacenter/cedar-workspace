@@ -27,10 +27,8 @@ const createScope = () =>
     "1b4e28ba-2fa1-11d2-883f-0016d3cca427",
     "home",
   );
-function draft(
-  mode: "edit" | "create",
-  overrides: Record<string, unknown> = {},
-): MetadataDraft {
+/** A complete draft for an edit or a create page. */
+function complete(mode: "edit" | "create"): MetadataDraft {
   return {
     format: "cedar-workspace-draft",
     version: 1,
@@ -39,7 +37,9 @@ function draft(
       format: "cedar-cee-draft",
       version: 1,
       template: { "@id": template },
-    } as unknown as MetadataDraft["draft"],
+      metadata: {},
+      drafts: [],
+    },
     name: "Name",
     baseline: "{}",
     baselineName: "Name",
@@ -47,11 +47,17 @@ function draft(
     etag: '"1"',
     reloadRequired: false,
     uncertainCreation: false,
-    ...overrides,
-  } as MetadataDraft;
+  };
 }
-const read = (value: unknown, scope = (value as MetadataDraft).scope) =>
-  readMetadataDraft(JSON.stringify(value), scope);
+/** A draft as a tab may hold it: a complete one with fields replaced, possibly by values of the wrong type. */
+const draft = (
+  mode: "edit" | "create",
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> => ({ ...complete(mode), ...overrides });
+const read = (
+  value: Record<string, unknown>,
+  scope = typeof value["scope"] === "string" ? value["scope"] : "",
+) => readMetadataDraft(JSON.stringify(value), scope);
 const pending = (overrides: Record<string, unknown> = {}) => ({
   purpose: "save",
   opened: { "@id": instance },
@@ -80,7 +86,7 @@ describe("Recovery draft scope", () => {
   });
   it("stores each scope under its own key", () => {
     const store = new MetadataDraftStore(editScope(), sessionStorage);
-    store.write(draft("edit"));
+    store.write(complete("edit"));
     expect(
       sessionStorage.getItem("cedar.metadata.draft:" + editScope()),
     ).not.toBeNull();
@@ -111,7 +117,17 @@ describe("Recovery draft reading", () => {
     ["another editor draft format", { draft: { format: "other", version: 1 } }],
     [
       "another editor draft version",
-      { draft: { format: "cedar-cee-draft", version: 2 } },
+      { draft: { format: "cedar-cee-draft", version: 3 } },
+    ],
+    [
+      "a v2 editor draft without opaque state",
+      {
+        draft: {
+          format: "cedar-cee-draft",
+          version: 2,
+          hasUnfinishedDrafts: false,
+        },
+      },
     ],
     ["a name that is not text", { name: 1 }],
     ["a baseline that is not text", { baseline: {} }],

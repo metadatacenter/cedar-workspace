@@ -329,3 +329,81 @@ test("recovering a group conflict keeps the draft and refreshes the save revisio
   await expect(page.locator(".groups-announcement")).toContainText("saved");
   expect(revisions).toEqual(['"old"', '"fresh"']);
 });
+
+// The tab row is one Tab stop, the selected tab, and only that tab names a panel, the one shown.
+test("the group tabs are one Tab stop, and the arrow keys move between them and open them", async ({
+  page,
+  api,
+}) => {
+  await page.goto("/groups");
+  const tab = (name) => page.getByRole("tab", { name, exact: true });
+  const [manage, create, remove] = [tab("Manage groups"), tab("Create group"), tab("Delete group")];
+  const opened = async (selected, panel) => {
+    await expect(selected).toBeFocused();
+    await expect(selected).toHaveAttribute("aria-selected", "true");
+    await expect(selected).toHaveAttribute("tabindex", "0");
+    await expect(selected).toHaveAttribute("aria-controls", panel);
+    await expect(page.locator(`#${panel}`)).toBeVisible();
+    for (const other of [manage, create, remove].filter((t) => t !== selected)) {
+      await expect(other).toHaveAttribute("tabindex", "-1");
+      await expect(other).not.toHaveAttribute("aria-controls");
+    }
+  };
+  await manage.focus();
+  await opened(manage, "manage-groups-panel");
+  await page.keyboard.press("ArrowRight");
+  await opened(create, "create-group-panel");
+  await page.keyboard.press("End");
+  await opened(remove, "delete-group-panel");
+  await page.keyboard.press("ArrowRight");
+  await opened(manage, "manage-groups-panel");
+  await page.keyboard.press("ArrowLeft");
+  await opened(remove, "delete-group-panel");
+  await page.keyboard.press("Home");
+  await opened(manage, "manage-groups-panel");
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement.getAttribute("role"))).not.toBe("tab");
+});
+
+// The administrator heading stands over the column of checkboxes it names, and a page shorter than
+// the window fills the space below the top bar without scrolling.
+test("the administrator heading stands over its column, and a short Groups page does not scroll", async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/groups");
+  const find = page.getByRole("combobox", { name: "Find a group", exact: true });
+  await find.fill("Research");
+  await find.press("Enter");
+  await expect(page.locator(".groups-member-row")).toHaveCount(2);
+  const heading = await page.locator(".groups-member-list-header span").boundingBox();
+  for (const control of await page.locator(".groups-member-row .groups-admin-control").all()) {
+    const column = await control.boundingBox();
+    expect(column.x).toBeCloseTo(heading.x, 1);
+    expect(column.width).toBeCloseTo(heading.width, 1);
+  }
+  expect(await page.evaluate(() => document.scrollingElement.scrollHeight)).toBe(900);
+});
+
+// On a narrow screen the administrator column is narrower than its heading, which in Hungarian is one
+// long word. The heading ends where the column ends and stays inside the list.
+for (const [language, find] of [["en", "Find a group"], ["hu", null]])
+  for (const width of [320, 375])
+    test(`the administrator heading ends where its column ends at ${width} in ${language}`, async ({ page, api }) => {
+      if (language === "hu")
+        await page.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["hu-HU"] }));
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/groups");
+      const search = find
+        ? page.getByRole("combobox", { name: find, exact: true })
+        : page.locator("#group-search-picker").getByRole("combobox");
+      await search.fill("Research");
+      await search.press("Enter");
+      await expect(page.locator(".groups-member-row")).toHaveCount(2);
+      const header = await page.locator(".groups-member-list-header").boundingBox();
+      const heading = await page.locator(".groups-member-list-header span").boundingBox();
+      for (const control of await page.locator(".groups-member-row .groups-admin-control").all()) {
+        const column = await control.boundingBox();
+        expect(heading.x + heading.width).toBeCloseTo(column.x + column.width, 1);
+      }
+      expect(heading.x).toBeGreaterThan(header.x);
+      expect(await page.locator(".groups-member-list-header span").evaluate((span) => span.scrollWidth <= span.clientWidth)).toBe(true);
+    });

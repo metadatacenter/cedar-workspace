@@ -1,6 +1,9 @@
 import { expect, it, vi } from "vitest";
-import { deferred, resource, workspaceRig } from "./testing/workspace-fixture";
+import { resource, workspaceRig } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
 import { Resource } from "./resource";
+import { defined } from "../testing/defined";
+import { clickOn } from "../testing/click";
 
 for (const older of ["enrichment", "detail", "menu"])
   for (const newer of ["detail", "menu", "description"])
@@ -13,9 +16,7 @@ for (const older of ["enrichment", "detail", "menu"])
         const report = vi.fn().mockResolvedValue({ data: r });
         if (older === "enrichment") report.mockReturnValueOnce(old.promise);
         const m = await workspaceRig(report);
-        const event = {
-          currentTarget: document.createElement("button"),
-        } as unknown as MouseEvent;
+        const event = clickOn(document.createElement("button"));
         let previous: Promise<void> | undefined;
         if (older !== "enrichment") {
           report.mockReturnValueOnce(old.promise);
@@ -48,12 +49,13 @@ for (const older of ["enrichment", "detail", "menu"])
         fresh.resolve({ data: latest });
         await next;
         if (!oldFirst) await settleOld();
-        expect(m.host.rows()[0]["schema:description"]).toBe("fresh");
-        expect(m.host.rows()[0].currentUserPermissions?.capabilities).toEqual([
+        const row = defined(m.host.rows()[0], "first row");
+        expect(row["schema:description"]).toBe("fresh");
+        expect(row.currentUserPermissions?.capabilities).toEqual([
           "readResource",
         ]);
         if (m.host.selected())
-          expect(m.host.selected()!["schema:description"]).toBe("fresh");
+          expect(defined(m.host.selected(), "selected resource")["schema:description"]).toBe("fresh");
         expect(m.host.error()).toBe("");
         m.fixture.destroy();
       });

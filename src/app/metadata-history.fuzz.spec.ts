@@ -4,7 +4,9 @@ import { ActivatedRoute, Router, convertToParamMap } from "@angular/router";
 import { provideWorkspaceTranslations } from "./i18n";
 import { HttpError } from "./backend.service";
 import { metadataRig } from "./testing/metadata-fixture";
-import { deferred } from "./testing/workspace-fixture";
+import { deferred } from "../testing/deferred";
+import { defined } from "../testing/defined";
+import { jsonObject } from "../testing/json-object";
 import {
   Command,
   commands,
@@ -48,11 +50,31 @@ async function replay(mode: "create" | "edit", history: Command[]) {
     epoch = 0,
     generation = 0;
   let routeMode = mode;
-  let draft!: Draft, baseline!: Draft;
-  let revision!: string | null, saved!: boolean, writable!: boolean;
-  let recovery!: boolean,
-    uncertain!: boolean,
-    saving!: boolean,
+  /** The reference state of a freshly opened page, given the route and what the server holds. */
+  const freshReference = (): {
+    draft: Draft;
+    baseline: Draft;
+    saved: boolean;
+    revision: string | null;
+    writable: boolean;
+  } => {
+    const draft: Draft =
+      routeMode === "edit"
+        ? { ...server }
+        : { name: "Study metadata", value: null };
+    const saved = routeMode === "edit";
+    return {
+      draft,
+      baseline: { ...draft },
+      saved,
+      revision: saved ? `"v${version}"` : null,
+      writable: serverWritable,
+    };
+  };
+  let { draft, baseline, saved, revision, writable } = freshReference();
+  let recovery = false,
+    uncertain = false,
+    saving = false,
     rejected: Draft | undefined;
   const writes: Array<{
     reply: ReturnType<typeof deferred<Reply>>;
@@ -71,61 +93,70 @@ async function replay(mode: "create" | "edit", history: Command[]) {
     action: "leave" | "reload";
   }> = [];
   const resetReference = () => {
-    draft =
-      routeMode === "edit"
-        ? { ...server }
-        : { name: "Study metadata", value: null };
-    baseline = { ...draft };
-    saved = routeMode === "edit";
-    revision = saved ? `"v${version}"` : null;
-    writable = serverWritable;
+    ({ draft, baseline, saved, revision, writable } = freshReference());
     recovery = uncertain = saving = false;
     rejected = undefined;
     // A new page without a journal starts a new create series.
     series = undefined;
   };
-  resetReference();
   rig.revision('"v1"');
   // The initial edit fixture was read before its revision was changed above.
   if (mode === "edit") revision = '"revision"';
-  const originalRequest = rig.request.getMockImplementation()!;
+  // The editor treats a request that throws as a failed save, so a check failing inside the request
+  // mock would surface only later, as a misleading assertion. Keep the first and fail on it.
+  let transportFailure: { error: unknown } | undefined;
+  const checkTransport = () => {
+    if (transportFailure) throw transportFailure.error;
+  };
+  const recorded = <T>(check: () => T): T => {
+    try {
+      return check();
+    } catch (error) {
+      transportFailure ??= { error };
+      throw error;
+    }
+  };
+  const originalRequest = defined(rig.request.getMockImplementation(), "server");
   rig.request.mockImplementation((path, method = "GET", payload, etag) => {
     if (method === "GET") return originalRequest(path, method, payload, etag);
-    const reply = deferred<Reply>();
-    expect(method, "creates and updates both write to an identity").toBe("PUT");
-    expect(etag, "write uses last acknowledged/read revision").toBe(revision);
-    const id = String((payload as Record<string, unknown>)?.["@id"]);
-    if (saved)
-      expect(path, "an update writes to the acknowledged identity").toBe(
-        "/template-instances/" + serverId.split("/").at(-1),
-      );
-    else {
-      const uuid = created.exec(String(path))?.[1];
-      expect(id, "a create is sent under its identity").toBe(
-        `https://repo.example/template-instances/${uuid}`,
-      );
-      // At most one identity per create series: a repeat can never make a second instance.
-      expect(id, "every create in a series reuses its identity").toBe(
-        (series ??= id),
-      );
-    }
-    expect(
-      (payload as Record<string, unknown>)?.["schema:name"],
-      "write snapshots the current name",
-    ).toBe(draft.name.trim());
-    expect(
-      (payload as Record<string, unknown>)?.["Value"],
-      "write snapshots the current field value",
-    ).toEqual({ "@value": draft.value });
-    writes.push({
-      reply,
-      task: Promise.resolve(),
-      epoch,
-      draft: { ...draft },
-      create: !saved,
-      id,
+    return recorded(() => {
+      const reply = deferred<Reply>();
+      expect(method, "creates and updates both write to an identity").toBe("PUT");
+      expect(etag, "write uses last acknowledged/read revision").toBe(revision);
+      const body = jsonObject(payload, "written instance");
+      const id = String(body["@id"]);
+      if (saved)
+        expect(path, "an update writes to the acknowledged identity").toBe(
+          "/template-instances/" + serverId.split("/").at(-1),
+        );
+      else {
+        const uuid = created.exec(String(path))?.[1];
+        expect(id, "a create is sent under its identity").toBe(
+          `https://repo.example/template-instances/${uuid}`,
+        );
+        // At most one identity per create series: a repeat can never make a second instance.
+        expect(id, "every create in a series reuses its identity").toBe(
+          (series ??= id),
+        );
+      }
+      expect(
+        body["schema:name"],
+        "write snapshots the current name",
+      ).toBe(draft.name.trim());
+      expect(
+        body["Value"],
+        "write snapshots the current field value",
+      ).toEqual({ "@value": draft.value });
+      writes.push({
+        reply,
+        task: Promise.resolve(),
+        epoch,
+        draft: { ...draft },
+        create: !saved,
+        id,
+      });
+      return reply.promise;
     });
-    return reply.promise;
   });
   vi.mocked(TestBed.inject(Router).navigateByUrl).mockImplementation(
     async () => {
@@ -133,7 +164,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
       Object.assign(TestBed.inject(ActivatedRoute).snapshot, {
         paramMap: convertToParamMap({
           mode: "edit",
-          id: serverId.split("/").at(-1)!,
+          id: defined(serverId.split("/").at(-1), "instance key"),
         }),
       });
       return true;
@@ -158,6 +189,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
   };
   updateServer();
   const verify = () => {
+    checkTransport();
     expect(host.name, "current name preserves user intent").toBe(draft.name);
     expect(
       host.editor.nativeElement.currentMetadata["Value"],
@@ -185,16 +217,21 @@ async function replay(mode: "create" | "edit", history: Command[]) {
     ).toBe(rejected ? 1 : 0);
   };
   const finishWrite = async (index: number, outcome: number) => {
-    const entry = writes.splice(index, 1)[0];
+    const entry = defined(writes.splice(index, 1)[0], "pending write");
     const current = entry.epoch === epoch;
     const success = outcome === 0 || outcome === 5;
     if (success) {
-      server = { ...entry.draft, name: entry.draft.name.trim() };
-      serverId = entry.id;
-      version++;
-      updateServer();
+      const written = { ...entry.draft, name: entry.draft.name.trim() };
+      // The reference follows one instance: the one the open page edits. A late create from a closed
+      // page makes an instance of its own, under its own identity, which that page never refers to.
+      if (current || entry.id === serverId) {
+        server = written;
+        serverId = entry.id;
+        version++;
+        updateServer();
+      }
       entry.reply.resolve({
-        data: body(server, serverId),
+        data: body(written, entry.id),
         etag: outcome === 5 ? null : `"v${version}"`,
       });
       if (current) {
@@ -211,7 +248,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
         uncertain = entry.create;
       }
     } else {
-      const status = outcome === 6 ? 0 : [0, 400, 412, 500][outcome];
+      const status = outcome === 6 ? 0 : defined([0, 400, 412, 500][outcome], "status for outcome");
       entry.reply.reject(
         new HttpError(status, "Rejected", "invalidData", {
           errors: [
@@ -252,6 +289,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
         const accepted = !saving && writable && !recovery && !rejected;
         const count = writes.length;
         const task = host.save();
+        checkTransport();
         expect(
           writes.length - count,
           "save gating is independent of response order",
@@ -259,7 +297,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
         if (accepted) {
           saving = true;
           generation++;
-          writes.at(-1)!.task = task;
+          defined(writes.at(-1), "write").task = task;
         } else await task;
       } else if (command.op === 3 && writes.length) {
         await finishWrite(command.a % writes.length, command.b % 7);
@@ -284,7 +322,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
           "only a discardable dirty draft asks confirmation",
         ).toBe(Number(eligible && dirty));
         if (decisions.length > before)
-          Object.assign(decisions.at(-1)!, { action, task });
+          Object.assign(defined(decisions.at(-1), "decision"), { action, task });
         else {
           await vi.runAllTimersAsync();
           const result = await task;
@@ -296,7 +334,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
           }
         }
       } else if (command.op === 7 && decisions.length) {
-        const entry = decisions.splice(command.a % decisions.length, 1)[0];
+        const entry = defined(decisions.splice(command.a % decisions.length, 1)[0], "pending decision");
         const answer = command.b % 3 !== 0;
         const valid =
           answer &&
@@ -335,6 +373,7 @@ async function replay(mode: "create" | "edit", history: Command[]) {
       entry.reply.resolve(true);
       await entry.task;
     }
+    checkTransport();
   } finally {
     host.ngOnDestroy();
     for (const entry of writes) entry.reply.resolve({ data: {}, etag: null });
@@ -374,4 +413,14 @@ it("an old reload confirmation cannot discard edits made after a save", () =>
     { op: 3, a: 0, b: 0, c: 0 },
     { op: 0, a: 0, b: 2, c: 0 },
     { op: 7, a: 0, b: 1, c: 0 },
+  ]));
+it("create: a late create from a closed page leaves the open page's instance alone", () =>
+  replay("create", [
+    { op: 2, a: 0, b: 0, c: 0 },
+    { op: 8, a: 0, b: 0, c: 0 },
+    { op: 2, a: 0, b: 0, c: 0 },
+    // The open page's create succeeds first, then the closed page's create succeeds with no revision.
+    { op: 3, a: 1, b: 0, c: 0 },
+    { op: 3, a: 0, b: 5, c: 0 },
+    { op: 2, a: 0, b: 0, c: 0 },
   ]));

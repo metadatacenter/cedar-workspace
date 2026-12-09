@@ -50,7 +50,7 @@ for (const readonly of [false, true]) {
       name: "Resource information",
     });
     await expect(info.getByRole("tab").first()).toHaveText("Details");
-    const titleTop = (await info.locator("h1").boundingBox()).y;
+    const titleTop = (await info.locator("h2").boundingBox()).y;
     for (const selector of [".table-toolbar", "#button-create"]) {
       const rowTop = (await page.locator(selector).boundingBox()).y;
       expect(Math.abs(titleTop - rowTop), "Info title aligns with neighbouring top rows").toBeLessThanOrEqual(1);
@@ -68,7 +68,7 @@ for (const readonly of [false, true]) {
     await expect(help).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(help).toHaveCount(0);
-    await info.locator("h1").hover();
+    await info.locator("h2").hover();
     await page.keyboard.press("Tab");
     await folderCopy.focus();
     await expect(help).toHaveText("Copy location");
@@ -111,7 +111,7 @@ for (const readonly of [false, true]) {
     await expect(info.getByText("m1cGPHlsxqZ")).toHaveCount(0);
     // The row states the current user's own access, by the role's name.
     await expect(info.locator('dt:text-is("Your access") + dd')).toHaveText(readonly ? "Viewer" : "—");
-    await info.locator("h1").hover();
+    await info.locator("h2").hover();
     if (comparePixels() && !readonly && browserName === "chromium")
       await expect(info).toHaveScreenshot("information-details.png");
     const edit = info.getByRole("textbox", {
@@ -133,11 +133,11 @@ for (const readonly of [false, true]) {
         .toMatchObject({
           method: "PATCH",
           revision: '"fixture-revision"',
-          body: {
-            "schema:name": "Study metadata",
-            "schema:description": "Updated description",
-          },
         });
+      // The description alone, so the save leaves the stored name as it is.
+      expect(
+        api.requests.find((r) => r.method === "PATCH" && r.path.endsWith("/templates/template")).body,
+      ).toEqual({ "schema:description": "Updated description" });
     }
   });
 }
@@ -214,6 +214,40 @@ test("version details and instances have concise labels and identifier copy cont
   await expect(info.locator('.version')).not.toContainText('Modified');
   // A template with no older version lists none.
   await expect(info.getByText('Previous versions', {exact:true})).toHaveCount(0);
+});
+
+// The tab row is one Tab stop, the selected tab, and the arrow keys move between its tabs.
+test("the arrow keys move between the Details and Version tabs and open them", async ({page, api}) => {
+  const published = {...resource, 'pav:version':'1.2.0', 'bibo:status':'bibo:published'};
+  await page.route('**/templates/template/report', route => route.fulfill({json: {...published, numberOfInstances: 0, versions: [published]}}));
+  await dashboard(page);
+  await page.locator('tbody tr').first().press('Enter');
+  const info = page.getByRole('complementary', {name:'Resource information'});
+  const details = info.getByRole('tab', {name:'Details', exact:true});
+  const version = info.getByRole('tab', {name:'Version', exact:true});
+  const opened = async (selected, other) => {
+    await expect(selected).toBeFocused();
+    await expect(selected).toHaveAttribute('aria-selected', 'true');
+    await expect(selected).toHaveAttribute('tabindex', '0');
+    await expect(other).toHaveAttribute('aria-selected', 'false');
+    await expect(other).toHaveAttribute('tabindex', '-1');
+  };
+  await details.focus();
+  await opened(details, version);
+  await page.keyboard.press('ArrowRight');
+  await opened(version, details);
+  await expect(info.locator('.version dt')).toHaveText(['Type', 'Version', 'Status']);
+  await page.keyboard.press('ArrowRight');
+  await opened(details, version);
+  await page.keyboard.press('End');
+  await opened(version, details);
+  await page.keyboard.press('Home');
+  await opened(details, version);
+  await page.keyboard.press('ArrowLeft');
+  await opened(version, details);
+  await page.keyboard.press('Shift+Tab');
+  await expect(details).not.toBeFocused();
+  await expect(version).not.toBeFocused();
 });
 
 test("a template with no instances says so under the Instances heading", async ({page, api}) => {
@@ -512,10 +546,32 @@ test("the panel's icon links are described by the artifact they open", async ({ 
       await expect(link).toHaveAccessibleDescription(artifact);
       await link.hover();
       await expect(tip).toHaveText(name);
-      await expect(link).toHaveAccessibleDescription(`${artifact} ${name}`);
+      // The help repeats the link's name, so the description stays the artifact alone.
+      await expect(link).toHaveAccessibleDescription(artifact);
       await page.mouse.move(0, 0);
       await expect(tip).toHaveCount(0);
       await expect(link).toHaveAccessibleDescription(artifact);
     }
   }
+});
+
+test("an unsaved description survives a look at the Version tab", async ({page, api}) => {
+  const published = {...resource, 'pav:version':'1.2.0', 'bibo:status':'bibo:published'};
+  await page.route('**/templates/template/report', route => route.fulfill({json: {...published, numberOfInstances: 0, versions: [published]}}));
+  await dashboard(page);
+  await page.locator('tbody tr').first().press('Enter');
+  const info = page.getByRole('complementary', {name: 'Resource information'});
+  const description = info.getByRole('textbox', {name: 'Description', exact: true});
+  await expect(description).toBeEnabled();
+  await description.fill('Unsaved description');
+  await info.getByRole('tab', {name: 'Version', exact: true}).click();
+  // Only the Version panel shows, and only it is a panel a screen reader finds.
+  await expect(info.getByRole('tabpanel')).toHaveCount(1);
+  await expect(info.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'information-version-tab');
+  await expect(description).toBeHidden();
+  await info.getByRole('tab', {name: 'Details', exact: true}).click();
+  await expect(description).toHaveValue('Unsaved description');
+  await info.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect.poll(() => api.requests.find(r => r.method === 'PATCH' && r.path.endsWith('/templates/template'))?.body)
+    .toEqual({'schema:description': 'Unsaved description'});
 });

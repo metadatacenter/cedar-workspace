@@ -55,6 +55,12 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
   private touched: HTMLElement[] = [];
   private anchor = "";
   private suppressClick = false;
+  /**
+   * Whether Ctrl or Cmd with an arrow key last moved focus without selecting. Space alone then adds
+   * the focused item or takes it out, as Ctrl or Cmd with Space does, because macOS keeps Cmd+Space
+   * for Spotlight and may keep Ctrl+Space for switching input sources.
+   */
+  private skipping = false;
   private base: string[] = [];
   private elements() {
     return [
@@ -106,7 +112,10 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     for (const type of ["pointercancel", "contextmenu", "blur"])
       window.addEventListener(type, () => this.release(false), options);
     this.touched = [];
-    if (!additive && !touch) this.selectionChange.emit([]);
+    if (!additive && !touch) {
+      this.anchor = "";
+      this.selectionChange.emit([]);
+    }
   }
   // A drag would otherwise select the text it crosses.
   @HostListener("selectstart", ["$event"]) keepText(event: Event) {
@@ -154,16 +163,17 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     this.drag = undefined;
     this.marquee.style.display = "none";
     this.ignoreClick();
-    if (ended && drag.clearsOnRelease && !this.touched.length)
+    if (ended && drag.clearsOnRelease && !this.touched.length) {
+      this.anchor = "";
       this.selectionChange.emit([]);
+    }
   }
   ignoreClick() {
     this.suppressClick = true;
     setTimeout(() => (this.suppressClick = false), 0);
   }
-  choose(id: string, event: MouseEvent | KeyboardEvent) {
+  choose(id: string, event: MouseEvent | KeyboardEvent, additive = event.metaKey || event.ctrlKey) {
     if (this.selectionDisabled || this.suppressClick) return;
-    const additive = event.metaKey || event.ctrlKey;
     let next: string[];
     if (event.shiftKey) {
       const range = selectionRange(this.order(), this.anchor, id);
@@ -182,9 +192,13 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     if (this.suppressClick || this.selectionDisabled) return;
     const target = event.target as Element;
     if (target.closest("button,a,input,thead")) return;
+    this.skipping = false;
     const item = target.closest<HTMLElement>(".explorer-item");
     if (item) this.choose(item.dataset["resourceId"]!, event);
-    else this.selectionChange.emit([]);
+    else {
+      this.anchor = "";
+      this.selectionChange.emit([]);
+    }
   }
   @HostListener("keydown", ["$event"]) key(event: KeyboardEvent) {
     if (
@@ -196,15 +210,16 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
       order = this.order();
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
       event.preventDefault();
+      this.skipping = false;
       this.selectionChange.emit(order);
       return;
     }
     if (event.key === "Escape") {
-      if (
-        this.gridView &&
-        !document.querySelector('[role="tooltip"], .resource-menu')
-      )
+      if (!document.querySelector('[role="tooltip"], .resource-menu')) {
+        this.skipping = false;
+        this.anchor = "";
         this.selectionChange.emit([]);
+      }
       return;
     }
     const item = (event.target as Element).closest<HTMLElement>(
@@ -214,13 +229,16 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     const id = item.dataset["resourceId"]!;
     if (event.key === "Enter") {
       event.preventDefault();
+      this.skipping = false;
       if (this.gridView) this.openItem.emit(id);
       else this.choose(id, event);
       return;
     }
+    // Space selects the item. With Ctrl or Cmd, or after Ctrl or Cmd with an arrow key moved focus
+    // alone, it adds the item to the selection or takes it out.
     if (event.key === " ") {
       event.preventDefault();
-      this.choose(id, event);
+      this.choose(id, event, this.skipping || event.metaKey || event.ctrlKey);
       return;
     }
     if (
@@ -231,15 +249,20 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
         "ArrowDown",
         "Home",
         "End",
-      ].includes(event.key)
+      ].includes(event.key) ||
+      // The list's rows sit one above another, so only the cards of the grid have neighbours.
+      (!this.gridView && ["ArrowLeft", "ArrowRight"].includes(event.key))
     )
       return;
     event.preventDefault();
-    const firstTop = elements[0]?.getBoundingClientRect().top;
-    const columns =
-      elements.filter(
-        (e) => Math.abs(e.getBoundingClientRect().top - firstTop!) < 2,
-      ).length || 1;
+    let columns = 1;
+    if (this.gridView) {
+      const firstTop = elements[0]?.getBoundingClientRect().top;
+      columns =
+        elements.filter(
+          (e) => Math.abs(e.getBoundingClientRect().top - firstTop!) < 2,
+        ).length || 1;
+    }
     const index = order.indexOf(id);
     const next =
       event.key === "Home"
@@ -259,7 +282,10 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
                   }[event.key] || 0),
               ),
             );
-    this.choose(order[next], event);
+    // With Ctrl or Cmd held, the keys move focus alone, so that a selection can skip items.
+    this.skipping = (event.metaKey || event.ctrlKey) && !event.shiftKey;
+    const target = order[next];
+    if (!this.skipping && target !== undefined) this.choose(target, event);
     elements[next]?.focus();
   }
 }

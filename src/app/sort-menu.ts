@@ -51,11 +51,14 @@ export class SortMenu {
   }
   toggle() {
     if (this.open()) return this.close();
-    const rect = this.trigger()!.nativeElement.getBoundingClientRect();
+    const trigger = this.trigger()!.nativeElement;
+    const rect = trigger.getBoundingClientRect();
+    // The menu keeps the inset its style allows from each edge of the window.
+    const inset = parseFloat(getComputedStyle(trigger).getPropertyValue("--cedar-space-2")) || 0;
     this.left.set(
-      Math.max(8, Math.min(rect.right - 256, window.innerWidth - 264)),
+      Math.max(inset, Math.min(rect.right - 256, window.innerWidth - 256 - inset)),
     );
-    this.top.set(Math.max(8, rect.bottom + 4));
+    this.top.set(Math.max(inset, rect.bottom + 4));
     this.open.set(true);
     // The conditional panel must render before measuring and focusing it.
     requestAnimationFrame(() => {
@@ -63,7 +66,7 @@ export class SortMenu {
       if (!panel) return;
       const height = panel.getBoundingClientRect().height;
       this.top.set(
-        Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - height - 8)),
+        Math.max(inset, Math.min(rect.bottom + 4, window.innerHeight - height - inset)),
       );
       panel.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
     });

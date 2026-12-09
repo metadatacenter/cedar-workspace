@@ -52,6 +52,7 @@ import { StatusRegion } from "./status-region";
         role="listbox"
         [attr.aria-label]="label"
         [id]="id + '-options'"
+        (mousedown)="$event.preventDefault()"
       >
         @for (option of matches; track option.id; let i = $index) {
           <button
@@ -141,17 +142,34 @@ export class GroupPicker implements OnChanges {
   private readonly inputModel = viewChild(NgModel);
   open = false;
   active = 0;
+  private matchCache?: {
+    query: string;
+    options: { id: string; label: string }[];
+    result: { id: string; label: string }[];
+  };
   ngOnChanges(changes: SimpleChanges) {
     if (changes["value"] && !this.value && !this.open) this.query = "";
+    if (changes["options"]) {
+      const count = this.matches.length;
+      if (this.active >= count) this.active = Math.max(0, count - 1);
+    }
   }
   get matches() {
-    return this.query.trim()
+    if (
+      this.matchCache &&
+      this.matchCache.query === this.query &&
+      this.matchCache.options === this.options
+    )
+      return this.matchCache.result;
+    const trimmed = this.query.trim();
+    const lowered = this.query.toLowerCase();
+    const result = trimmed
       ? this.options
-          .filter((o) =>
-            o.label.toLowerCase().includes(this.query.toLowerCase()),
-          )
+          .filter((o) => o.label.toLowerCase().includes(lowered))
           .slice(0, 10)
       : [];
+    this.matchCache = { query: this.query, options: this.options, result };
+    return result;
   }
   search(value: string) {
     this.query = value;
@@ -192,13 +210,11 @@ export class GroupPicker implements OnChanges {
           this.active + (event.key === "ArrowDown" ? 1 : -1),
         ),
       );
-    } else if (
-      event.key === "Enter" &&
-      this.open &&
-      this.matches[this.active]
-    ) {
+    } else if (event.key === "Enter" && this.open) {
+      const match = this.matches[this.active];
+      if (!match) return;
       event.preventDefault();
-      this.choose(this.matches[this.active]);
+      this.choose(match);
     }
   }
 }

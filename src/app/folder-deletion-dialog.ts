@@ -2,11 +2,13 @@ import { RevisionCoordinator } from "./revision-coordinator";
 import { record } from "./access-validation";
 import { validDeletionPlan, validDeletionOutcome } from "./deletion-validation";
 import {
+  DeletionRoot,
   SelectionInventoryError,
   SelectionDeletion,
   SelectionPlan,
   emptyCounts,
 } from "./selection-deletion";
+import { uncertainWrite } from "./write-failure";
 import { Tooltip } from "./tooltip";
 import { resourceTypes } from "./listing-filters";
 import {
@@ -14,6 +16,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  Injector,
   Input,
   OnDestroy,
   Output,
@@ -22,6 +25,7 @@ import {
   inject,
   signal,
 } from "@angular/core";
+import { focusTakenFrom } from "./focus-return";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError } from "./backend.service";
 import { DialogKeyboard } from "./dialog-keyboard";
@@ -51,6 +55,10 @@ export interface DeletionPlan {
   templatesWithInstances: number;
   templatesWithOutsideInstances: number;
   instancesOutside: number;
+}
+/** The identifiers of the items a deletion plan deletes. */
+function itemIds(plan: DeletionPlan) {
+  return plan.items.flatMap((item) => (item.id ? [item.id] : []));
 }
 export interface DeletionOutcome {
   status: "completed" | "changed" | "blocked" | "stopped";
@@ -171,11 +179,14 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     Object.values(this.plan()?.counts ?? {}).reduce((n, count) => n + count, 0),
   );
   @Output() closed = new EventEmitter<void>();
-  @Output() saved = new EventEmitter<void>();
-  @Output() changed = new EventEmitter<void>();
+  /** Emits the identifiers of everything deleted, the contents of deleted folders included. */
+  @Output() saved = new EventEmitter<string[]>();
+  /** Emits the identifiers of what a stopped or failed deletion is known to have deleted. */
+  @Output() changed = new EventEmitter<string[]>();
   @ViewChild("dialog", { static: true }) dialog!: ElementRef<HTMLDialogElement>;
   private readonly api = inject(Backend);
   protected readonly i18n = inject(I18n);
+  private readonly injector = inject(Injector);
   readonly plan = signal<DeletionPlan | null>(null);
   readonly subfolderCount = computed(() =>
     Math.max(0, (this.plan()?.counts.folder ?? 0) - 1),
@@ -235,6 +246,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       this.outcome.set(null);
     }
     this.preparedContext = "";
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.error.set("");
     this.plan.set(null);
@@ -243,6 +255,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         this.prepared = null;
         const prepared = await this.selectionDeletion.prepare(
           this.resources.filter((r) => !this.completedIds.has(r["@id"])),
+          operation.signal,
         );
         if (operation.current() && context === this.context) {
           this.preparedContext = context;
@@ -252,7 +265,13 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         }
         return;
       }
-      const response = await this.api.request<DeletionPlan>(this.path);
+      const response = await this.api.request<DeletionPlan>(
+        this.path,
+        "GET",
+        undefined,
+        undefined,
+        operation.signal,
+      );
       if (!operation.current() || context !== this.context) return;
       if (!validDeletionPlan(response.data, this.resource["@id"]))
         throw new Error(this.i18n.t("FolderDeletion.InventoryUnavailable"));
@@ -260,7 +279,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       this.plan.set(response.data);
       operation.finish();
     } catch (e) {
-      if (operation.current()) {
+      if (operation.current() && context === this.context) {
         operation.fail(e);
         this.error.set(
           e instanceof SelectionInventoryError
@@ -268,13 +287,28 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
                 ": " +
                 this.errorMessage(e.failure, false)
             : this.bulk
-              ? this.i18n.t("SelectionDeletion.InventoryUnavailable")
+              ? this.selectionText(
+                  "SelectionDeletion.ItemsUnavailable",
+                  "SelectionDeletion.InventoryUnavailable",
+                )
               : this.errorMessage(e, false),
         );
       }
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        // Items that changed during the check make its answer one about the old items. The check
+        // ends without an answer, so that a deletion can start again, and the new items are checked.
+        const changed = context !== this.context;
+        if (changed) operation.finish();
+        this.busy.set(false);
+        refocus();
+        if (changed) void this.load();
+      }
     }
+  }
+  /** Note focus that checking or deleting takes, to return it when they end. */
+  private focusTaken() {
+    return focusTakenFrom(this.dialog?.nativeElement, this.injector);
   }
   async confirm() {
     const plan = this.plan();
@@ -287,7 +321,12 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       return;
     if (this.preparedContext && this.preparedContext !== this.context) {
       this.plan.set(null);
-      this.error.set(this.i18n.t("SelectionDeletion.InventoryUnavailable"));
+      this.error.set(
+        this.selectionText(
+          "SelectionDeletion.ItemsUnavailable",
+          "SelectionDeletion.InventoryUnavailable",
+        ),
+      );
       return;
     }
     if (this.bulk) {
@@ -302,6 +341,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     const operation = this.coordinator.write();
     if (!operation) return;
     this.consumed.add(plan);
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.deleting.set(true);
     this.error.set("");
@@ -318,7 +358,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       if (response.data.status === "completed") {
         // Close before notifying the parent: success must never render the stopped outcome.
         this.dialog.nativeElement.close();
-        this.saved.emit();
+        this.saved.emit([this.resource["@id"], ...itemIds(plan)]);
         return;
       }
       this.plan.set(null);
@@ -327,7 +367,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         counts[type.value] += response.data.deleted[type.value];
       this.confirmedCounts.set(counts);
       this.outcome.set({ ...response.data, deleted: counts });
-      this.changed.emit();
+      this.changed.emit([]);
     } catch (e) {
       if (!operation.current()) return;
       operation.fail(e);
@@ -335,11 +375,12 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       // refresh the listing and require a new inventory and an explicit new confirmation.
       this.plan.set(null);
       this.error.set(this.errorMessage(e, true));
-      this.changed.emit();
+      this.changed.emit([]);
     } finally {
       if (operation.current()) {
         this.busy.set(false);
         this.deleting.set(false);
+        refocus();
       }
     }
   }
@@ -349,12 +390,15 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     if (!operation) return;
     const prepared = this.prepared;
     this.prepared = null; // Each confirmation is consumed once, even if the response is lost.
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.deleting.set(true);
     this.error.set("");
     this.outcome.set(null);
+    let attempted: DeletionRoot | undefined;
     try {
       for (const root of prepared.roots) {
+        attempted = root;
         const result = await this.selectionDeletion.execute(root);
         if (!operation.current()) return;
         const counts = { ...this.confirmedCounts() };
@@ -365,33 +409,39 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
           this.plan.set(null);
           this.outcome.set({ ...result, deleted: counts });
           operation.finish();
-          this.changed.emit();
+          this.changed.emit([...this.completedIds]);
           return;
         }
         this.completedIds.add(root.resource["@id"]);
-        root.plan?.items.forEach((item) => {
-          if (item.id) this.completedIds.add(item.id);
-        });
+        if (root.plan) itemIds(root.plan).forEach((id) => this.completedIds.add(id));
       }
       operation.finish();
       this.dialog.nativeElement.close();
-      this.saved.emit();
+      this.saved.emit([...this.completedIds]);
     } catch (e) {
       if (operation.current()) {
         operation.fail(e);
         this.plan.set(null);
-        this.error.set(this.i18n.t("SelectionDeletion.Uncertain"));
-        this.outcome.set({
-          status: "stopped",
-          deleted: this.confirmedCounts(),
-          remaining: 0,
-        });
-        this.changed.emit();
+        // A refusal deleted nothing of the item it refused, so it says why that item was refused.
+        // Only an unknown outcome may have deleted items that the counts do not show.
+        const refused =
+          e instanceof HttpError && !uncertainWrite(e) && attempted
+            ? this.refusal(attempted.resource, e)
+            : "";
+        this.error.set(
+          refused ||
+            this.selectionText("SelectionDeletion.ItemsUncertain", "SelectionDeletion.Uncertain"),
+        );
+        const counts = this.confirmedCounts();
+        if (!refused || Object.values(counts).some((count) => count > 0))
+          this.outcome.set({ status: "stopped", deleted: counts, remaining: 0 });
+        this.changed.emit([...this.completedIds]);
       }
     } finally {
       if (operation.current()) {
         this.busy.set(false);
         this.deleting.set(false);
+        refocus();
       }
     }
   }
@@ -408,11 +458,35 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       FOLDER_DELETE_COMPLETED: "Completed",
     }),
   );
+  /**
+   * Why a deletion stopped, when the server's answer gives a reason. The alert above it already says
+   * that the deletion stopped, so an answer with no reason, or with one this dialog does not know,
+   * adds nothing.
+   */
   outcomeMessage(outcome: DeletionOutcome) {
-    return this.i18n.t(
-      "FolderDeletion." +
-        (this.reasonKeys.get(outcome.code ?? "") ?? "Stopped"),
-    );
+    const key = this.reasonKeys.get(outcome.code ?? "");
+    return key && key !== "Stopped" ? this.i18n.t("FolderDeletion." + key) : "";
+  }
+  /**
+   * What a selection's deletion says of the item the server refused. A folder's refusal says why, in
+   * the words of the folder deletion. Any other item is deleted by its revision, so its refusal means
+   * the item changed, or the session ended.
+   */
+  private refusal(resource: Resource, error: HttpError) {
+    const reason =
+      resource.resourceType === "folder"
+        ? this.errorMessage(error, true)
+        : error.status === 401
+          ? this.i18n.t("FolderDeletion.SessionExpired")
+          : this.selectionText("SelectionDeletion.ItemChanged", "FolderDeletion.ItemChanged");
+    return title(resource, this.i18n.t("Common.Untitled")) + ": " + reason;
+  }
+  /**
+   * What a selection's check or deletion says when it fails. A selection of items alone has no
+   * inventory to refresh, so its own words point to Check again instead.
+   */
+  private selectionText(items: string, inventory: string) {
+    return this.i18n.t(this.simpleConfirmation ? items : inventory);
   }
   private errorMessage(error: unknown, deleting: boolean) {
     const key =
@@ -458,7 +532,11 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         : item.instancesOutside
           ? "ExternalCount"
           : "Eligible";
-    return this.i18n.counted("FolderDeletion." + key, item.instancesOutside);
+    // Only the check of outside instances states a number. The other checks state one fact,
+    // whatever the count beside them.
+    return key === "ExternalCount"
+      ? this.i18n.counted("FolderDeletion.ExternalCount", item.instancesOutside)
+      : this.i18n.t("FolderDeletion." + key);
   }
   parent(item: DeletionItem) {
     const parent = this.itemsById().get(item.parentId);

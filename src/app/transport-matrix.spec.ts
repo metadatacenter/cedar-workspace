@@ -4,7 +4,9 @@ import en from "../assets/i18n/en.json";
 import hu from "../assets/i18n/hu.json";
 import { Backend, HttpError } from "./backend.service";
 import { Language, provideWorkspaceTranslations } from "./i18n";
-import { Config } from "./resource";
+import { defined } from "../testing/defined";
+import { instance } from "../testing/instance";
+import { testConfig } from "../testing/config";
 
 /**
  * Every answer the services can give, in both languages, through the one path every Workspace
@@ -13,18 +15,18 @@ import { Config } from "./resource";
  * speaks: no answer at all, a session that has ended, an answer it cannot read, a conflict, and a
  * failure the server did not explain.
  */
-const config = {
+const config = testConfig({
   resourceRestAPI: "https://resource.example",
   userRestAPI: "https://user.example",
   groupRestAPI: "https://group.example",
-} as Config;
+});
 const texts = { en, hu };
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 type Answer = (init: RequestInit) => Response | Promise<never>;
 /** The bearer token a request carries. */
-const bearer = (init: RequestInit) => (init.headers as Record<string, string>).Authorization;
+const bearer = (init: RequestInit) => new Headers(init.headers).get("Authorization");
 const ANSWERS: Record<string, { answers: Answer[]; status: number; text: (t: typeof en) => string }> = {
   "an explained 400": {
     answers: [() => json(400, { message: "The name is too long" })],
@@ -113,7 +115,7 @@ function backend(language: Language, answers: Answer[]) {
   const queue = [...answers];
   vi.stubGlobal(
     "fetch",
-    vi.fn((_url: string, init: RequestInit) => (queue.shift() ?? answers[answers.length - 1])(init)),
+    vi.fn((_url: string, init: RequestInit) => defined(queue.shift() ?? answers[answers.length - 1], "queued answer")(init)),
   );
   return api;
 }
@@ -133,9 +135,10 @@ describe("Every answer through the Workspace transport", () => {
           return;
         }
         expect(outcome).toBeInstanceOf(HttpError);
-        expect((outcome as HttpError).status).toBe(status);
-        expect((outcome as HttpError).message).toBe(text(texts[language]));
+        const error = instance(outcome, HttpError, "HTTP error");
+        expect(error.status).toBe(status);
+        expect(error.message).toBe(text(texts[language]));
         // Workspace's own text is never the browser's or the parser's.
-        expect((outcome as HttpError).message).not.toMatch(/Failed to fetch|Unexpected token|JSON/);
+        expect(error.message).not.toMatch(/Failed to fetch|Unexpected token|JSON/);
       });
 });

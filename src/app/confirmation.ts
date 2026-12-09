@@ -7,6 +7,7 @@ import {
   signal,
   viewChild,
 } from "@angular/core";
+import { NavigationStart, Router } from "@angular/router";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Icon } from "./icon";
 import { DialogKeyboard } from "./dialog-keyboard";
@@ -18,6 +19,14 @@ export class Confirmation {
   readonly headingIcon = signal("");
   private resolve?: (accepted: boolean) => void;
   private returnFocus: HTMLElement | null = null;
+  constructor() {
+    // Navigating ends a pending decision, which would otherwise stay over the next page and refuse
+    // every later one. A page's leave check asks after its navigation has started, so the navigation
+    // that asks it does not end it.
+    inject(Router).events.subscribe((event) => {
+      if (event instanceof NavigationStart && this.resolve) this.finish(false);
+    });
+  }
   confirm(
     message: string,
     icon = "warning",
@@ -82,7 +91,7 @@ export class Confirmation {
   styles: [
     `
       dialog {
-        width: min(460px, calc(100vw - 32px));
+        width: min(460px, calc(100vw - 2 * var(--cedar-space-4)));
       }
       p {
         display: flex;

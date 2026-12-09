@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { HttpError } from "./backend.service";
 import { metadataRig } from "./testing/metadata-fixture";
+import { defined } from "../testing/defined";
 
 afterEach(() => {
   sessionStorage.clear();
@@ -66,7 +67,7 @@ for (const mode of ["edit", "create"])
   for (const status of [401, 403]) {
     it(`${mode}: retries an initial access refusal (${status}) without writing`, async () => {
       const m = await metadataRig(mode, true);
-      const request = m.request.getMockImplementation()!;
+      const request = defined(m.request.getMockImplementation(), "server");
       let refused = true;
       m.request.mockImplementation(async (...args) => {
         if (

@@ -1,4 +1,4 @@
-import { TestBed } from "@angular/core/testing";
+import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { provideRouter, Router } from "@angular/router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workspace, actions } from "./workspace";
@@ -7,6 +7,13 @@ import { Backend } from "./backend.service";
 import { Config, Resource } from "./resource";
 import { useDeploymentApi, useDeploymentDomain } from "./resource-address";
 import { statusRegionDelay } from "./status-region";
+import { By } from "@angular/platform-browser";
+import { ResourceDialog } from "./resource-dialog";
+import { defined } from "../testing/defined";
+import { deferred } from "../testing/deferred";
+import { host } from "../testing/host";
+import { instance, instances } from "../testing/instance";
+import { testConfig } from "../testing/config";
 const folder: Resource = {
   "@id": "home",
   resourceType: "folder",
@@ -19,12 +26,12 @@ const template: Resource = {
   "schema:name": "A template",
   currentUserPermissions: { capabilities: ["readResource"] },
 };
-const config = {
+const config = testConfig({
   resourceRestAPI: "https://api.example",
   templateDesignerFrontend: "https://designer.example",
   workspaceFrontend: "https://workspace.example",
   openViewBase: "https://openview.example",
-} as Config;
+});
 describe("Angular Workspace", () => {
   afterEach(() => vi.unstubAllGlobals());
   let api: {
@@ -103,7 +110,7 @@ describe("Angular Workspace", () => {
     f.componentInstance.selected.set(resource);
     f.detectChanges();
     const bylines = () =>
-      [...(f.nativeElement as HTMLElement).querySelectorAll(".information dd small")]
+      [...host(f).querySelectorAll(".information dd small")]
         .map((el) => el.textContent?.trim());
     expect(bylines()).toEqual(["by you", "by Same Name"]);
     f.componentInstance.selected.set({
@@ -128,7 +135,7 @@ describe("Angular Workspace", () => {
     ]) {
       f.componentInstance.selected.set({ ...template, ownedBy, ownedByUserName });
       f.detectChanges();
-      const label = [...(f.nativeElement as HTMLElement).querySelectorAll(".information dt")]
+      const label = [...host(f).querySelectorAll(".information dt")]
         .find((el) => el.textContent?.trim() === "Owner");
       expect(label?.nextElementSibling?.textContent?.trim()).toBe(expected);
     }
@@ -138,24 +145,20 @@ describe("Angular Workspace", () => {
     const stamp = new Date(f.componentInstance.now() - 180_000).toISOString();
     f.componentInstance.rows.set([{ ...template, "pav:lastUpdatedOn": stamp }]);
     f.detectChanges();
-    const table: HTMLTableElement = f.nativeElement.querySelector("table");
+    const table = defined(host(f).querySelector("table"), "listing table");
     expect(
       [...table.querySelectorAll("th")].map((th) => th.textContent?.trim()),
     ).toEqual(["Name", "Last modified", "Actions"]);
-    const time = table.querySelector("time")!;
+    const time = defined(table.querySelector("time"), "modified time");
     expect(time.textContent?.trim()).toBe("3 minutes ago");
     expect(time.getAttribute("datetime")).toBe(stamp);
     expect(time.getAttribute("data-cedar-help")).toBe(stamp);
     const navigate = vi.spyOn(TestBed.inject(Router), "navigate");
-    table
-      .querySelectorAll("th button")[1]
+    defined(table.querySelectorAll("th button")[1], "second sort button")
       .dispatchEvent(new MouseEvent("click"));
-    expect(navigate).toHaveBeenCalledWith(
-      [],
-      expect.objectContaining({
-        queryParams: expect.objectContaining({ sort: "lastUpdatedOnTS" }),
-      }),
-    );
+    // Vitest types a matcher as `any`, so the spec holds it as `unknown` before placing it in an object.
+    const sorted: unknown = expect.objectContaining({ sort: "lastUpdatedOnTS" });
+    expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: sorted }));
   });
   it("lists version and status after Last modified, blank for instances and folders", async () => {
     const f = await render();
@@ -167,13 +170,13 @@ describe("Angular Workspace", () => {
       { ...folder, "@id": "f" },
     ]);
     f.detectChanges();
-    const table: HTMLTableElement = f.nativeElement.querySelector("table");
+    const table = defined(host(f).querySelector("table"), "listing table");
     expect(
       [...table.querySelectorAll("th")].map((th) => th.textContent?.trim()),
     ).toEqual(["Name", "Last modified", "Version", "Actions"]);
     expect(
       [...table.querySelectorAll("tbody tr")].map((tr) =>
-        tr.querySelectorAll("td")[2].textContent?.replace(/\s+/g, " ").trim(),
+        tr.querySelectorAll("td")[2]?.textContent?.replace(/\s+/g, " ").trim(),
       ),
     ).toEqual(["1.2.0 · Published", "Unversioned · —", "", ""]);
     // The grid shows version and status on each card instead.
@@ -182,12 +185,12 @@ describe("Angular Workspace", () => {
     expect(
       [...table.querySelectorAll("th")].map((th) => th.textContent?.trim()),
     ).toEqual(["Name", "Last modified", "Actions"]);
-    expect(table.querySelector("tbody tr")!.querySelectorAll("td").length).toBe(3);
+    expect(defined(table.querySelector("tbody tr"), "first row").querySelectorAll("td").length).toBe(3);
   });
   it("renders the table and destinations with empty information until selection", async () => {
     vi.stubGlobal("innerWidth", 1440);
     const f = await render();
-    const el = f.nativeElement as HTMLElement;
+    const el = host(f);
     expect(el.querySelectorAll("table").length).toBe(1);
     expect(el.querySelectorAll(".destinations a").length).toBe(4);
     expect(
@@ -202,7 +205,7 @@ describe("Angular Workspace", () => {
     await f.whenStable();
     f.detectChanges();
     expect(f.componentInstance.selected()).toBeUndefined();
-    expect(el.querySelector(".information h1")).toBeNull();
+    expect(el.querySelector(".information h2")).toBeNull();
     expect(el.textContent).not.toMatch(/Categories|Tile view|Filter by type/);
   });
   it.each(["folder", "instance", "template", "element", "field"] as const)(
@@ -215,19 +218,20 @@ describe("Angular Workspace", () => {
       f.componentInstance.tab = "version";
       await f.componentInstance.select(r);
       f.detectChanges();
-      const tabs = [
-        ...f.nativeElement.querySelectorAll('[role="tab"]'),
-      ] as HTMLElement[];
+      const tabs = [...host(f).querySelectorAll('[role="tab"]')].map((tab) =>
+        instance(tab, HTMLElement, "tab"),
+      );
       expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(
         resourceType === "folder" || resourceType === "instance"
           ? ["Details"]
           : ["Details", "Version"],
       );
-      expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+      expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
       if (tabs.length === 2) {
-        tabs[1].click();
+        const versionTab = defined(tabs[1], "Version tab");
+        versionTab.click();
         f.detectChanges();
-        expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+        expect(versionTab.getAttribute("aria-selected")).toBe("true");
       }
     },
   );
@@ -240,11 +244,14 @@ describe("Angular Workspace", () => {
         : folder,
     }));
     const f = await render();
-    const el = f.nativeElement as HTMLElement;
+    const el = host(f);
     const button = (label: string) =>
-      [...el.querySelectorAll<HTMLButtonElement>(".paging button")].find(
-        (b) => b.textContent?.trim() === label,
-      )!;
+      defined(
+        instances(el.querySelectorAll(".paging button"), HTMLButtonElement, "paging button").find(
+          (b) => b.textContent?.trim() === label,
+        ),
+        `${label} button`,
+      );
     button("Next").focus();
     f.componentInstance.page(1);
     await vi.waitFor(() => {
@@ -258,30 +265,30 @@ describe("Angular Workspace", () => {
   it("hydrates Populate from the report even when listings omit available actions", async () => {
     const f = await render();
     expect(
-      f.nativeElement.querySelector('[aria-label="Populate template"]'),
+      host(f).querySelector('[aria-label="Populate template"]'),
     ).not.toBeNull();
     expect(api.report).toHaveBeenCalledWith(template, expect.any(AbortSignal));
   });
   it("keeps the table while navigation and information panels collapse independently", async () => {
     vi.stubGlobal("innerWidth", 1440);
     const f = await render();
-    (
-      f.nativeElement.querySelector(
-        '[aria-label="Collapse navigation"]',
-      ) as HTMLElement
+    instance(
+      host(f).querySelector('[aria-label="Collapse navigation"]'),
+      HTMLElement,
+      "Collapse navigation control",
     ).click();
     f.detectChanges();
-    expect(f.nativeElement.querySelector(".destinations")).toBeNull();
-    expect(f.nativeElement.querySelector("table")).not.toBeNull();
-    (
-      f.nativeElement.querySelector(
-        '[aria-label="Collapse information"]',
-      ) as HTMLElement
+    expect(host(f).querySelector(".destinations")).toBeNull();
+    expect(host(f).querySelector("table")).not.toBeNull();
+    instance(
+      host(f).querySelector('[aria-label="Collapse information"]'),
+      HTMLElement,
+      "Collapse information control",
     ).click();
     f.detectChanges();
-    expect(f.nativeElement.querySelector("[role=tablist]")).toBeNull();
+    expect(host(f).querySelector("[role=tablist]")).toBeNull();
     expect(
-      f.nativeElement.querySelector('[aria-label="Expand navigation"]'),
+      host(f).querySelector('[aria-label="Expand navigation"]'),
     ).not.toBeNull();
   });
   it("keeps row selection from disabling New Folder in the current folder", async () => {
@@ -289,21 +296,21 @@ describe("Angular Workspace", () => {
     await f.componentInstance.select(template);
     f.detectChanges();
     expect(f.componentInstance.currentFolder()).toEqual(folder);
-    expect(f.nativeElement.querySelector(".new-menu button").disabled).toBe(
-      false,
-    );
+    expect(
+      instance(host(f).querySelector(".new-menu button"), HTMLButtonElement, "New button").disabled,
+    ).toBe(false);
   });
   it("ignores late detail responses when a newer item is selected", async () => {
     const f = await render();
-    let resolve!: (value: unknown) => void;
+    const report = deferred<{ data: Resource }>();
     api.report
-      .mockReturnValueOnce(new Promise((r) => (resolve = r)))
+      .mockReturnValueOnce(report.promise)
       .mockResolvedValueOnce({
         data: { ...template, "@id": "newer", "schema:name": "Newer" },
       });
     const old = f.componentInstance.select(template);
     await f.componentInstance.select({ ...template, "@id": "newer" });
-    resolve({ data: template });
+    report.resolve({ data: template });
     await old;
     expect(f.componentInstance.selected()?.["@id"]).toBe("newer");
   });
@@ -313,6 +320,37 @@ describe("Angular Workspace", () => {
     expect(f.componentInstance.rows()).toEqual([template]);
     expect(f.componentInstance.error()).toBe("");
   });
+  // Back and Forward can show another folder while a dialog is open, as they still work beside a
+  // modal dialog. A new folder goes where its dialog was opened.
+  it("creates a new folder in the folder shown when its dialog opened", async () => {
+    const f = await render();
+    const workspace = f.componentInstance;
+    const menu = instance(host(f).querySelector(".new-menu"), HTMLDetailsElement, "New menu");
+    menu.open = true;
+    const item = instance(menu.querySelector("nav button"), HTMLButtonElement, "New folder item");
+    item.focus();
+    workspace.openNew("new-folder");
+    // Closing the menu hides the item, so New holds focus for the dialog to return it to.
+    expect(document.activeElement).toBe(menu.querySelector("summary"));
+    expect(menu.open).toBe(false);
+    // This environment has no modal dialogs.
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = true;
+      },
+    });
+    try {
+      f.detectChanges();
+      workspace.folder = "elsewhere";
+      f.detectChanges();
+      const dialog = f.debugElement.query(By.directive(ResourceDialog));
+      expect(instance(dialog.componentInstance, ResourceDialog, "Resource dialog").folder).toBe("home");
+    } finally {
+      f.destroy();
+      Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    }
+  });
   it("opens Permissions without changing the workspace route or its selected listing", async () => {
     const f = await render();
     const before = window.location.href;
@@ -321,6 +359,7 @@ describe("Angular Workspace", () => {
     expect(f.componentInstance.dialog()).toEqual({
       action: "permissions",
       resource: template,
+      folder: f.componentInstance.folder,
     });
     expect(window.location.href).toBe(before);
     expect(f.componentInstance.rows()).toBe(rows);
@@ -341,9 +380,7 @@ describe("Angular Workspace", () => {
             : folder,
       }));
       const f = await render();
-      const link = (f.nativeElement as HTMLElement).querySelector(
-        'a[href^="https://openview.example/"]',
-      );
+      const link = host(f).querySelector('a[href^="https://openview.example/"]');
       expect(link !== null).toBe(offered);
       expect(
         actions(listed, TestBed.inject(I18n)).find((a) => a.id === "openview")
@@ -412,8 +449,8 @@ describe("Angular Workspace", () => {
       isOpen: true,
     };
     const closedFolder: Resource = { ...openFolder, isOpen: false };
-    const headings = (f: { nativeElement: HTMLElement }) =>
-      [...f.nativeElement.querySelectorAll(".info-section .description-heading")].map(
+    const headings = (f: ComponentFixture<Workspace>) =>
+      [...host(f).querySelectorAll(".info-section .description-heading")].map(
         (h) => h.textContent?.trim(),
       );
     const cases: [string, Resource, boolean][] = [
@@ -441,12 +478,12 @@ describe("Angular Workspace", () => {
           return;
         }
         expect(shown[shown.indexOf("Identifier") + 1]).toBe("OpenView");
-        const link = (f.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(".open-view a")!;
+        const link = instance(host(f).querySelector(".open-view a"), HTMLAnchorElement, "OpenView link");
         // The compact typed address, not the full IRI.
         expect(link.getAttribute("href")).toBe(`https://openview.example/templates/${uuid}`);
         expect(link.textContent?.trim()).toBe(link.getAttribute("href"));
         expect(link.target).toBe("_blank");
-        expect(link.rel).toBe("noopener");
+        expect(link.rel).toBe("noopener noreferrer");
       });
     }
     it("is absent where the deployment does not run OpenView", async () => {
@@ -464,9 +501,11 @@ describe("Angular Workspace", () => {
         const f = await render();
         f.componentInstance.selected.set({ ...artifact, isOpen: true, pathInfo: [folder, artifact] });
         f.detectChanges();
-        const copy = (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-          ".open-view .copy-icon",
-        )!;
+        const copy = instance(
+          host(f).querySelector(".open-view .copy-icon"),
+          HTMLButtonElement,
+          "copy button",
+        );
         expect(copy.getAttribute("aria-label")).toBe("Copy OpenView link");
         copy.click();
         await vi.waitFor(() =>
@@ -474,7 +513,7 @@ describe("Angular Workspace", () => {
         );
         expect(writeText).toHaveBeenCalledWith(`https://openview.example/templates/${uuid}`);
       } finally {
-        delete (navigator as { clipboard?: unknown }).clipboard;
+        Reflect.deleteProperty(navigator, "clipboard");
       }
     });
   });
@@ -484,7 +523,9 @@ describe("Angular Workspace", () => {
     const actionLabels = (el: HTMLElement) =>
       [...el.querySelectorAll(".detail-action")].map((a) => a.getAttribute("aria-label"));
     const folderQuery = (a: Element | null) =>
-      new URL(a!.getAttribute("href")!, "https://workspace.example").searchParams.get("folderId");
+      new URL(defined(a?.getAttribute("href"), "link address"), "https://workspace.example").searchParams.get(
+        "folderId",
+      );
     it("previews each artifact the user may read, and none they may not", async () => {
       const f = await render();
       const source: Resource = { ...template, "@id": "source", "schema:name": "Source" };
@@ -499,9 +540,9 @@ describe("Angular Workspace", () => {
       };
       f.componentInstance.selected.set(selected);
       f.detectChanges();
-      const el = f.nativeElement as HTMLElement;
+      const el = host(f);
       expect(actionLabels(el)).toEqual(["Open location", "Preview Source", "Preview A template"]);
-      el.querySelector<HTMLButtonElement>('[aria-label="Preview Source"]')!.click();
+      instance(el.querySelector('[aria-label="Preview Source"]'), HTMLButtonElement, "Preview Source button").click();
       expect(f.componentInstance.preview()).toBe(source);
       f.componentInstance.preview.set(null);
       f.componentInstance.tab = "version";
@@ -515,7 +556,7 @@ describe("Angular Workspace", () => {
       const child: Resource = { ...folder, "@id": "child", "schema:name": "Child" };
       f.componentInstance.selected.set({ ...child, pathInfo: [folder, child] });
       f.detectChanges();
-      const el = f.nativeElement as HTMLElement;
+      const el = host(f);
       expect(actionLabels(el)).toEqual(["Open location", "Open folder"]);
       expect(folderQuery(el.querySelector('[aria-label="Open location"]'))).toBe("home");
       expect(folderQuery(el.querySelector('[aria-label="Open folder"]'))).toBe("child");
@@ -529,14 +570,55 @@ describe("Angular Workspace", () => {
       const selected: Resource = { ...template, isOpen: true, pathInfo: [folder, template] };
       f.componentInstance.selected.set(selected);
       f.detectChanges();
-      const link = (f.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
-        ".open-view .detail-action",
-      )!;
+      const link = instance(
+        host(f).querySelector(".open-view .detail-action"),
+        HTMLAnchorElement,
+        "Open in OpenView link",
+      );
       expect(link.getAttribute("aria-label")).toBe("Open in OpenView");
       expect(link.querySelector("svg")?.getAttribute("data-cedar-icon")).toBe("external");
       expect(link.getAttribute("href")).toBe(f.componentInstance.openView(selected));
       expect(link.target).toBe("_blank");
-      expect(link.rel).toBe("noopener");
+      expect(link.rel).toBe("noopener noreferrer");
+    });
+    it("opens OpenView from the menu with neither opener nor referrer", async () => {
+      const f = await render();
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      try {
+        const selected: Resource = { ...template, isOpen: true, pathInfo: [folder, template] };
+        await f.componentInstance.act("openview", selected);
+        expect(open).toHaveBeenCalledWith(
+          f.componentInstance.openView(selected),
+          "_blank",
+          "noopener,noreferrer",
+        );
+      } finally {
+        open.mockRestore();
+      }
+    });
+    it.each([
+      ["https://doi.org/10.1234/abc", "https://doi.org/10.1234/abc"],
+      ["10.1234/abc", null],
+      ["/logout", null],
+      ["mailto:someone@example.org", null],
+      ["javascript:alert(1)", null],
+    ])("links the DOI %s only when it is a web address", async (doi, href) => {
+      const f = await render();
+      f.componentInstance.selected.set({ ...template, doi, pathInfo: [folder, template] });
+      f.detectChanges();
+      const section = [...host(f).querySelectorAll(".info-section")].find(
+        (s) => s.querySelector(".description-heading")?.textContent?.trim() === "DOI",
+      );
+      expect(section?.textContent).toContain(doi);
+      const link = section?.querySelector("a");
+      if (href === null) {
+        expect(link).toBeNull();
+        return;
+      }
+      const anchor = instance(link, HTMLAnchorElement, "DOI link");
+      expect(anchor.getAttribute("href")).toBe(href);
+      expect(anchor.target).toBe("_blank");
+      expect(anchor.rel).toBe("noopener noreferrer");
     });
   });
   it("exposes the artifact action set and gates it using the server capabilities", () => {
@@ -572,7 +654,6 @@ describe("Angular Workspace", () => {
   ] as const) {
     for (const editable of [false, true]) {
       it(`renders applicable menu actions for ${editable ? "editable" : "read-only"} ${resourceType} resources`, async () => {
-        vi.stubGlobal("dataciteEnabled", true);
         vi.stubGlobal("makeOpenEnabled", true);
         const f = await render();
         const resource: Resource = {
@@ -599,18 +680,14 @@ describe("Angular Workspace", () => {
         api.report.mockResolvedValue({ data: resource });
         f.componentInstance.rows.set([resource]);
         f.detectChanges();
-        (
-          f.nativeElement.querySelector(
-            '[aria-label="Actions for A template"]',
-          ) as HTMLButtonElement
+        instance(
+          host(f).querySelector('[aria-label="Actions for A template"]'),
+          HTMLButtonElement,
+          "actions button",
         ).click();
         await f.whenStable();
         f.detectChanges();
-        const buttons = [
-          ...(
-            f.nativeElement as HTMLElement
-          ).querySelectorAll<HTMLButtonElement>(".resource-menu button"),
-        ];
+        const buttons = instances(host(f).querySelectorAll(".resource-menu button"), HTMLButtonElement, "menu item");
         expect(buttons.map((b) => b.textContent?.trim())).toEqual([
           ...(resourceType === "template" ? ["Populate"] : []),
           "Open",
@@ -627,7 +704,10 @@ describe("Angular Workspace", () => {
           "Open in OpenView",
         ]);
         const disabled = (name: string) =>
-          buttons.find((b) => b.textContent?.trim() === name)!.disabled;
+          defined(
+            buttons.find((b) => b.textContent?.trim() === name),
+            `${name} item`,
+          ).disabled;
         expect(disabled("Permissions…")).toBe(false);
         if (resourceType !== "folder") expect(disabled("Copy")).toBe(!editable);
         if (resourceType === "template")
@@ -655,19 +735,20 @@ describe("Angular Workspace", () => {
         },
       },
     });
-    (
-      f.nativeElement.querySelector(
-        '[aria-label="Actions for A template"]',
-      ) as HTMLButtonElement
+    instance(
+      host(f).querySelector('[aria-label="Actions for A template"]'),
+      HTMLButtonElement,
+      "actions button",
     ).click();
     await f.whenStable();
     f.detectChanges();
     const button = (label: string) =>
-      [
-        ...(f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
-          ".resource-menu button",
+      defined(
+        instances(host(f).querySelectorAll(".resource-menu button"), HTMLButtonElement, "menu item").find(
+          (b) => b.textContent?.trim() === label,
         ),
-      ].find((b) => b.textContent?.trim() === label)!;
+        `${label} item`,
+      );
     expect(button("Create Draft").disabled).toBe(false);
     for (const label of [
       "Publish",
@@ -678,27 +759,35 @@ describe("Angular Workspace", () => {
       expect(button(label).disabled).toBe(true);
     window.dispatchEvent(new Event("resize"));
     f.detectChanges();
-    expect(f.nativeElement.querySelector(".resource-menu")).toBeNull();
+    expect(host(f).querySelector(".resource-menu")).toBeNull();
   });
   it("closes the artifact menu when focus leaves it and its button, and only then", async () => {
     const f = await render();
-    const el = f.nativeElement as HTMLElement;
-    const trigger = el.querySelector<HTMLButtonElement>(
-      '[aria-label="Actions for A template"]',
-    )!;
+    const el = host(f);
+    const trigger = instance(
+      el.querySelector('[aria-label="Actions for A template"]'),
+      HTMLButtonElement,
+      "actions button",
+    );
     trigger.click();
     await f.whenStable();
     f.detectChanges();
-    const items = [...el.querySelectorAll<HTMLButtonElement>(".resource-menu button")];
+    const items = [...el.querySelectorAll(".resource-menu button")];
     const leave = (from: Element, to: Element | null) => {
       from.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to }));
       f.detectChanges();
     };
-    leave(items[0], items[1]);
-    leave(items[1], trigger);
-    leave(items[1], null);
+    const firstItem = defined(items[0], "first menu item");
+    const secondItem = defined(items[1], "second menu item");
+    leave(firstItem, secondItem);
+    leave(secondItem, trigger);
+    leave(secondItem, null);
     expect(el.querySelector(".resource-menu")).not.toBeNull();
-    const outside = el.querySelector<HTMLButtonElement>('[aria-label="Refresh workspace"]')!;
+    const outside = instance(
+      el.querySelector('[aria-label="Refresh workspace"]'),
+      HTMLButtonElement,
+      "Refresh button",
+    );
     outside.focus();
     leave(trigger, outside);
     expect(el.querySelector(".resource-menu")).toBeNull();
@@ -706,13 +795,19 @@ describe("Angular Workspace", () => {
   });
   it("closes the header menus and the New menu when focus leaves them", async () => {
     const f = await render();
-    const el = f.nativeElement as HTMLElement;
-    const outside = el.querySelector<HTMLButtonElement>('[aria-label="Refresh workspace"]')!;
-    const menus = [...el.querySelectorAll<HTMLDetailsElement>(".header-menu, .new-menu")];
+    const el = host(f);
+    const outside = instance(
+      el.querySelector('[aria-label="Refresh workspace"]'),
+      HTMLButtonElement,
+      "Refresh button",
+    );
+    const menus = instances(el.querySelectorAll(".header-menu, .new-menu"), HTMLDetailsElement, "menu");
     expect(menus).toHaveLength(3);
     for (const menu of menus) {
       menu.open = true;
-      const [first, second] = menu.querySelectorAll("nav a, nav button");
+      const [firstLink, secondLink] = menu.querySelectorAll("nav a, nav button");
+      const first = defined(firstLink, "first menu link");
+      const second = defined(secondLink, "second menu link");
       first.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: second }));
       expect(menu.open).toBe(true);
       second.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }));
@@ -733,8 +828,8 @@ describe("Angular Workspace", () => {
           f.componentInstance.grid.set(!list);
           f.componentInstance.rows.set(items);
           f.detectChanges();
-          const el = f.nativeElement as HTMLElement;
-          const rows = () => [...el.querySelectorAll<HTMLElement>(".explorer-item")];
+          const el = host(f);
+          const rows = () => instances(el.querySelectorAll(".explorer-item"), HTMLElement, "row");
           const stops = () => {
             f.detectChanges();
             return rows()
@@ -745,7 +840,7 @@ describe("Angular Workspace", () => {
         }
         it("is a multi-selectable grid whose rows each state their selection", async () => {
           const { f, el, rows } = await listed();
-          const table = el.querySelector(".table-scroll table")!;
+          const table = defined(el.querySelector(".table-scroll table"), "listing table");
           expect(table.getAttribute("role")).toBe("grid");
           expect(table.getAttribute("aria-multiselectable")).toBe("true");
           expect(rows().map((row) => row.getAttribute("role"))).toEqual(["row", "row", "row"]);
@@ -762,8 +857,9 @@ describe("Angular Workspace", () => {
           expect(stops()).toEqual(["a"]);
           expect(rows().map((row) => row.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
           const controls = (row: HTMLElement) =>
-            [...row.querySelectorAll<HTMLElement>("a, button")].map((control) => control.getAttribute("tabindex"));
-          const [first, ...others] = rows().map(controls);
+            [...row.querySelectorAll("a, button")].map((control) => control.getAttribute("tabindex"));
+          const [firstControls, ...others] = rows().map(controls);
+          const first = defined(firstControls, "first row controls");
           expect(first.length).toBeGreaterThan(0);
           expect(first.every((tabindex) => tabindex === null)).toBe(true);
           for (const other of others) {
@@ -773,21 +869,23 @@ describe("Angular Workspace", () => {
         });
         it("moves the stop to the row that takes focus, itself or in one of its controls", async () => {
           const { rows, stops } = await listed();
-          rows()[1].dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          defined(rows()[1], "second row").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
           expect(stops()).toEqual(["b"]);
-          rows()[2].querySelector("button")!.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          defined(defined(rows()[2], "third row").querySelector("button"), "third row's button").dispatchEvent(
+            new FocusEvent("focusin", { bubbles: true }),
+          );
           expect(stops()).toEqual(["c"]);
         });
         it("starts at the first selected row until a row has held focus", async () => {
           const { f, rows, stops } = await listed();
           f.componentInstance.setSelection(["c", "b"]);
           expect(stops()).toEqual(["b"]);
-          rows()[0].dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          defined(rows()[0], "first row").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
           expect(stops()).toEqual(["a"]);
         });
         it("falls back when the row that held focus is no longer listed", async () => {
           const { f, rows, stops } = await listed();
-          rows()[2].dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          defined(rows()[2], "third row").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
           expect(stops()).toEqual(["c"]);
           f.componentInstance.rows.set(items.slice(0, 2));
           expect(stops()).toEqual(["a"]);
@@ -806,11 +904,11 @@ describe("Angular Workspace", () => {
     );
     afterEach(() => {
       vi.useRealTimers();
-      delete (navigator as { clipboard?: unknown }).clipboard;
+      Reflect.deleteProperty(navigator, "clipboard");
     });
     async function copied() {
       const f = await render();
-      const el = f.nativeElement as HTMLElement;
+      const el = host(f);
       // The status region holds no text until it has been in the page for its delay.
       await new Promise((settled) => setTimeout(settled, 2 * statusRegionDelay));
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -818,7 +916,7 @@ describe("Angular Workspace", () => {
         f.detectChanges();
         return {
           toast: el.querySelector(".toast")?.textContent?.trim() ?? null,
-          said: el.querySelector("cedar-toast [role=status]")!.textContent,
+          said: defined(el.querySelector("cedar-toast [role=status]"), "status region").textContent,
         };
       };
       const copy = () => f.componentInstance.copyLink("https://workspace.example/a");

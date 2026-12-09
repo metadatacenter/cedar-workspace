@@ -4,6 +4,8 @@ import { Backend, HttpError } from "./backend.service";
 import { ResourceDialog } from "./resource-dialog";
 import { resource } from "./testing/workspace-fixture";
 import { useDeploymentDomain } from "./resource-address";
+import { defined } from "../testing/defined";
+import { jsonObject } from "../testing/json-object";
 
 // The deployment's base is module state that outlives a test.
 afterEach(() => useDeploymentDomain(null));
@@ -60,18 +62,26 @@ function actionRig(action: string) {
     "pav:version": "1.0.0",
     "bibo:status": action === "draft" ? "bibo:published" : "bibo:draft",
   };
-  const world = {
-    stored: null as Record<string, unknown> | null,
+  const world: {
+    stored: Record<string, unknown> | null;
+    published: boolean;
+    lookup: number | null;
+    lost: boolean;
+    commit: boolean;
+    refuse: number | null;
+  } = {
+    stored: null,
     published: false,
-    lookup: null as number | null,
+    lookup: null,
     lost: true,
     commit: true,
-    refuse: null as number | null,
+    refuse: null,
   };
   const home = {
     ...resource("home", "folder"),
     currentUserPermissions: { capabilities: ["copyIntoFolder"] },
   };
+  const elsewhere = { ...home, ...resource("elsewhere", "folder"), currentUserPermissions: home.currentUserPermissions };
   const write = (record: Record<string, unknown>) => {
     if (world.stored) throw new HttpError(world.refuse ?? 412, "Taken");
     if (world.commit) world.stored = record;
@@ -79,15 +89,21 @@ function actionRig(action: string) {
     return { data: record };
   };
   const request = vi.fn(async (path: string, method = "GET", body?: Record<string, unknown>) => {
-    if (method === "PUT" && path.startsWith("/folders/"))
+    if (method === "PUT" && path.startsWith("/folders/")) {
+      const folder = defined(body, "new folder");
       return write({
-        "@id": body!["@id"],
-        pathInfo: [{ "@id": "root" }, { "@id": body!["folderId"] }, { "@id": body!["@id"] }],
+        "@id": folder["@id"],
+        pathInfo: [{ "@id": "root" }, { "@id": folder["folderId"] }, { "@id": folder["@id"] }],
       });
-    if (path === "/command/copy-artifact-to-folder")
-      return write({ "@id": body!["copyId"], "pav:derivedFrom": body!["@id"] });
-    if (path === "/command/create-draft-artifact")
-      return write({ "@id": body!["draftId"], "pav:previousVersion": body!["@id"] });
+    }
+    if (path === "/command/copy-artifact-to-folder") {
+      const copy = defined(body, "copy command");
+      return write({ "@id": copy["copyId"], "pav:derivedFrom": copy["@id"] });
+    }
+    if (path === "/command/create-draft-artifact") {
+      const draft = defined(body, "draft command");
+      return write({ "@id": draft["draftId"], "pav:previousVersion": draft["@id"] });
+    }
     if (method === "PATCH" && path.endsWith("/publication")) {
       if (world.published) throw new HttpError(400, "Already published");
       if (world.commit) world.published = true;
@@ -97,6 +113,7 @@ function actionRig(action: string) {
     if (path.includes("/contents"))
       return { data: { resources: [], totalCount: 0, pathInfo: [home] } };
     if (path === "/folders/home") return { data: home };
+    if (path === "/folders/elsewhere") return { data: elsewhere };
     if (world.lookup) throw new HttpError(world.lookup, "Refused");
     if (path === "/templates/item")
       return {
@@ -106,7 +123,10 @@ function actionRig(action: string) {
           "pav:version": world.published ? "1.0.0" : source["pav:version"],
         },
       };
-    if (!world.stored || !path.endsWith(String(world.stored["@id"]).split("/").at(-1)!))
+    if (
+      !world.stored ||
+      !path.endsWith(defined(String(world.stored["@id"]).split("/").at(-1), "stored identity key"))
+    )
       throw new HttpError(404, "Not found");
     return { data: structuredClone(world.stored) };
   });
@@ -117,7 +137,7 @@ function actionRig(action: string) {
         useValue: {
           path: Backend.prototype.path,
           request,
-          snapshot: vi.fn(),
+          snapshot: vi.fn().mockResolvedValue({ data: source, etag: '"1"' }),
           report: vi.fn(),
           config: { resourceRestAPI: "https://resource.example" },
           userId: "owner",
@@ -145,11 +165,11 @@ function actionRig(action: string) {
 }
 
 const creating = ["new-folder", "copy", "draft"];
-const minted = {
+const minted: Record<string, RegExp> = {
   "new-folder": /^https:\/\/repo\.example\/folders\/[0-9a-f-]{36}$/,
   copy: /^https:\/\/repo\.example\/templates\/[0-9a-f-]{36}$/,
   draft: /^https:\/\/repo\.example\/templates\/[0-9a-f-]{36}$/,
-} as Record<string, RegExp>;
+};
 
 describe("dialog actions settled by a lookup", () => {
   afterEach(() => sessionStorage.clear());
@@ -179,7 +199,7 @@ describe("dialog actions settled by a lookup", () => {
       expect(host.reloadRequired()).toBe(true);
       await host.submit();
       expect(m.sent()).toHaveLength(1);
-      if (action !== "publish") expect(m.sent()[0]).toMatch(minted[action]);
+      if (action !== "publish") expect(m.sent()[0]).toMatch(defined(minted[action], "minted pattern"));
       await host.settle();
       expect(saved).toHaveBeenCalledOnce();
       expect(m.sent()).toHaveLength(1);
@@ -232,6 +252,19 @@ describe("dialog actions settled by a lookup", () => {
         host.ngOnDestroy();
       });
   }
+
+  it("publish: a lookup that finds the item gone says so", async () => {
+    const m = actionRig("publish");
+    const host = await m.open();
+    await host.submit();
+    m.world.lookup = 404;
+    await host.settle();
+    expect(host.error()).toBe("This item no longer exists.");
+    expect(host.inspectionRequired()).toBe(true);
+    await host.submit();
+    expect(m.sent()).toHaveLength(1);
+    host.ngOnDestroy();
+  });
 
   for (const action of creating)
     for (const status of [412, 428]) {
@@ -309,7 +342,7 @@ describe("dialog actions settled by a lookup", () => {
       const m = actionRig(action);
       const first = await m.open();
       m.world.commit = false;
-      const server = m.request.getMockImplementation()!;
+      const server = defined(m.request.getMockImplementation(), "server");
       m.request.mockImplementation((path, method, body) =>
         method === "PUT" || method === "PATCH" && String(path).endsWith("/publication") || String(path).startsWith("/command/")
           ? new Promise(() => {})
@@ -343,7 +376,9 @@ describe("dialog actions settled by a lookup", () => {
     draft: "Only the owner of this artifact can create a draft of it.",
   };
   const retained = () =>
-    Object.keys(sessionStorage).map((key) => JSON.parse(sessionStorage.getItem(key)!));
+    Object.keys(sessionStorage).map((key) =>
+      jsonObject(JSON.parse(defined(sessionStorage.getItem(key), "retained entry")), "retained entry"),
+    );
   for (const action of ["publish", "draft"]) {
     it(`${action}: a refusal to anyone but the owner keeps nothing and offers no Retry`, async () => {
       const m = actionRig(action);
@@ -371,7 +406,7 @@ describe("dialog actions settled by a lookup", () => {
       expect(saved).toHaveBeenCalledOnce();
       expect(m.sent()).toHaveLength(2);
       if (action === "draft") {
-        expect(m.sent()[1]).toMatch(minted.draft);
+        expect(m.sent()[1]).toMatch(defined(minted.draft, "draft pattern"));
         expect(m.sent()[1]).not.toBe(m.sent()[0]);
       }
       expect(retained()).toEqual([]);
@@ -451,7 +486,10 @@ describe("dialog actions settled by a lookup", () => {
     await first.submit();
     first.ngOnDestroy();
     const [key] = Object.keys(sessionStorage);
-    const entry = JSON.parse(sessionStorage.getItem(key)!);
+    const entry = jsonObject(
+      JSON.parse(defined(sessionStorage.getItem(defined(key, "storage key")), "stored entry")),
+      "stored entry",
+    );
     for (const scope of [
       ["https://resource.example", "someone-else", "copy", "item", "home"],
       ["https://resource.example", "owner", "copy", "other-item", "home"],
@@ -465,5 +503,56 @@ describe("dialog actions settled by a lookup", () => {
       expect(next.inspectionRequired()).toBe(false);
       next.ngOnDestroy();
     }
+  });
+
+  it("copy: an unknown outcome holds the dialog at the destination it went to", async () => {
+    const m = actionRig("copy");
+    const host = await m.open();
+    m.world.commit = false;
+    await host.submit();
+    expect(host.inspectionRequired()).toBe(true);
+    m.request.mockClear();
+    await host.browse("elsewhere");
+    expect(host.target).toBe("home");
+    expect(m.request).not.toHaveBeenCalled();
+    // Settling there keeps the entry there, so a later attempt cannot carry it to another folder.
+    await host.settle();
+    expect(host.reloadRequired()).toBe(false);
+    expect(Object.keys(sessionStorage)).toEqual([
+      "cedar.action.journal:" +
+        JSON.stringify(["https://resource.example", "owner", "copy", "item", "home"]),
+    ]);
+    host.ngOnDestroy();
+  });
+
+  it("copy: a refused attempt takes up another destination's unknown outcome instead of replacing it", async () => {
+    const m = actionRig("copy");
+    const earlier = await m.open();
+    await earlier.browse("elsewhere");
+    await earlier.submit();
+    expect(earlier.inspectionRequired()).toBe(true);
+    await earlier.close();
+    const [copied] = m.sent();
+    const host = await m.open();
+    m.request.mockRejectedValueOnce(new HttpError(400, "Invalid name"));
+    await host.submit();
+    expect(host.reloadRequired()).toBe(false);
+    await host.browse("elsewhere");
+    expect(host.inspectionRequired()).toBe(true);
+    // Adopting the destination's unresolved record clears the earlier refused destination's entry.
+    expect(
+      sessionStorage.getItem(
+        "cedar.action.journal:" +
+          JSON.stringify(["https://resource.example", "owner", "copy", "item", "home"]),
+      ),
+    ).toBeNull();
+    const saved = vi.fn();
+    host.saved.subscribe(saved);
+    await host.settle();
+    expect(saved).toHaveBeenCalled();
+    // The earlier copy committed, so nothing was sent to that folder a second time.
+    expect(m.sent().filter((id) => id === copied)).toHaveLength(1);
+    expect(m.sent()).toHaveLength(2);
+    host.ngOnDestroy();
   });
 });

@@ -2,7 +2,8 @@ import { test, expect } from "./fixtures.mjs";
 const key = (id) => ({ id, key: `fixture-value-${id}`, enabled: true, description: id });
 const profile = { "@id": "owner", homeFolderId: "home", firstName: "Alex", apiKeys: [key("analysis"), key("notebook")] };
 for (const action of ["create", "regenerate", "delete"]) {
-  for (const failure of [503, "invalid", "unchanged"]) {
+  const failures = action === "delete" ? [503] : [503, "invalid", "unchanged"];
+  for (const failure of failures) {
     test(`${action} ${failure} keeps the key list and requires reload`, async ({ page, api }) => {
       let writes = 0;
       await page.route("**/api/user/users/owner", route => route.fulfill({ json: profile }));
@@ -27,3 +28,23 @@ for (const action of ["create", "regenerate", "delete"]) {
     });
   }
 }
+
+// Deleting a key removes the row whose Delete button had focus.
+test("deleting a key with the keyboard moves focus to the first control of the API keys", async ({ page, api }) => {
+  let keys = profile.apiKeys;
+  await page.route("**/api/user/users/owner", route => route.fulfill({ json: { ...profile, apiKeys: keys } }));
+  await page.route("**/api/user/users/owner/api-keys**", route => {
+    keys = keys.filter(k => k.id !== "analysis");
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/profile");
+  const article = page.getByRole("article", { name: "analysis", exact: true });
+  await article.getByRole("button", { name: "Delete", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const confirmation = page.locator("dialog.confirmation-dialog");
+  await expect(confirmation.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await confirmation.getByRole("button", { name: "Yes", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(article).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "New key description (optional)", exact: true })).toBeFocused();
+});

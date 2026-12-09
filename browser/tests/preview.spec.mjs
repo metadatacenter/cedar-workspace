@@ -370,3 +370,51 @@ for (const kind of ['template', 'element', 'field', 'instance']) {
     expect(requests.every(request => request.method === 'GET')).toBe(true);
   });
 }
+test('Tab and Shift+Tab go round the preview, through the editor, without leaving it', async ({page, api}) => {
+  const {button} = await setup(page, 'template');
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', {name:'Try out', exact:true}).click();
+  await expect(dialog.locator('section')).toHaveAttribute('aria-busy', 'false', ceeStartup);
+  const input = dialog.locator('cedar-embeddable-editor').getByRole('textbox', {name:'Specimen name', exact:true});
+  await expect(input).toBeEditable();
+  await input.evaluate(element => element.setAttribute('data-test-field', ''));
+  // Where focus is, looking through the editor's shadow root: whether it is inside the dialog, inside
+  // the editor, and on the Specimen name field, with a mark to tell each stop apart.
+  const place = () => page.evaluate(() => {
+    let element = document.activeElement;
+    while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+    let inside = false;
+    for (let node = element; node && !inside; node = node.parentNode ?? node.host) inside = node.localName === 'dialog';
+    window.__stop = (window.__stop ?? 0) + 1;
+    if (element && !element.hasAttribute('data-test-stop')) element.setAttribute('data-test-stop', String(window.__stop));
+    return {
+      inside,
+      editor: element?.getRootNode() instanceof ShadowRoot,
+      field: !!element?.hasAttribute('data-test-field'),
+      id: element?.getAttribute('data-test-stop'),
+    };
+  });
+  const back = dialog.getByRole('button', {name:'Back to preview', exact:true});
+  await back.focus();
+  const start = await place();
+  const stops = [];
+  for (let i = 0; i < 100; i++) {
+    await page.keyboard.press('Tab');
+    const stop = await place();
+    expect(stop.inside, `Tab ${i + 1} stays in the preview`).toBe(true);
+    if (stop.id === start.id) break;
+    stops.push(stop);
+  }
+  expect(stops.length).toBeLessThan(100);
+  // Tab reached the editor's field before coming round, and the last stop is inside the editor.
+  expect(stops.some(stop => stop.editor && stop.field)).toBe(true);
+  expect(stops.at(-1).editor).toBe(true);
+  // Shift+Tab from the first stop comes round to that last one.
+  await page.keyboard.press('Shift+Tab');
+  const last = await place();
+  expect(last.inside).toBe(true);
+  expect(last.id).toBe(stops.at(-1).id);
+  await page.keyboard.press('Tab');
+  expect((await place()).id).toBe(start.id);
+});

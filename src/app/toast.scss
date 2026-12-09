@@ -6,7 +6,7 @@
   z-index: var(--cedar-layer-overlay);
   right: var(--cedar-space-4);
   bottom: var(--cedar-space-4);
-  max-width: calc(100vw - 32px);
+  max-width: calc(100vw - 2 * var(--cedar-space-4));
   display: flex;
   align-items: center;
   --cedar-icon-color: var(--cedar-status-success-text);

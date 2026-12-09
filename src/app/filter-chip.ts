@@ -1,5 +1,5 @@
 import { Tooltip } from "./tooltip";
-import { Component, input, output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, input, output } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Icon } from "./icon";
 
@@ -9,6 +9,7 @@ import { Icon } from "./icon";
  */
 @Component({
   selector: "cedar-filter-chip",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Tooltip, Icon, TranslatePipe],
   template: `<span class="chip" [class.active]="active()">
     <button

@@ -24,6 +24,8 @@ import {
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { ActivatedRoute, Router } from "@angular/router";
+import { Subscription, merge } from "rxjs";
+import { NoticeRepeater } from "./notice-repeater";
 import type {
   CedarEmbeddableEditorElement,
   CeeConfig,
@@ -52,6 +54,10 @@ import {
   MetadataCreateAttempt,
   MetadataDraft,
   MetadataDraftStore,
+  StoredCeeDraft,
+  draftFingerprint,
+  draftTemplate,
+  draftUnfinished,
   metadataDraftScope,
 } from "./metadata-draft";
 
@@ -60,14 +66,28 @@ import { StatusRegion } from "./status-region";
 
 export { metadataRoute, leaveMetadata } from "./metadata-route";
 
-export function workspaceReturn(value: string | null, folder: string): string {
+export function workspaceReturn(
+  value: string | null,
+  folder: string,
+  workspaceFrontend?: string,
+): string {
   const fallback =
     "/dashboard?" + new URLSearchParams({ folderId: resourceSelector(folder) });
   if (!value) return fallback;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith("//") || trimmed.includes("\\"))
+    return fallback;
   try {
-    const url = new URL(value, location.origin);
-    return url.origin === location.origin &&
-      /^\/(dashboard\/?|)$/.test(url.pathname)
+    const url = new URL(trimmed, location.origin);
+    if (url.username || url.password) return fallback;
+    if (url.protocol !== "https:" && url.protocol !== "http:") return fallback;
+    const allowed = new Set([location.origin]);
+    if (workspaceFrontend) {
+      try {
+        allowed.add(new URL(workspaceFrontend).origin);
+      } catch {}
+    }
+    return allowed.has(url.origin) && /^\/(dashboard\/?|)$/.test(url.pathname)
       ? url.pathname + url.search + url.hash
       : fallback;
   } catch {
@@ -146,15 +166,17 @@ export function metadataFieldLabelParts(
     const properties = parent["properties"] as CeeJsonObject | undefined;
     const property = properties?.[key] as CeeJsonObject | undefined;
     if (!property) {
-      parts.push({ text: /^\d+$/.test(key) ? `#${Number(key) + 1}` : key, lang: null });
+      parts.push({
+        text: /^\d+$/.test(key) ? `#${Number(key) + 1}` : key,
+        lang: null,
+      });
       continue;
     }
     const index =
       pagesEntries(property) && entry < occurrences.length
         ? occurrences[entry++]
         : undefined;
-    const child =
-      (property["items"] as CeeJsonObject | undefined) || property;
+    const child = (property["items"] as CeeJsonObject | undefined) || property;
     const labels = (parent["_ui"] as CeeJsonObject | undefined)?.[
       "propertyLabels"
     ] as CeeJsonObject | undefined;
@@ -176,6 +198,27 @@ export function metadataFieldLabelParts(
     });
   }
   return parts;
+}
+/**
+ * Whether the template hides the field or element at `path`, or an element that holds it, from
+ * the form. A problem there cannot lead to its field, because CEE does not draw it.
+ */
+export function metadataFieldHidden(
+  template: CeeJsonObject,
+  path: readonly string[],
+): boolean {
+  let parent = template;
+  for (const key of path) {
+    const property = (parent["properties"] as CeeJsonObject | undefined)?.[
+      key
+    ] as CeeJsonObject | undefined;
+    if (!property) continue;
+    const child = (property["items"] as CeeJsonObject | undefined) || property;
+    if ((child["_ui"] as CeeJsonObject | undefined)?.["hidden"] === true)
+      return true;
+    parent = child;
+  }
+  return false;
 }
 // The minimum a repeated property declares, read where its declaring parent states it.
 function declaredMinItems(
@@ -248,6 +291,8 @@ export interface MetadataIssue {
   message: string;
   messageLanguage?: string | null;
   problem?: CeeValidationProblem;
+  /** Whether the form hides the problem's field, which the list then says beside the problem. */
+  hidden?: boolean;
   diagnostic?: string;
 }
 interface PendingMetadataUpdate {
@@ -298,8 +343,8 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   readonly checkingSave = signal(false);
   readonly canCheckSave = signal(false);
   readonly canRecheckAccess = signal(false);
-  /** The last check of a create's outcome was refused because the session has ended. */
-  readonly creationCheckRefused = signal(false);
+  /** The last check of a save's or a create's outcome was refused because the session has ended. */
+  readonly checkRefused = signal(false);
   private pendingUpdate?: PendingMetadataUpdate;
   private creation?: PendingMetadataCreation;
   readonly recoveryDraft = signal<MetadataDraft | null>(null);
@@ -323,6 +368,8 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
    */
   readonly unreadable = signal(false);
   readonly notice = signal("");
+  readonly revealNotice = signal("");
+  private readonly revealNotices = new NoticeRepeater(this.revealNotice);
   readonly state = new MetadataState();
   readonly quality = this.state.quality;
   name = "";
@@ -341,6 +388,18 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   private alive = true;
   private openingAccessRefused = false;
   private updatingAddress = false;
+  private routeSubscription?: Subscription;
+  private loadedRouteKey = "";
+  private saveWaitingKey = "";
+  private routeKey() {
+    const mode = this.route.snapshot.paramMap.get("mode") ?? "";
+    const id = this.route.snapshot.paramMap.get("id") ?? "";
+    const folder =
+      mode === "create"
+        ? (this.route.snapshot.queryParamMap.get("folderId") ?? "")
+        : "";
+    return `${mode}\0${id}\0${folder}`;
+  }
   private get cee() {
     return this.editor.nativeElement;
   }
@@ -357,6 +416,29 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     return this.i18n.t("Metadata.DefaultName", { template: this.templateName });
   }
   async ngAfterViewInit() {
+    if (this.route.paramMap && this.route.queryParamMap) {
+      this.routeSubscription = merge(
+        this.route.paramMap,
+        this.route.queryParamMap,
+      ).subscribe(() => {
+        if (!this.alive || this.updatingAddress || !this.loadedRouteKey) return;
+        const nextKey = this.routeKey();
+        if (nextKey !== this.loadedRouteKey) {
+          this.draftStore = undefined;
+          this.draftScope = undefined;
+          this.creation = undefined;
+          this.recoveryDraft.set(null);
+          this.draftStorageError.set(false);
+          void this.load();
+        } else if (this.folder) {
+          this.returnTo = workspaceReturn(
+            this.route.snapshot.queryParamMap.get("returnTo"),
+            this.folder,
+            this.api.config?.workspaceFrontend,
+          );
+        }
+      });
+    }
     await this.load();
   }
   private offerStoredRecovery() {
@@ -392,22 +474,23 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     return !!this.editorConfig && (!this.loading() || this.state.loadFailed());
   }
   private async load() {
+    this.loadedRouteKey = this.routeKey();
     const operation = this.state.begin("load", ["save", "recovery"]);
     this.loading.set(true);
     this.saveWaiting.set(false);
+    this.saveWaitingKey = "";
+    this.revealNotices.cancel();
+    this.revealNotice.set("");
     this.checkingSave.set(false);
     this.canCheckSave.set(false);
     this.canRecheckAccess.set(false);
+    this.checkRefused.set(false);
     this.pendingUpdate = undefined;
     this.state.loadFailed.set(false);
     this.openingAccessRefused = false;
     this.unreadable.set(false);
     this.error.set("");
-    this.editor?.nativeElement.removeEventListener("change", this.changed);
-    this.editor?.nativeElement.removeEventListener(
-      "validationChange",
-      this.validated,
-    );
+    this.detachEditorListeners(this.editor?.nativeElement);
     try {
       if (!(await this.api.init()) || !operation.current()) return;
       this.folder =
@@ -416,6 +499,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.returnTo = workspaceReturn(
         this.route.snapshot.queryParamMap.get("returnTo"),
         this.folder,
+        this.api.config?.workspaceFrontend,
       );
       const id = this.route.snapshot.paramMap.get("id")!;
       const mode = this.route.snapshot.paramMap.get("mode");
@@ -424,23 +508,42 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.offerStoredRecovery();
       const configResponse = await fetch(
         "/config/embeddable-editor-config.json",
-        { cache: "no-store" },
+        { cache: "no-store", signal: operation.signal },
       );
-      if (!configResponse.ok)
-        throw new Error(this.i18n.t("Metadata.ConfigurationUnavailable"));
-      const config: CeeConfig = { ...(await configResponse.json()), wrapFieldNames: true, showTemplateDescription: true };
+      const unavailable = () =>
+        new Error(this.i18n.t("Metadata.ConfigurationUnavailable"));
+      if (!configResponse.ok) throw unavailable();
+      // A body cut short or unreadable is as unavailable as a refused one.
+      const served = await configResponse.json().catch(() => {
+        throw unavailable();
+      });
+      const config: CeeConfig = {
+        ...served,
+        wrapFieldNames: true,
+        showTemplateDescription: true,
+        trustTemplateRichText: false,
+      };
       this.editorConfig = config;
       if (!operation.current()) return;
       let saved: CeeJsonObject | undefined,
         etag: string | null = null,
         template: CeeJsonObject,
         writable: boolean;
+      // Leaving the page or opening another ends these reads.
+      const read = <T>(path: string) =>
+        this.api.request<T>(
+          path,
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        );
       if (mode === "edit") {
         const path =
           "/template-instances/" + encodeURIComponent(resourcePathId(id));
         const [instance, report] = await Promise.all([
-          this.api.request<CeeJsonObject>(path),
-          this.api.request<Resource>(path + "/report"),
+          read<CeeJsonObject>(path),
+          read<Resource>(path + "/report"),
         ]);
         if (!operation.current()) return;
         saved = instance.data;
@@ -451,7 +554,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
           throw new Error(this.i18n.t("Metadata.NoTemplate"));
         try {
           template = (
-            await this.api.request<CeeJsonObject>(
+            await read<CeeJsonObject>(
               "/templates/" + encodeURIComponent(resourcePathId(templateId)),
             )
           ).data;
@@ -467,10 +570,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         }
       } else {
         const [result, folder] = await Promise.all([
-          this.api.request<CeeJsonObject>(
+          read<CeeJsonObject>(
             "/templates/" + encodeURIComponent(resourcePathId(id)),
           ),
-          this.api.request<Resource>(
+          read<Resource>(
             "/folders/" + encodeURIComponent(resourcePathId(this.folder)),
           ),
         ]);
@@ -505,6 +608,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.cee.config = {
         ...config,
         readOnlyMode: !writable,
+        trustTemplateRichText: false,
         defaultLanguage: this.i18n.language,
         fallbackLanguage,
       };
@@ -534,8 +638,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.dirty.set(false);
       this.savedHere = false;
       this.notice.set("");
-      this.cee.addEventListener("change", this.changed);
-      this.cee.addEventListener("validationChange", this.validated);
+      this.attachEditorListeners(this.cee);
       this.refreshQuality();
       this.loading.set(false);
       operation.finish();
@@ -594,9 +697,26 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     return metadataKey([
       this.cee.currentMetadata,
       this.name,
-      this.cee.captureDraft?.()?.drafts ?? [],
+      draftFingerprint(this.cee.captureDraft?.()),
     ]);
   }
+  private attachEditorListeners(element: CedarEmbeddableEditorElement) {
+    element.addEventListener("metadataChange", this.metadataChanged);
+    element.addEventListener("change", this.changed);
+    element.addEventListener("validationChange", this.validated);
+  }
+  private detachEditorListeners(
+    element: CedarEmbeddableEditorElement | undefined,
+  ) {
+    element?.removeEventListener("metadataChange", this.metadataChanged);
+    element?.removeEventListener("change", this.changed);
+    element?.removeEventListener("validationChange", this.validated);
+  }
+  private readonly metadataChanged = () => {
+    // Once a CEE build emits `metadataChange`, detach the deprecated `change` alias so edits handle once.
+    this.editor?.nativeElement.removeEventListener("change", this.changed);
+    this.changed();
+  };
   private refreshQuality() {
     try {
       this.state.observe(this.cee.dataQualityReport, this.draftKey());
@@ -612,10 +732,14 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   readonly changed = () => {
     if (this.loading() || !this.alive) return;
     this.refreshQuality();
+    if (this.saveWaiting() && this.draftKey() !== this.saveWaitingKey) {
+      this.saveWaiting.set(false);
+      this.saveWaitingKey = "";
+    }
     this.dirty.set(
       metadataKey(this.cee.currentMetadata) !== this.baseline ||
         this.name.trim() !== this.baselineName ||
-        !!this.cee.captureDraft?.()?.drafts.length,
+        draftUnfinished(this.cee.captureDraft?.()),
     );
     this.notice.set("");
     this.keepRecovery();
@@ -625,6 +749,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   private resumeSave() {
     if (!this.saveWaiting() || this.quality()?.pendingValidation) return;
     this.saveWaiting.set(false);
+    this.saveWaitingKey = "";
     void this.save();
   }
 
@@ -636,6 +761,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       version: 1,
       scope: this.draftScope,
       draft,
+      ...(this.template ? { template: this.template } : {}),
       name: this.name,
       baseline: this.baseline,
       baselineName: this.baselineName,
@@ -717,7 +843,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       (this.state.loadFailed() && this.openingAccessRefused) ||
       this.canRecheckOpeningAccess ||
       this.canRecheckAccess() ||
-      this.creationCheckRefused() ||
+      this.checkRefused() ||
       (this.state.reloadRequired() &&
         !this.saved &&
         !this.state.uncertainCreation())
@@ -744,8 +870,8 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   private withSavedDescription(metadata: CeeJsonObject): CeeJsonObject {
     const result = { ...metadata };
     // Workspace owns the description. CEE can still expose an empty one after a create.
-    if (this.saved && Object.hasOwn(this.saved, "schema:description"))
-      result["schema:description"] = this.saved["schema:description"];
+    const description = this.saved?.["schema:description"];
+    if (description !== undefined) result["schema:description"] = description;
     return result;
   }
   async discardRecovery() {
@@ -791,11 +917,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     };
   }
   private mountRecoveryEditor(
-    draft: CeeRecoveryDraft,
+    draft: StoredCeeDraft,
     writable: boolean,
   ): CedarEmbeddableEditorElement {
-    if (!this.editorConfig)
-      throw new Error();
+    if (!this.editorConfig) throw new Error();
     const holder = document.createElement("div");
     // Configure a connected candidate once. Keep the current form intact until restoration works.
     holder.hidden = true;
@@ -805,21 +930,30 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       candidate.config = {
         ...this.editorConfig,
         readOnlyMode: !writable,
+        trustTemplateRichText: false,
         defaultLanguage: this.i18n.language,
         fallbackLanguage,
       };
-      if (!candidate.restoreDraft?.(draft))
-        throw new Error();
-      this.editor?.nativeElement.removeEventListener("change", this.changed);
-      this.editor?.nativeElement.removeEventListener(
-        "validationChange",
-        this.validated,
+      const restored: unknown = candidate.restoreDraft?.(
+        draft as CeeRecoveryDraft,
       );
+      if (restored === false) throw new Error();
+      this.detachEditorListeners(this.editor?.nativeElement);
       this.editorHost.nativeElement.replaceChildren(candidate);
       return candidate;
     } finally {
       holder.remove();
     }
+  }
+  // A check that finds the instance writable lifts the read-only mode of a form restored without
+  // that knowledge. CEE configuration is immutable, so a fresh editable form receives the live
+  // draft, unfinished input included, rather than silently ignoring a second configuration.
+  private mountWritable() {
+    const draft = this.cee.captureDraft?.();
+    if (!draft) throw new Error();
+    this.editor = new ElementRef(this.mountRecoveryEditor(draft, true));
+    this.attachEditorListeners(this.cee);
+    this.writable.set(true);
   }
 
   async restoreRecovery() {
@@ -852,13 +986,15 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         (this.editor && before !== this.draftKey())
       )
         return;
+      const recoveredTemplate = draftTemplate(value);
+      if (!recoveredTemplate) throw new Error();
       const latest = this.latestRead;
       this.recoveryTemplateChanged =
         !!latest &&
-        metadataKey(latest.template) !== metadataKey(value.draft.template);
+        metadataKey(latest.template) !== metadataKey(recoveredTemplate);
       const unchanged =
         latest &&
-        metadataKey(latest.template) === metadataKey(value.draft.template) &&
+        metadataKey(latest.template) === metadataKey(recoveredTemplate) &&
         (value.saved
           ? !!latest.saved &&
             sameStoredRevision(value.etag ?? "", latest.etag) &&
@@ -867,7 +1003,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.editor = new ElementRef(
         this.mountRecoveryEditor(value.draft, !!latest?.writable),
       );
-      this.template = JsonSourcePolicy.clone(value.draft.template);
+      this.template = JsonSourcePolicy.clone(recoveredTemplate);
       this.templateName = String(
         this.template["schema:name"] || this.i18n.t("Common.Untitled"),
       );
@@ -889,7 +1025,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.unreadable.set(false);
       this.state.clearServer();
       this.pendingUpdate = undefined;
-      this.creationCheckRefused.set(false);
+      this.checkRefused.set(false);
       if (value.pending) {
         const pending = value.pending;
         this.pendingUpdate = {
@@ -949,8 +1085,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       );
       this.loading.set(false);
       this.recoveryDraft.set(null);
-      this.cee.addEventListener("change", this.changed);
-      this.cee.addEventListener("validationChange", this.validated);
+      this.attachEditorListeners(this.cee);
       this.changed();
       if (value.server) {
         this.state.reject(value.server, value.server.key, this.template);
@@ -976,7 +1111,9 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
    * permission can resolve.
    */
   get readOnlyNotice() {
-    return this.saved ? "Metadata.ReadOnlyAccess" : "Metadata.DestinationDenied";
+    return this.saved
+      ? "Metadata.ReadOnlyAccess"
+      : "Metadata.DestinationDenied";
   }
   /** The translation key for the toolbar's save status. */
   get saveStatus() {
@@ -1024,10 +1161,12 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   }
   /** Save is drawn as disabled, and ignores activation. */
   get saveDisabled() {
+    const quality = this.quality();
     return (
       this.loading() ||
       this.saving() ||
       this.recoveryDraft() ||
+      (quality?.canSave === false && !quality.pendingValidation) ||
       this.validationErrors.length > 0 ||
       this.state.reloadRequired()
     );
@@ -1075,6 +1214,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         message: message.text,
         messageLanguage: message.lang,
         problem: p.path.length ? p : undefined,
+        hidden: metadataFieldHidden(this.template, p.path),
       };
     });
     if (this.missingRequired && !problems.some((p) => p.code === "required"))
@@ -1105,10 +1245,12 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
               ? p.message
               : undefined,
           problem: p.path.length ? p : undefined,
+          hidden: metadataFieldHidden(this.template, p.path),
         };
       });
     if (
-      q?.isValid === false &&
+      q?.canSave === false &&
+      q.isValid === false &&
       !q.pendingValidation &&
       !items.length &&
       !this.validationWarnings.length
@@ -1120,14 +1262,25 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     return items;
   }
   private issueLabel(problem: CeeValidationProblem): TextPart[] {
-    const label = metadataFieldLabelParts(this.template, problem.path, problem.occurrences);
+    const label = metadataFieldLabelParts(
+      this.template,
+      problem.path,
+      problem.occurrences,
+    );
     return label.some((part) => part.text)
       ? label
       : [{ text: problem.field || this.i18n.t("Metadata.Label"), lang: null }];
   }
   /** Take the user to the field a listed problem is about, on whichever page and entry holds it. */
-  reveal(issue: MetadataIssue) {
-    if (issue.problem) void this.cee.reveal(issue.problem);
+  async reveal(issue: MetadataIssue) {
+    if (!issue.problem || !this.cee.reveal) return;
+    const shown = await this.cee.reveal(issue.problem);
+    if (!this.alive || shown) return;
+    this.revealNotices.show(
+      this.i18n.t(
+        issue.hidden ? "Metadata.FieldHidden" : "Metadata.RevealUnavailable",
+      ),
+    );
   }
   async save() {
     if (
@@ -1142,7 +1295,9 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       return;
     this.refreshQuality();
     // A save requested while CEE is still validating waits, and `resumeSave` runs it afterwards.
-    this.saveWaiting.set(this.quality()?.pendingValidation === true);
+    const waiting = this.quality()?.pendingValidation === true;
+    this.saveWaiting.set(waiting);
+    this.saveWaitingKey = waiting ? this.draftKey() : "";
     if (
       this.saveWaiting() ||
       this.quality()?.canSave === false ||
@@ -1169,12 +1324,21 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       let baseline = metadataKey(current);
       const name = this.chosenName();
       const typedName = this.name.trim();
-      const metadata = this.withSavedDescription(JsonSourcePolicy.clone(current));
+      const metadata = this.withSavedDescription(
+        JsonSourcePolicy.clone(current),
+      );
       metadata["schema:name"] = name;
-      metadata["schema:isBasedOn"] = this.template["@id"];
+      const templateId = this.template["@id"];
+      if (templateId !== undefined) metadata["schema:isBasedOn"] = templateId;
       let path: string;
       if (this.saved) {
-        metadata["@id"] = this.saved["@id"];
+        const savedId = this.saved["@id"];
+        if (savedId !== undefined) metadata["@id"] = savedId;
+        for (const key of ["pav:createdOn", "pav:createdBy"] as const) {
+          const stamped = this.saved[key];
+          if (stamped !== undefined && stamped !== null)
+            metadata[key] = stamped;
+        }
         path =
           "/template-instances/" +
           encodeURIComponent(resourcePathId(String(this.saved["@id"])));
@@ -1279,13 +1443,27 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         }
       }
       this.state.reloadRequired.set(!reply.etag || identityRecovery);
-      if (this.state.reloadRequired() && confirmedUpdate) {
-        this.pendingUpdate = { ...confirmedUpdate, purpose: "acknowledgement" };
+      if (this.state.reloadRequired()) {
+        // A create was opened at no revision, so its check compares what is stored with what was
+        // sent rather than revisions.
+        this.pendingUpdate = {
+          ...(confirmedUpdate ?? {
+            opened: this.saved,
+            submitted: metadata,
+            etag: "",
+            snapshot,
+            typedName,
+          }),
+          purpose: "acknowledgement",
+        };
         this.canCheckSave.set(true);
       }
       this.state.clearServer();
       this.baseline = baseline;
-      this.acknowledgeName(typedName, String(this.saved["schema:name"] ?? name));
+      this.acknowledgeName(
+        typedName,
+        String(this.saved["schema:name"] ?? name),
+      );
       if (!(await this.moveToEditAddress(operation, !confirmedUpdate))) return;
       operation.finish();
       this.changed();
@@ -1381,6 +1559,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     } finally {
       this.updatingAddress = false;
     }
+    this.loadedRouteKey = this.routeKey();
     if (!operation.current()) return false;
     if (this.draftStore && this.draftScope && rescope) {
       const previous = this.draftStore;
@@ -1397,7 +1576,15 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         if (value) this.draftStore.write(value);
         previous.clear();
       } catch {
-        this.draftStorageError.set(true);
+        // The create has succeeded; clear the superseded create-scope record so it cannot orphan
+        // an uncertainCreation flag, and retry writing the edit-scope record with the freed quota.
+        try {
+          previous.clear();
+          const value = this.recoveryValue();
+          if (value) this.draftStore.write(value);
+        } catch {
+          this.draftStorageError.set(true);
+        }
       }
     }
     return true;
@@ -1420,7 +1607,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       return;
     const operation = this.state.begin("recovery");
     this.checkingSave.set(true);
-    this.creationCheckRefused.set(false);
+    this.checkRefused.set(false);
     this.error.set(this.i18n.t("Metadata.CheckingSave"));
     // A changed template or lost permission still needs a reload whatever the outcome.
     const blocked = () => this.recoveryTemplateChanged || !this.writable();
@@ -1429,8 +1616,20 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         "/template-instances/" +
         encodeURIComponent(resourcePathId(creation.id));
       const [stored, report] = await Promise.allSettled([
-        this.api.request<CeeJsonObject>(path),
-        this.api.request<Resource>(path + "/report"),
+        this.api.request<CeeJsonObject>(
+          path,
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
+        this.api.request<Resource>(
+          path + "/report",
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
       ]);
       if (!operation.current()) return;
       if (stored.status === "rejected") {
@@ -1439,6 +1638,18 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
           stored.reason.status !== 404
         )
           throw stored.reason;
+        // A form restored after a failed opening never learned whether it may create here.
+        if (!this.writable() && !this.recoveryTemplateChanged) {
+          const folder = await this.api.request<Resource>(
+            "/folders/" + encodeURIComponent(resourcePathId(this.folder)),
+            "GET",
+            undefined,
+            undefined,
+            operation.signal,
+          );
+          if (!operation.current()) return;
+          if (can(folder.data, "createInFolder")) this.mountWritable();
+        }
         this.state.uncertainCreation.set(false);
         this.state.reloadRequired.set(blocked());
         this.canCheckSave.set(false);
@@ -1451,14 +1662,17 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         return;
       }
       if (report.status === "rejected") throw report.reason;
+      // A check that settles nothing still ends, and leaves Save blocked.
       if (!can(report.value.data, "updateResource")) {
         this.error.set(this.i18n.t("Metadata.RecoveryReadOnly"));
+        operation.finish();
         return;
       }
       const latest = stored.value;
       const result = metadataCreateOutcome(creation, latest, this.template);
       if (result === "unresolved") {
         this.error.set(this.i18n.t("Metadata.RecoveryUnresolved"));
+        operation.finish();
         return;
       }
       // CEE binds the identities the server minted for new elements to the submitted occurrences,
@@ -1472,9 +1686,22 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         } catch {
           identityRecovery = true;
         }
+      if (
+        !this.writable() &&
+        !this.recoveryTemplateChanged &&
+        !identityRecovery
+      )
+        this.mountWritable();
       if (result === "saved" && attempt) {
         this.baseline = metadataKey(acknowledged ?? attempt.metadata);
-        this.acknowledgeName(attempt.typedName, String(latest.data["schema:name"] ?? attempt.submitted["schema:name"] ?? attempt.typedName));
+        this.acknowledgeName(
+          attempt.typedName,
+          String(
+            latest.data["schema:name"] ??
+              attempt.submitted["schema:name"] ??
+              attempt.typedName,
+          ),
+        );
       } else {
         this.baseline = metadataKey(latest.data);
         this.baselineName = String(latest.data["schema:name"] ?? "");
@@ -1505,9 +1732,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     } catch (error) {
       if (!operation.current()) return;
       operation.fail(error);
-      this.creationCheckRefused.set(
-        error instanceof HttpError && error.status === 401,
-      );
+      this.checkRefused.set(error instanceof HttpError && error.status === 401);
       this.error.set(this.i18n.t("Metadata.RecoveryUnavailable"));
     } finally {
       if (operation.current()) {
@@ -1534,6 +1759,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     }
     const operation = this.state.begin("recovery");
     this.checkingSave.set(true);
+    this.checkRefused.set(false);
     const access = pending.purpose === "access";
     this.error.set(
       this.i18n.t(access ? "Metadata.CheckingAccess" : "Metadata.CheckingSave"),
@@ -1543,12 +1769,26 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         "/template-instances/" +
         encodeURIComponent(resourcePathId(String(pending.opened["@id"])));
       const [latest, report] = await Promise.all([
-        this.api.request<CeeJsonObject>(path),
-        this.api.request<Resource>(path + "/report"),
+        this.api.request<CeeJsonObject>(
+          path,
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
+        this.api.request<Resource>(
+          path + "/report",
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
       ]);
       if (!operation.current()) return;
+      // A check that settles nothing still ends, and leaves Save blocked.
       if (!can(report.data, "updateResource")) {
         this.error.set(this.i18n.t("Metadata.RecoveryReadOnly"));
+        operation.finish();
         return;
       }
       const result = metadataUpdateOutcome(pending, latest, this.template);
@@ -1558,37 +1798,53 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         (pending.purpose === "acknowledgement" && result !== "saved")
       ) {
         this.error.set(this.i18n.t("Metadata.RecoveryUnresolved"));
+        operation.finish();
         return;
       }
+      // Acknowledge only after the values match. CEE binds minted IDs to the original submitted
+      // objects, retaining later edits, moves and deletions. A form restored after the save that no
+      // longer holds what it submitted refuses them. The save stands, and the form needs a reload.
+      let identityRecovery = false;
+      let acknowledged: CeeJsonObject | undefined;
+      if (result === "saved" && pending.snapshot.needsElementIds)
+        try {
+          acknowledged = pending.snapshot.acknowledge(latest.data);
+        } catch {
+          identityRecovery = true;
+        }
+      if (!this.writable() && !identityRecovery) this.mountWritable();
       if (result === "saved") {
-        // Acknowledge only after the values match. CEE binds minted IDs to the
-        // original submitted objects, retaining later edits, moves and deletions.
-        this.baseline = metadataKey(
-          pending.snapshot.needsElementIds
-            ? pending.snapshot.acknowledge(latest.data)
-            : pending.snapshot.metadata,
+        this.baseline = metadataKey(acknowledged ?? pending.snapshot.metadata);
+        this.acknowledgeName(
+          pending.typedName,
+          String(
+            latest.data["schema:name"] ??
+              pending.submitted["schema:name"] ??
+              pending.typedName,
+          ),
         );
-        this.acknowledgeName(pending.typedName, String(latest.data["schema:name"] ?? pending.submitted["schema:name"] ?? pending.typedName));
         this.saved = latest.data;
         this.etag = latest.etag;
         this.savedHere = true;
       }
-      if (!this.writable()) {
-        // CEE configuration is immutable. A fresh editable form must receive the live draft,
-        // including unfinished input, rather than silently ignoring a second configuration.
-        const draft = this.cee.captureDraft?.();
-        if (!draft) throw new Error();
-        this.editor = new ElementRef(this.mountRecoveryEditor(draft, true));
-        this.cee.addEventListener("change", this.changed);
-        this.cee.addEventListener("validationChange", this.validated);
-      }
-      this.writable.set(true);
-      this.state.reloadRequired.set(false);
+      this.state.reloadRequired.set(identityRecovery);
       this.state.clearServer();
       this.pendingUpdate = undefined;
       this.canCheckSave.set(false);
       this.canRecheckAccess.set(false);
       this.changed();
+      if (identityRecovery) {
+        this.error.set(this.i18n.t("Metadata.SavedIdentityUnavailable"));
+        this.notice.set(
+          this.i18n.t(
+            this.dirty()
+              ? "Metadata.SavedWithChanges"
+              : "Metadata.SaveConfirmed",
+          ),
+        );
+        operation.finish();
+        return;
+      }
       this.error.set("");
       this.notice.set(
         this.i18n.t(
@@ -1603,6 +1859,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     } catch (error) {
       if (!operation.current()) return;
       operation.fail(error);
+      // An access recheck already offers Sign in again.
+      this.checkRefused.set(
+        !access && error instanceof HttpError && error.status === 401,
+      );
       this.error.set(
         this.i18n.t(
           access
@@ -1658,12 +1918,11 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   }
   ngOnDestroy() {
     this.alive = false;
+    this.routeSubscription?.unsubscribe();
+    this.revealNotices.cancel();
     this.saveWaiting.set(false);
+    this.saveWaitingKey = "";
     this.state.dispose();
-    this.editor?.nativeElement.removeEventListener("change", this.changed);
-    this.editor?.nativeElement.removeEventListener(
-      "validationChange",
-      this.validated,
-    );
+    this.detachEditorListeners(this.editor?.nativeElement);
   }
 }

@@ -81,6 +81,9 @@ import { ServerText, TextPart, serverLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
 import { NoticeRepeater } from "./notice-repeater";
 import { returnFocus } from "./focus-return";
+import { TabList } from "./tab-list";
+import { AppHeader } from "./app-header";
+import { webAddress } from "./web-address";
 export interface Action {
   id: string;
   label: string;
@@ -194,7 +197,9 @@ type InfoTab = "info" | "version";
     Toast,
     ResourceFilters,
     SortMenu,
+    AppHeader,
     CloseOnFocusOut,
+    TabList,
     DescriptionEditor,
     CopyButton,
     FormsModule,
@@ -213,7 +218,6 @@ type InfoTab = "info" | "version";
 export class Workspace {
   private readonly tooltips = inject(TooltipController);
   protected readonly i18n = inject(I18n);
-  readonly cedarVersion = window.cedarVersion || this.i18n.t("Common.Unknown");
   readonly api = inject(Backend);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -331,7 +335,15 @@ export class Workspace {
     this.changeDetector.detectChanges();
   }
   readonly moving = signal(false);
+  /** The items Ctrl+X cut, which the next paste moves. The listing dims them until then. */
   readonly cutItems = signal<Resource[]>([]);
+  readonly cutIds = computed(() => new Set(this.cutItems().map((r) => r["@id"])));
+  /** Takes deleted items out of the cut, so a later paste does not try to move them. */
+  forgetCut(ids: Iterable<string>) {
+    const deleted = new Set(ids);
+    if (this.cutItems().some((r) => deleted.has(r["@id"])))
+      this.cutItems.update((items) => items.filter((r) => !deleted.has(r["@id"])));
+  }
   openSelectionDeletion(event: Event) {
     this.reviewDeletion(this.selection(), event.currentTarget as HTMLElement);
   }
@@ -363,9 +375,21 @@ export class Workspace {
       this.selection().length > 0 &&
       this.selection().every((r) => can(r, "moveResource")),
   );
+  private readonly rowIdSet = computed(
+    () => new Set(this.rows().map((r) => r["@id"])),
+  );
+  private readonly selectedIdSet = computed(() => new Set(this.selectionIds()));
+  private readonly canDragSelection = computed(
+    () =>
+      this.selection().length > 0 &&
+      this.selection().every(
+        (item) => can(item, "moveResource") || can(item, "deleteResource"),
+      ),
+  );
   canDrag(r: Resource) {
-    const items = this.selectionIds().includes(r["@id"]) ? this.selection() : [r];
-    return items.length > 0 && items.every(item => can(item, "moveResource") || can(item, "deleteResource"));
+    return this.selectedIdSet().has(r["@id"])
+      ? this.canDragSelection()
+      : can(r, "moveResource") || can(r, "deleteResource");
   }
   readonly selected = signal<Resource | undefined>(undefined);
   readonly instances = signal<Resource[]>([]);
@@ -404,11 +428,24 @@ export class Workspace {
       target?.scrollIntoView({ block: "start" });
     }, { injector: this.injector });
   }
-  readonly dialog = signal<{ action: string; resource?: Resource } | null>(
-    null,
-  );
+  /**
+   * The dialog open over the listing. `folder` is the folder shown when it opened, which a new folder
+   * is created in, whatever the listing shows by the time it is saved.
+   */
+  readonly dialog = signal<{
+    action: string;
+    resource?: Resource;
+    folder: string;
+  } | null>(null);
   readonly menu = signal<string | null>(null);
   tab: InfoTab = "info";
+  /** The artifact whose Info panel stays in place, hidden, while its Version tab is open. */
+  infoKept = "";
+  /** Open the Version tab. An Info panel open until now stays in place behind it. */
+  openVersionTab(r: Resource) {
+    if (this.tab === "info") this.infoKept = r["@id"];
+    this.tab = "version";
+  }
   search = "";
   sort = "name";
   folder = "";
@@ -475,6 +512,7 @@ export class Workspace {
             }
           }
           this.params = new URLSearchParams();
+          this.pendingPreferences = undefined;
           // The view changes how the listing is shown, not what it holds, so it is not part of its key.
           this.grid.set(map.get(VIEW_PARAM) !== "list");
           map.keys
@@ -537,10 +575,7 @@ export class Workspace {
     this.instancesLoaded.set(false);
     // Another page, sort or filter of the same folder keeps its breadcrumb while the page loads,
     // since the location has not changed. Any other listing clears it.
-    const folder =
-      this.params.has("search") || this.params.has("sharing") || this.params.has("viewMode")
-        ? null
-        : this.folder;
+    const folder = this.folderListing ? this.folder : null;
     if (!refresh && (folder === null || folder !== this.pathFolder)) {
       this.path.set([]);
       this.pathFolder = null;
@@ -555,6 +590,10 @@ export class Workspace {
           this.sort,
           this.offset(),
         ),
+        "GET",
+        undefined,
+        undefined,
+        operation.signal,
       );
       if (!operation.current()) return;
       if (!validListing(data)) throw new Error(this.i18n.t("Errors.InvalidListing"));
@@ -572,7 +611,7 @@ export class Workspace {
       void this.loadTemplateActions(data.resources);
       this.restoreSelection();
       if (refresh && this.pendingMoveSelection.length) {
-        this.selectionIds.set(this.pendingMoveSelection.filter(id => this.rows().some(r => r["@id"] === id)));
+        this.reselectFailedMoves(this.pendingMoveSelection);
         this.pendingMoveSelection = [];
       }
       operation.finish();
@@ -585,7 +624,7 @@ export class Workspace {
           this.listingFailed.set(true);
         }
         else if (this.pendingMoveSelection.length) {
-          this.selectionIds.set(this.pendingMoveSelection.filter(id => this.rows().some(r => r["@id"] === id)));
+          this.reselectFailedMoves(this.pendingMoveSelection);
         }
         this.fail(e);
       }
@@ -684,26 +723,44 @@ export class Workspace {
    * one selected now, as when a link in the Info panel opens an artifact kept elsewhere.
    * The Info panel comes back on the tab it was left on.
    */
+  private returnBase?: { href: string; originAndPath: string; hash: string; params: string[] };
   private returnHere(opened?: Resource) {
     const listed =
-      opened && this.rows().some((row) => row["@id"] === opened["@id"])
-        ? opened
-        : undefined;
+      opened && this.rowIdSet().has(opened["@id"]) ? opened : undefined;
     const selection = this.selection();
     const keep = listed ?? (selection.length === 1 ? selection[0] : undefined);
     // The query is edited as text: URLSearchParams would re-encode every other
     // parameter, so the way back would no longer be the address the router wrote.
-    const url = new URL(location.href);
-    const params = url.search
-      .slice(1)
-      .split("&")
-      .filter((param) => param && ![SELECTED_PARAM, TAB_PARAM].includes(param.split("=")[0]));
-    if (keep) {
-      params.push(SELECTED_PARAM + "=" + encodeURIComponent(resourceSelector(keep["@id"])));
-      if (this.tab !== "info") params.push(TAB_PARAM + "=" + this.tab);
+    const href = location.href;
+    if (this.returnBase?.href !== href) {
+      const url = new URL(href);
+      this.returnBase = {
+        href,
+        originAndPath: url.origin + url.pathname,
+        hash: url.hash,
+        params: url.search
+          .slice(1)
+          .split("&")
+          .filter(
+            (param) =>
+              param &&
+              ![SELECTED_PARAM, TAB_PARAM].includes(param.split("=", 1)[0] ?? ""),
+          ),
+      };
     }
-    url.search = params.join("&");
-    return url.toString();
+    const params = keep
+      ? [
+          ...this.returnBase.params,
+          SELECTED_PARAM + "=" + encodeURIComponent(resourceSelector(keep["@id"])),
+          ...(this.tab !== "info" ? [TAB_PARAM + "=" + this.tab] : []),
+        ]
+      : this.returnBase.params;
+    const query = params.join("&");
+    return (
+      this.returnBase.originAndPath +
+      (query ? "?" + query : "") +
+      this.returnBase.hash
+    );
   }
   /**
    * Name the selected artifact in the history entry a link inside the Workspace leaves.
@@ -724,6 +781,10 @@ export class Workspace {
     try {
       const { data } = await this.api.request<Resource>(
         "/folders/" + encodeURIComponent(resourcePathId(this.folder)),
+        "GET",
+        undefined,
+        undefined,
+        operation.signal,
       );
       if (!operation.current()) return;
       this.checkReport({ "@id": this.folder, resourceType: "folder" }, data);
@@ -762,26 +823,31 @@ export class Workspace {
     const operation = this.state.begin("enrichment");
     const templates = resources.filter((r) => r.resourceType === "template");
     // Claim the whole background batch now, before a user requests fresher details.
-    const owners = templates.map((r) => this.reports.begin(r["@id"]));
-    for (let i = 0; i < templates.length; i += 4) {
+    const claims = templates.map((resource) => ({ resource, owner: this.reports.begin(resource["@id"]) }));
+    for (let i = 0; i < claims.length; i += 4) {
       if (!operation.current()) return;
+      const batch = claims.slice(i, i + 4);
       const reports = await Promise.allSettled(
-        templates.slice(i, i + 4).map((r, index) =>
-          owners[i + index].current() ? this.api.report(r, controller.signal) : Promise.resolve(null)),
+        batch.map(({ resource, owner }) =>
+          owner.current() ? this.api.report(resource, controller.signal) : Promise.resolve(null)),
       );
       if (!operation.current()) return;
+      const updates = new Map<string, Resource>();
       for (const [index, report] of reports.entries()) {
-        if (owners[i + index].current() && report.status === "fulfilled" && report.value) {
+        const claim = batch[index];
+        if (claim?.owner.current() && report.status === "fulfilled" && report.value) {
           try {
-            this.checkReport(templates[i + index], report.value.data);
-            this.publishReport(templates[i + index], report.value.data);
+            this.checkReport(claim.resource, report.value.data);
+            updates.set(claim.resource["@id"], report.value.data);
           } catch (e) {
+            if (updates.size) this.publishReports(updates);
             operation.fail(e);
             this.fail(e);
             return;
           }
         }
       }
+      if (updates.size) this.publishReports(updates);
       // WebKit can reject in-flight fetches before pagehide arrives. A transport failure
       // ends this background batch: starting another in the departing document produces
       // spurious CORS errors. An ordinary HTTP refusal concerns one item, so it does not
@@ -802,9 +868,7 @@ export class Workspace {
     const target = event.target as Element;
     if (!target.closest(".row-actions")) this.menu.set(null);
     document
-      .querySelectorAll<HTMLDetailsElement>(
-        ".new-menu[open], .header-menu[open]",
-      )
+      .querySelectorAll<HTMLDetailsElement>(".new-menu[open]")
       .forEach((menu) => {
         if (!menu.contains(target)) menu.open = false;
       });
@@ -821,17 +885,31 @@ export class Workspace {
     )
       this.menu.set(null);
   }
-  @HostListener("window:resize")
-  @HostListener("document:keydown.escape")
-  escapeMenu() {
+  @HostListener("window:resize") resized() {
     this.viewportWidth.set(window.innerWidth);
-    if (this.menu()) this.menuTrigger?.focus();
+    this.closeMenus(false);
+  }
+  @HostListener("document:keydown.escape") escapeMenu() {
+    this.closeMenus(true);
+  }
+  /**
+   * Close the artifact menu and the New menu, whose places were measured for the window as it was.
+   * Escape returns focus to the button that opened a menu. A resize does so only when focus was
+   * inside the menu, which would otherwise leave it on the page, and leaves it anywhere else alone.
+   * Other disclosures, such as a deletion dialog's inventory, stay as the person left them, and the
+   * header closes its own menus.
+   */
+  private closeMenus(escape: boolean) {
+    const active = document.activeElement;
+    const rowMenu = this.host.nativeElement.querySelector(".resource-menu");
+    if (this.menu() && (escape || rowMenu?.contains(active))) this.menuTrigger?.focus();
     this.menu.set(null);
     this.host.nativeElement
-      .querySelectorAll<HTMLDetailsElement>("details[open]")
+      .querySelectorAll<HTMLDetailsElement>(".new-menu[open]")
       .forEach((menu) => {
+        const inside = menu.contains(active);
         menu.open = false;
-        menu.querySelector<HTMLElement>("summary")?.focus();
+        if (escape || inside) menu.querySelector<HTMLElement>("summary")?.focus();
       });
   }
   menuKey(event: KeyboardEvent) {
@@ -853,14 +931,29 @@ export class Workspace {
             buttons.length;
     buttons[next]?.focus();
   }
-  async select(r: Resource, tab?: InfoTab) {
+  /**
+   * Select again the items whose move failed and that the listing shows. One such item is selected
+   * as a click selects it, so its details fill the panel beside its highlighted row. The error that
+   * lists the failed moves stays.
+   */
+  private reselectFailedMoves(ids: string[]) {
+    const shown = ids.filter((id) => this.rows().some((r) => r["@id"] === id));
+    const row = shown.length === 1 ? this.rows().find((r) => r["@id"] === shown[0]) : undefined;
+    if (row) void this.select(row, undefined, true);
+    else this.selectionIds.set(shown);
+  }
+  /**
+   * Select one artifact and show its details. Selecting clears the error on screen, unless
+   * `keepError` asks to keep it, and then a failure to read the details does not replace it.
+   */
+  async select(r: Resource, tab?: InfoTab, keepError = false) {
     if (!this.state.active) return;
     // Selecting the artifact the panel already shows, as the first click of a double-click does, keeps
     // its tab. Another artifact starts on Details unless a return names its tab.
     tab ??= this.selected()?.["@id"] === r["@id"] ? this.tab : "info";
     const operation = this.state.begin("detail", ["instances"]);
     const owner = this.reports.begin(r["@id"]);
-    this.error.set("");
+    if (!keepError) this.error.set("");
     this.selectionIds.set([r["@id"]]);
     this.selected.set(r);
     this.instances.set([]);
@@ -869,7 +962,7 @@ export class Workspace {
     // Only an artifact with versions has the Version tab.
     this.tab = tab === "version" && versioned(r) ? "version" : "info";
     try {
-      const { data } = await this.api.report(r);
+      const { data } = await this.api.report(r, operation.signal);
       if (operation.current()) {
         if (owner.current()) {
           this.checkReport(r, data);
@@ -880,7 +973,7 @@ export class Workspace {
       operation.finish();
     } catch (e) {
       operation.fail(e);
-      if (operation.current() && owner.current()) this.fail(e);
+      if (operation.current() && owner.current() && !(keepError && this.error())) this.fail(e);
     }
   }
   setSelection(ids: string[]) {
@@ -957,10 +1050,11 @@ export class Workspace {
     this.error.set("");
     try {
       const result = await this.moves.move(resources, target);
-      if (!current()) return;
+      // An item that moved is no longer cut, wherever the person has gone since.
       this.cutItems.update((items) =>
         items.filter((r) => !result.moved.includes(r["@id"])),
       );
+      if (!current()) return;
       this.pendingMoveSelection = result.failed.map(f => f.resource["@id"]);
       const reload = this.load(true);
       generation = this.listingGeneration;
@@ -973,16 +1067,14 @@ export class Workspace {
           if (current()) this.movedTarget.set("");
         }, 1600);
       }
-      this.selectionIds.set(
-        result.failed
-          .map((f) => f.resource["@id"])
-          .filter((id) => this.rows().some((r) => r["@id"] === id)),
-      );
-      this.notify(
-        this.i18n.counted("Explorer.Moved", result.moved.length, {
-          count: result.moved.length,
-        }),
-      );
+      // The refresh has selected again the items whose move failed. A move that moved nothing
+      // reports only its failures.
+      if (result.moved.length)
+        this.notify(
+          this.i18n.counted("Explorer.Moved", result.moved.length, {
+            count: result.moved.length,
+          }),
+        );
       // The list names each artifact whose move failed and the message it failed with, which a
       // server may have written, and keeps each message in its own language.
       if (result.failed.length) {
@@ -1007,18 +1099,34 @@ export class Workspace {
       if (operation.current()) this.moving.set(false);
     }
   }
+  /**
+   * Whether the listing shows one folder's contents. Search results, shared items and community folders
+   * show none, and `folder` then holds only the Home folder they fall back to.
+   */
+  get folderListing() {
+    return !this.params.has("search") && !this.params.has("sharing") && !this.params.has("viewMode");
+  }
   explorerKeys(event: KeyboardEvent) {
-    if (
-      (event.target as Element).closest("input,textarea,select") ||
-      !(event.metaKey || event.ctrlKey)
-    )
+    const target = event.target as Element;
+    if (target.closest("input,textarea,select")) return;
+    // Escape cancels a cut, unless it closes a menu, a dialog or a help first.
+    if (event.key === "Escape") {
+      if (
+        this.cutItems().length &&
+        !target.closest("details,dialog") &&
+        !document.querySelector('[role="tooltip"], .resource-menu')
+      )
+        this.cutItems.set([]);
       return;
+    }
+    if (!(event.metaKey || event.ctrlKey)) return;
     if (event.key.toLowerCase() === "x") {
       event.preventDefault();
       this.cutSelection();
     }
     if (
       event.key.toLowerCase() === "v" &&
+      this.folderListing &&
       this.cutItems().length &&
       can(this.currentFolder(), "moveIntoFolder")
     ) {
@@ -1033,6 +1141,10 @@ export class Workspace {
         "/search?is_based_on=" +
           encodeURIComponent(resourceSelector(r["@id"])) +
           "&limit=50&offset=0",
+        "GET",
+        undefined,
+        undefined,
+        operation.signal,
       );
       if (operation.current()) {
         if (!validListing(data)) throw new Error(this.i18n.t("Errors.InvalidListing"));
@@ -1078,10 +1190,13 @@ export class Workspace {
     const owner = this.reports.begin(r["@id"]);
     this.menuTrigger = event.currentTarget as HTMLElement;
     const rect = this.menuTrigger.getBoundingClientRect();
+    // The menu keeps the inset its style allows from each edge of the window.
+    const inset =
+      parseFloat(getComputedStyle(this.menuTrigger).getPropertyValue("--cedar-space-2")) || 0;
     this.menuLeft.set(
-      Math.max(8, Math.min(rect.right - 220, window.innerWidth - 228)),
+      Math.max(inset, Math.min(rect.right - 220, window.innerWidth - 220 - inset)),
     );
-    this.menuTop.set(8);
+    this.menuTop.set(inset);
     this.menu.set(r["@id"]);
     afterNextRender(
       () => {
@@ -1094,10 +1209,10 @@ export class Workspace {
         if (menu)
           this.menuTop.set(
             Math.max(
-              8,
+              inset,
               Math.min(
                 rect.bottom,
-                window.innerHeight - menu.getBoundingClientRect().height - 8,
+                window.innerHeight - menu.getBoundingClientRect().height - inset,
               ),
             ),
           );
@@ -1105,7 +1220,7 @@ export class Workspace {
       { injector: this.injector },
     );
     try {
-      const { data } = await this.api.report(r);
+      const { data } = await this.api.report(r, operation.signal);
       if (!operation.current()) return;
       if (owner.current() && this.menu() === r["@id"]) {
         this.checkReport(r, data);
@@ -1117,18 +1232,42 @@ export class Workspace {
       if (operation.current() && owner.current() && this.menu() === r["@id"]) this.fail(e);
     }
   }
+  private navQueryCache?: {
+    key: string;
+    base: Record<string, string | null>;
+    entries: Map<string, Record<string, string | null>>;
+  };
   navigationQuery(destination: Record<string, string> = {}) {
     // The listing preferences go wherever a link inside the Workspace goes. Location, search and
     // paging do not.
-    return { ...preferenceQuery(this.preferences()), ...destination };
+    const baseKey = `${this.params.toString()}\0${this.grid() ? "g" : "l"}`;
+    if (this.navQueryCache?.key !== baseKey) {
+      this.navQueryCache = {
+        key: baseKey,
+        base: preferenceQuery(this.preferences()),
+        entries: new Map(),
+      };
+    }
+    const destKeys = Object.keys(destination);
+    if (!destKeys.length) return this.navQueryCache.base;
+    const destKey = destKeys.map((k) => `${k}=${destination[k]}`).join("&");
+    let cached = this.navQueryCache.entries.get(destKey);
+    if (!cached) {
+      cached = { ...this.navQueryCache.base, ...destination };
+      this.navQueryCache.entries.set(destKey, cached);
+    }
+    return cached;
   }
   /** The listing preferences the address names. */
   private preferences(): ListingPreferences {
     return preferencesFromParams(this.params, this.grid());
   }
+  private pendingPreferences?: ListingPreferences;
   /** Keep a preference the person has just chosen, with the others the address names. */
   private remember(change: Partial<ListingPreferences>) {
-    this.savedListing.save({ ...this.preferences(), ...change });
+    const next = { ...(this.pendingPreferences ?? this.preferences()), ...change };
+    this.pendingPreferences = next;
+    this.savedListing.save(next);
   }
   setView(grid: boolean) {
     this.remember({ viewMode: grid ? "grid" : "list" });
@@ -1151,8 +1290,12 @@ export class Workspace {
       }),
     });
   }
+  private cachedFilters?: { key: string; value: ListingFilters };
   get filters(): ListingFilters {
-    return filtersFromParams(this.params);
+    const key = this.params.toString();
+    if (this.cachedFilters?.key !== key)
+      this.cachedFilters = { key, value: filtersFromParams(this.params) };
+    return this.cachedFilters.value;
   }
   changeFilters(filters: ListingFilters) {
     this.remember(filterPreferences(filters));
@@ -1199,12 +1342,20 @@ export class Workspace {
     if (!validResourceReport(data, expected)) throw new Error(this.i18n.t("Errors.InvalidResourceReport"));
   }
   private publishReport(resource: Resource, data: Resource) {
-    if (this.selected()?.["@id"] === resource["@id"])
-      this.selected.update((current) => ({ ...current!, ...data }));
+    this.publishReports(new Map([[resource["@id"], data]]));
+  }
+  private publishReports(updates: Map<string, Resource>) {
+    const currentSelected = this.selected();
+    const selectedUpdate = currentSelected
+      ? updates.get(currentSelected["@id"])
+      : undefined;
+    if (selectedUpdate)
+      this.selected.update((current) => ({ ...current!, ...selectedUpdate }));
     this.rows.update((rows) =>
-      rows.map((row) =>
-        row["@id"] === resource["@id"] ? { ...row, ...data } : row,
-      ),
+      rows.map((row) => {
+        const update = updates.get(row["@id"]);
+        return update ? { ...row, ...update } : row;
+      }),
     );
   }
   setSort(sort: string) {
@@ -1331,6 +1482,11 @@ export class Workspace {
   publicLink(r: Resource): string | undefined {
     return offeredInOpenView(r) ? this.openView(r) : undefined;
   }
+  // A DOI is a link only when it is a web address. Anything else, such as a bare DOI, a relative
+  // path or a mailto: address, is shown as text.
+  doiLink(r: Resource): string | undefined {
+    return webAddress(r.doi);
+  }
   async act(id: string, r: Resource) {
     this.menuTrigger?.focus();
     this.menu.set(null);
@@ -1346,20 +1502,22 @@ export class Workspace {
         return;
       }
       if (id === "openview") {
-        window.open(this.openView(r), "_blank", "noopener");
+        window.open(this.openView(r), "_blank", "noopener,noreferrer");
         return;
       }
-      this.dialog.set({ action: id, resource: r });
+      this.dialog.set({ action: id, resource: r, folder: this.folder });
     } catch (e) {
       this.fail(e);
     }
   }
   openNew(action: string) {
     if (!can(this.currentFolder(), "createInFolder")) return;
-    document
-      .querySelector<HTMLDetailsElement>(".new-menu")
-      ?.removeAttribute("open");
-    this.dialog.set({ action });
+    const menu = document.querySelector<HTMLDetailsElement>(".new-menu");
+    // Closing the menu hides the item that has focus. The menu's own button, New, takes it first,
+    // so the dialog hands focus back there when it closes.
+    menu?.querySelector<HTMLElement>("summary")?.focus();
+    menu?.removeAttribute("open");
+    this.dialog.set({ action, folder: this.folder });
   }
   permissionsClosed(message?: string) {
     if (message) this.notify(message);
@@ -1373,7 +1531,9 @@ export class Workspace {
    * when the selection bin deleted them, and the dialog's resource otherwise.
    */
   saved(resources?: Resource[]) {
-    const resource = this.dialog()?.resource;
+    const dialog = this.dialog(),
+      resource = dialog?.resource;
+    if (dialog?.action === "delete" && resource) this.forgetCut([resource["@id"]]);
     this.refocusInPlaceOf(resources ?? (resource ? [resource] : []));
     this.dialog.set(null);
     this.notify(this.i18n.t("Common.Saved"));

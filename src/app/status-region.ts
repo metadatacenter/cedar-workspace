@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   afterNextRender,
@@ -25,6 +26,7 @@ export const statusRegionDelay = 100;
  */
 @Component({
   selector: "cedar-status",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: "sr-only",
     role: "status",

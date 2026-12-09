@@ -44,7 +44,7 @@ async function route(page, address) {
 async function selected(page) {
   await dashboard(page);
   await page.getByRole("row", { name: /^Template Study metadata/ }).click();
-  await expect(page.locator(".information h1")).toHaveText("Study metadata");
+  await expect(page.locator(".information h2")).toHaveText("Study metadata");
 }
 async function typeFilter(page) {
   await dashboard(page);
@@ -770,4 +770,45 @@ test("a row being dragged leaves the accessibility tree until the drag ends", as
   await page.mouse.up();
   await expect(page.locator("body")).not.toHaveClass(/explorer-dragging/);
   await expect(page.locator(`tbody [data-resource-id="${id}"]`)).toHaveJSProperty("inert", false);
+});
+
+// The page has one main heading in every view of the listing, and the Information panel names the
+// selected item with a section heading beneath it.
+test("every view of the listing has exactly one main heading", async ({ page, api }) => {
+  await dashboard(page);
+  const row = page.locator(".explorer-item").filter({ hasText: "Study metadata" });
+  for (const view of ["List view", "Grid view"]) {
+    await page.getByRole("button", { name: view, exact: true }).click();
+    await row.locator(".explorer-modified").click();
+    await expect(page.locator(".information").getByRole("heading", { level: 2, name: "Study metadata" })).toBeVisible();
+    await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.getByRole("heading", { level: 1, includeHidden: true })).toHaveText("Workspace");
+    await row.focus();
+    await page.keyboard.press("Escape");
+    await expect(row).toHaveAttribute("aria-selected", "false");
+    await expect(page.locator("h1")).toHaveCount(1);
+  }
+});
+
+// The grid view draws the listing's body, rows and cells as cards, without their table display,
+// which Chromium would otherwise drop from the grid's structure. Only Chromium lets a test read the
+// accessibility tree a browser builds.
+test("the grid view's cards keep the grid's row group, row and cell roles", async ({ page, api, browserName }) => {
+  test.skip(browserName !== "chromium", "Only Chromium exposes its accessibility tree to a test.");
+  await page.goto("/dashboard");
+  await expect(page.locator(".explorer-grid .explorer-item").first()).toBeVisible();
+  const cdp = await page.context().newCDPSession(page);
+  const roles = async (selector) => {
+    const { root } = await cdp.send("DOM.getDocument", { depth: -1 });
+    const { nodeIds } = await cdp.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector });
+    const found = [];
+    for (const nodeId of nodeIds) {
+      const { nodes } = await cdp.send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false });
+      found.push(nodes[0].role.value);
+    }
+    return [...new Set(found)];
+  };
+  expect(await roles(".explorer-grid tbody")).toEqual(["rowgroup"]);
+  expect(await roles(".explorer-grid tbody > tr")).toEqual(["row"]);
+  expect(await roles(".explorer-grid tbody > tr > td")).toEqual(["gridcell"]);
 });

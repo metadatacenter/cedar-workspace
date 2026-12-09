@@ -121,8 +121,8 @@ test("with an item selected, Tab goes on from its row into the Information panel
     'link "Populate template"',
     'button "Preview Study metadata"',
     'button "Actions for Study metadata"',
+    // The tab row is one Tab stop, the selected tab. The arrow keys reach the others.
     'tab "Details"',
-    'tab "Version"',
     'link "template"',
     'button "Preview Study metadata"',
     'button "Copy identifier"',
@@ -251,9 +251,8 @@ test("Groups' Tab order runs header, the way back, the tabs, then the selected g
     'summary "User menu"',
     'summary "Actions menu"',
     'link "Back to Workspace"',
+    // The tab row is one Tab stop, the selected tab. The arrow keys reach the others.
     'tab "Manage groups"',
-    'tab "Create group"',
-    'tab "Delete group"',
   ];
   await loaded(page, "/groups");
   expect(await cycle(page)).toEqual([
@@ -286,8 +285,7 @@ test("Groups' Tab order runs header, the way back, the tabs, then the selected g
   ]);
   await page.getByRole("tab", { name: "Create group", exact: true }).click();
   await expect(page.getByLabel("Group name", { exact: true })).toBeVisible();
-  expect(await tabSequence(page, 2)).toEqual([
-    'tab "Delete group"',
+  expect(await tabSequence(page, 1)).toEqual([
     'textbox "Group name"',
   ]);
   await page.getByRole("tab", { name: "Delete group", exact: true }).click();
@@ -547,6 +545,81 @@ test("the list is one Tab stop: Tab reaches one row and its controls, and the ar
   await page.keyboard.press("Home");
   expect(await focusedControl(page)).toBe(row("a"));
   await expect.poll(() => tabStops(page)).toEqual(["a"]);
+});
+
+// As in the multi-select pattern of WAI-ARIA, Ctrl or Cmd with an arrow key moves focus alone, so
+// that a selection can skip rows, and Ctrl or Cmd with Space adds the focused row or takes it out.
+// So does Space alone after such a move, because macOS keeps Cmd+Space for Spotlight and may keep
+// Ctrl+Space for switching input sources.
+test("Ctrl or Cmd moves focus without selecting, Space then chooses the row, and Escape clears", async ({
+  page,
+  api,
+}) => {
+  await records3(page);
+  const selected = async () => {
+    const result = [];
+    for (const id of ["a", "b", "c"])
+      if ((await page.locator(`[data-resource-id="${id}"]`).getAttribute("aria-selected")) === "true")
+        result.push(id);
+    return result;
+  };
+  await page.locator('[data-resource-id="a"]').focus();
+  await page.keyboard.press("Space");
+  await expect.poll(selected).toEqual(["a"]);
+  await page.keyboard.press("ControlOrMeta+ArrowDown");
+  await expect.poll(() => focusedControl(page)).toBe(row("b"));
+  await page.keyboard.press("ControlOrMeta+ArrowDown");
+  await expect.poll(() => focusedControl(page)).toBe(row("c"));
+  await expect.poll(selected).toEqual(["a"]);
+  await page.keyboard.press("Space");
+  await expect.poll(selected).toEqual(["a", "c"]);
+  await page.keyboard.press("ControlOrMeta+Home");
+  await expect.poll(() => focusedControl(page)).toBe(row("a"));
+  await page.keyboard.press("ControlOrMeta+Space");
+  await expect.poll(selected).toEqual(["c"]);
+  await page.keyboard.press("Space");
+  await expect.poll(selected).toEqual(["a", "c"]);
+  await page.keyboard.press("Space");
+  await expect.poll(selected).toEqual(["c"]);
+  // The list's rows sit one above another, so Left and Right do nothing.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  expect(await focusedControl(page)).toBe(row("a"));
+  await expect.poll(selected).toEqual(["c"]);
+  // An arrow key alone selects again, and Space after it chooses only the focused row.
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(selected).toEqual(["b"]);
+  await page.keyboard.press("ControlOrMeta+ArrowDown");
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(selected).toEqual(["b"]);
+  await page.keyboard.press("Space");
+  await expect.poll(selected).toEqual(["b"]);
+  await page.keyboard.press("Escape");
+  await expect.poll(selected).toEqual([]);
+  expect(await focusedControl(page)).toBe(row("b"));
+});
+
+// A cut item stays dimmed and named as cut until a paste moves it or Escape cancels the cut.
+test("Ctrl or Cmd+X marks the cut rows until Escape cancels the cut", async ({ page, api }) => {
+  await records3(page);
+  const a = page.locator('[data-resource-id="a"]'),
+    b = page.locator('[data-resource-id="b"]');
+  await a.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(b).toHaveAttribute("aria-selected", "true");
+  await expect(a.locator(".resource-icon")).toHaveCSS("opacity", "1");
+  await page.keyboard.press("ControlOrMeta+x");
+  for (const cut of [a, b]) {
+    await expect(cut).toHaveClass(/explorer-cut/);
+    await expect(cut.locator(".resource-icon")).toHaveCSS("opacity", "0.45");
+  }
+  await expect(page.getByRole("row", { name: /^Instance Record a \(Cut\) / })).toBeVisible();
+  await expect(page.locator('[data-resource-id="c"]')).not.toHaveClass(/explorer-cut/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".explorer-cut")).toHaveCount(0);
+  await expect(b).toHaveAttribute("aria-selected", "false");
+  expect(await focusedControl(page)).toBe(row("b"));
 });
 
 test("the grid of cards is one Tab stop too, and a pointer press on a card's control moves it there", async ({
@@ -1000,4 +1073,20 @@ test("a pointer press lands focus where the keyboard does, for groups and descri
     page.getByRole("button", { name: "Cancel", exact: true }),
   ).toHaveCount(0);
   await expect.poll(() => focusedControl(page)).toBe('textbox "Description"');
+});
+
+test("New, then Folder, opens its dialog, and closing it returns focus to New", async ({
+  page,
+  api,
+}) => {
+  await loaded(page, "/dashboard");
+  await page.getByRole("button", { name: "New", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  expect(await tabSequence(page, 1)).toEqual(['button "Folder"']);
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "New folder", exact: true });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => focusedControl(page)).toBe('button "New"');
 });

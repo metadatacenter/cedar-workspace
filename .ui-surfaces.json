@@ -212,11 +212,7 @@
       "states": ["open"],
       "source": [
         {
-          "file": "src/app/workspace.html",
-          "anchor": "class=\"header-menu\""
-        },
-        {
-          "file": "src/app/groups.html",
+          "file": "src/app/app-header.html",
           "anchor": "class=\"header-menu\""
         }
       ],
@@ -233,11 +229,7 @@
       "states": ["open"],
       "source": [
         {
-          "file": "src/app/workspace.html",
-          "anchor": "class=\"header-menu\""
-        },
-        {
-          "file": "src/app/groups.html",
+          "file": "src/app/app-header.html",
           "anchor": "class=\"header-menu\""
         }
       ],
@@ -713,7 +705,7 @@
       "source": [
         {
           "file": "src/app/workspace.html",
-          "anchor": "<header class=\"topbar\">"
+          "anchor": "class=\"topbar\""
         }
       ],
       "test": "browser/tests/surfaces.spec.mjs"

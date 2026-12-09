@@ -9,6 +9,10 @@ import {
   readMetadataDraft,
   MetadataDraftStore,
 } from "./metadata-draft";
+import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
+import type { CeeJsonObject } from "cedar-embeddable-editor";
+import { jsonObject } from "../testing/json-object";
 
 afterEach(() => {
   sessionStorage.clear();
@@ -19,10 +23,11 @@ afterEach(() => {
 type Rig = Awaited<ReturnType<typeof metadataRig>>;
 /** The last write the page sent: what it wrote and the revision it named. */
 function lastWrite(m: Rig) {
-  const [, , body, etag] = m.request.mock.calls
-    .filter((call) => call[1] === "PUT")
-    .at(-1)!;
-  return { body: body as Record<string, unknown>, etag };
+  const [, , body, etag] = defined(
+    m.request.mock.calls.filter((call) => call[1] === "PUT").at(-1),
+    "write",
+  );
+  return { body: jsonObject(body, "written instance"), etag };
 }
 
 it("offers the draft after recreation and restores it only on explicit request", async () => {
@@ -74,7 +79,7 @@ for (const change of ["revision", "permission"] as const)
 it("restores a save that met a conflict as one, which only a reload resolves", async () => {
   const m = await metadataRig("edit", true);
   m.edit();
-  const server = m.request.getMockImplementation()!;
+  const server = defined(m.request.getMockImplementation(), "server");
   m.request.mockImplementation(async (...args) => {
     if (args[1] === "PUT") throw new HttpError(412, "Changed");
     return server(...args);
@@ -98,7 +103,7 @@ for (const status of [0, 401, 403, 503])
     const m = await metadataRig("edit", true);
     m.edit();
     m.editContent("Unsaved value");
-    const server = m.request.getMockImplementation()!;
+    const server = defined(m.request.getMockImplementation(), "server");
     m.request.mockImplementation(async (...args) => {
       if (args[1] === "PUT") throw new HttpError(status, "refused");
       return server(...args);
@@ -122,20 +127,19 @@ for (const status of [0, 401, 403, 503])
     expect(next.name).toBe("Unsaved");
     m.request.mockImplementation(server);
     await next.save();
-    expect(lastWrite(m)).toEqual({
-      body: expect.objectContaining({
-        "schema:name": "Unsaved",
-        Value: { "@value": "Unsaved value" },
-      }),
-      etag: '"revision"',
+    // Vitest types a matcher as `any`, so the spec holds it as `unknown` before placing it in an object.
+    const body: unknown = expect.objectContaining({
+      "schema:name": "Unsaved",
+      Value: { "@value": "Unsaved value" },
     });
+    expect(lastWrite(m)).toEqual({ body, etag: '"revision"' });
     next.ngOnDestroy();
   });
 
 it("asks for a reload when the template changed under an unconfirmed save", async () => {
   const m = await metadataRig("edit", true);
   m.edit();
-  const server = m.request.getMockImplementation()!;
+  const server = defined(m.request.getMockImplementation(), "server");
   m.request.mockImplementation(async (...args) => {
     if (args[1] === "PUT") throw new HttpError(0, "refused");
     return server(...args);
@@ -158,27 +162,22 @@ it("asks for a reload when the template changed under an unconfirmed save", asyn
 it("journals a create before dispatch and blocks duplicate creation after reload", async () => {
   const m = await metadataRig("create", true);
   m.edit();
-  const server = m.request.getMockImplementation()!;
-  let resolve!: (value: { data: Record<string, string>; etag: string }) => void;
+  const server = defined(m.request.getMockImplementation(), "server");
+  const create = deferredCall<{ data: CeeJsonObject; etag: string | null }>("create");
   m.request.mockImplementation((...args) =>
     args[1] === "PUT"
-      ? new Promise((done) => {
-          resolve = done;
-        })
+      ? create.answer()
       : server(...args),
   );
   const save = m.host.save();
   m.host.changed();
-  m.host.beforeUnload({
-    preventDefault() {},
-    returnValue: "",
-  } as unknown as BeforeUnloadEvent);
+  m.host.beforeUnload(document.createEvent("BeforeUnloadEvent"));
   const next = await m.recreate();
   expect(next.recoveryDraft()?.uncertainCreation).toBe(true);
   // The journal written before dispatch already names the identity the create was sent under, so
   // the restored page can look that identity up.
-  const sent = m.request.mock.calls.find((call) => call[1] === "PUT")!;
-  const id = (sent[2] as { "@id": string })["@id"];
+  const sent = defined(m.request.mock.calls.find((call) => call[1] === "PUT"), "create");
+  const id = jsonObject(sent[2], "created instance")["@id"];
   expect(id).toMatch(
     /^https:\/\/repo\.example\/template-instances\/[0-9a-f-]{36}$/,
   );
@@ -192,7 +191,7 @@ it("journals a create before dispatch and blocks duplicate creation after reload
     m.request.mock.calls.filter((call) => call[1] === "PUT"),
   ).toHaveLength(1);
   expect(next.recoveryDraft()).toBeNull();
-  resolve({ data: { "@id": "created" }, etag: '"new"' });
+  create.resolve({ data: { "@id": "created" }, etag: '"new"' });
   await save;
   next.ngOnDestroy();
 });
@@ -216,8 +215,8 @@ it("keeps an uncertain create's journal when its input is discarded on leaving",
   m.edit();
   m.request.mockRejectedValueOnce(new HttpError(0, "No reply"));
   await m.host.save();
-  const sent = m.request.mock.calls.find((call) => call[1] === "PUT")!;
-  const id = (sent[2] as { "@id": string })["@id"];
+  const sent = defined(m.request.mock.calls.find((call) => call[1] === "PUT"), "create");
+  const id = jsonObject(sent[2], "created instance")["@id"];
   // The person discards the unsaved form and leaves. The create may have committed all the same,
   // so a return to the same create page must not mint another identity and send it again.
   expect(await m.host.mayLeave()).toBe(true);
@@ -244,7 +243,7 @@ it("scopes recovery data by deployment, account, destination and artifact", asyn
     "template",
     "home",
   );
-  const value = new MetadataDraftStore(scope, sessionStorage).read()!;
+  const value = defined(new MetadataDraftStore(scope, sessionStorage).read(), "stored draft");
   expect(value.name).toBe("Unsaved");
   for (const other of [
     metadataDraftScope(
@@ -297,8 +296,10 @@ it("restoration failure retains both current input and the offered recovery copy
   const m = await metadataRig("edit", true);
   m.edit();
   const next = await m.recreate();
-  const draft = next.recoveryDraft()!;
-  (draft.draft as unknown as { drafts: unknown }).drafts = null;
+  const draft = defined(next.recoveryDraft(), "recovery draft");
+  // A damaged copy holds a value its type forbids, so it is written past the type.
+  Reflect.set(draft.draft, "state", "{damaged");
+  Reflect.set(draft.draft, "drafts", null);
   const editor = next.editor.nativeElement;
   await next.restoreRecovery();
   expect(next.editor.nativeElement).toBe(editor);
@@ -374,7 +375,7 @@ it("rejects recovery evidence that names another artifact inside the correct sco
     "instance",
     "home",
   );
-  const value = new MetadataDraftStore(scope, sessionStorage).read()!;
+  const value = defined(new MetadataDraftStore(scope, sessionStorage).read(), "stored draft");
   const altered = {
     ...value,
     saved: { ...value.saved, "@id": "another-instance" },
@@ -437,7 +438,7 @@ for (const failure of [
     const m = await metadataRig("edit", true);
     m.edit();
     let failed = true;
-    const request = m.request.getMockImplementation()!;
+    const request = defined(m.request.getMockImplementation(), "server");
     if (failure === "profile")
       vi.spyOn(TestBed.inject(Backend), "init").mockImplementation(async () => {
         if (failed) throw new Error("Profile unavailable");
@@ -485,7 +486,7 @@ for (const severity of ["errors", "warnings"] as const)
   it(`restores ${severity} against the rejected draft and clears them only on editing`, async () => {
     const m = await metadataRig("edit", true);
     m.edit();
-    const server = m.request.getMockImplementation()!;
+    const server = defined(m.request.getMockImplementation(), "server");
     m.request.mockImplementation(async (...args) => {
       if (args[1] === "PUT")
         throw new HttpError(400, "Rejected", undefined, {
@@ -529,7 +530,7 @@ it("journals a create's identity before dispatch and adopts the created instance
   const m = await metadataCreateRig();
   m.edit();
   await m.host.save();
-  const [id] = m.identities();
+  const id = defined([...m.identities()][0], "minted identity");
   expect(journal()?.creation?.id).toBe(id);
   expect(journal()?.uncertainCreation).toBe(true);
   const next = await m.recreate();
@@ -555,7 +556,7 @@ it("journals a create's identity before dispatch and adopts the created instance
   expect(next.state.reloadRequired()).toBe(false);
   expect(next.canCheckSave()).toBe(false);
   expect(next.dirty()).toBe(false);
-  const uuid = id.split("/").at(-1)!;
+  const uuid = defined(id.split("/").at(-1), "instance key");
   expect(
     vi.mocked(TestBed.inject(Router).navigateByUrl).mock.lastCall?.[0],
   ).toMatch(new RegExp(`^/instances/edit/${uuid}\\?`));
@@ -610,10 +611,72 @@ it("retains an unknown create through Sign in again after the check is refused f
   next.ngOnDestroy();
 });
 
+it("retains an unconfirmed update through Sign in again after the check is refused for the session", async () => {
+  const m = await metadataRig("edit", true);
+  m.edit();
+  m.request.mockRejectedValueOnce(new HttpError(0, "No reply"));
+  await m.host.save();
+  expect(m.host.canCheckSave()).toBe(true);
+  expect(m.host.canSignInAgain).toBe(false);
+  m.request.mockRejectedValueOnce(new HttpError(401, "Session expired"));
+  await m.host.checkSaveStatus();
+  expect(m.host.canSignInAgain).toBe(true);
+  expect(m.host.canCheckSave()).toBe(true);
+  m.host.signInAgain();
+  expect(m.signIn).toHaveBeenCalledOnce();
+  const scope = metadataDraftScope(
+    "https://resource.example",
+    "owner",
+    "edit",
+    "instance",
+    "home",
+  );
+  expect(new MetadataDraftStore(scope, sessionStorage).read()?.pending?.purpose).toBe("save");
+  // A check the server answers withdraws the offer.
+  await m.host.checkSaveStatus();
+  expect(m.host.canCheckSave()).toBe(false);
+  expect(m.host.canSignInAgain).toBe(false);
+  m.host.ngOnDestroy();
+});
+
+// A draft restored while its opening failed cannot know whether it may be saved, so CEE shows it
+// read-only. The check of the create's outcome reads that permission, and lifts the read-only mode.
+for (const committed of [true, false])
+  it(`makes a create restored after a failed opening editable once the check settles it (${committed ? "created" : "not created"})`, async () => {
+    const m = await metadataCreateRig();
+    m.edit();
+    m.world.commit = committed;
+    await m.host.save();
+    expect(m.host.state.uncertainCreation()).toBe(true);
+    const request = defined(m.request.getMockImplementation(), "server");
+    let failed = true;
+    m.request.mockImplementation(async (...args) => {
+      if (failed && args[0] === "/templates/template")
+        throw new HttpError(503, "Unavailable");
+      return request(...args);
+    });
+    const next = await m.recreate();
+    expect(next.state.loadFailed()).toBe(true);
+    failed = false;
+    await next.restoreRecovery();
+    expect(next.writable()).toBe(false);
+    expect(next.editor.nativeElement.config?.readOnlyMode).toBe(true);
+    await next.checkSaveStatus();
+    expect(next.state.uncertainCreation()).toBe(false);
+    expect(next.writable()).toBe(true);
+    expect(next.editor.nativeElement.config?.readOnlyMode).toBe(false);
+    expect(next.state.reloadRequired()).toBe(false);
+    expect(next.name).toBe("Unsaved");
+    expect(next.error()).toBe(
+      committed ? "" : "The record was not created. Your edits remain in the editor. Save to create it.",
+    );
+    next.ngOnDestroy();
+  });
+
 it("keeps today's guard for a journal written before creates carried an identity", async () => {
   const m = await metadataRig("create", true);
   m.edit();
-  const legacy = { ...journal()!, reloadRequired: true, uncertainCreation: true };
+  const legacy = { ...defined(journal(), "journal"), reloadRequired: true, uncertainCreation: true };
   delete legacy.creation;
   new MetadataDraftStore(createScope, sessionStorage).write(legacy);
   const next = await m.recreate();
@@ -642,8 +705,10 @@ it("refuses a journal whose create identity is malformed or belongs elsewhere", 
   const m = await metadataCreateRig();
   m.edit();
   await m.host.save();
-  const value = journal()!;
-  const id = value.creation!.id;
+  const value = defined(journal(), "journal");
+  const creation = defined(value.creation, "journaled creation");
+  const attempt = defined(creation.attempt, "journaled attempt");
+  const id = creation.id;
   const editScope = metadataDraftScope(
     "https://resource.example",
     "owner",
@@ -652,21 +717,21 @@ it("refuses a journal whose create identity is malformed or belongs elsewhere", 
     "",
   );
   for (const altered of [
-    { ...value, creation: { ...value.creation!, id: "instance" } },
+    { ...value, creation: { ...creation, id: "instance" } },
     {
       ...value,
       creation: {
-        ...value.creation!,
+        ...creation,
         id: id.replace("template-instances", "templates"),
       },
     },
     {
       ...value,
       creation: {
-        ...value.creation!,
+        ...creation,
         attempt: {
-          ...value.creation!.attempt!,
-          submitted: { ...value.creation!.attempt!.submitted, "@id": "other" },
+          ...attempt,
+          submitted: { ...attempt.submitted, "@id": "other" },
         },
       },
     },
@@ -674,8 +739,8 @@ it("refuses a journal whose create identity is malformed or belongs elsewhere", 
     {
       ...value,
       creation: {
-        ...value.creation!,
-        attempt: { ...value.creation!.attempt!, typedName: 12 },
+        ...creation,
+        attempt: { ...attempt, typedName: 12 },
       },
     },
   ])

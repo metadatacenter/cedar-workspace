@@ -2,6 +2,8 @@ import { TestBed } from "@angular/core/testing";
 import { describe, expect, it, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { Groups } from "./groups";
+import { userDirectory } from "./principal-pages";
+import { defined } from "../testing/defined";
 const group = {
   "@id": "team",
   "schema:name": "Team",
@@ -38,7 +40,7 @@ describe("Group draft recovery", () => {
         await host.save();
         expect(host.stale()).toBe(true);
         request.mockRejectedValue(new HttpError(503, "Read failed"));
-        await host.select(host.recoveryGroup()!);
+        await host.select(defined(host.recoveryGroup(), "recovery group"));
         expect(host.selected()).toBe(group);
         expect(host.stale()).toBe(true);
         const fresh = {
@@ -47,10 +49,13 @@ describe("Group draft recovery", () => {
           "schema:description": "Server description",
         };
         request.mockImplementation(async (path: string) => ({
-          data: path.endsWith("/users") ? { users: [me] } : fresh,
+          data:
+            path === userDirectory || path.endsWith("/users")
+              ? { users: [me] }
+              : fresh,
           etag: '"fresh"',
         }));
-        await host.select(host.recoveryGroup()!);
+        await host.select(defined(host.recoveryGroup(), "recovery group"));
         expect(host.editName).toBe(
           edited === "description" ? "Server name" : "My name",
         );
@@ -69,12 +74,13 @@ describe("Group draft recovery", () => {
           etag: '"saved"',
         });
         await host.save();
-        expect(request.mock.calls[0][3]).toBe('"fresh"');
+        expect(defined(request.mock.calls[0], "first request")[3]).toBe('"fresh"');
       });
     }
   it("retains the draft but disables saving when recovery revokes administration", async () => {
     const request = vi.fn(async (path: string) => ({
-      data: path.endsWith("/users")
+      data:
+        path === userDirectory || path.endsWith("/users")
         ? { users: [{ ...me, administrator: false }] }
         : group,
       etag: '"fresh"',

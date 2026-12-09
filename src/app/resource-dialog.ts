@@ -19,6 +19,7 @@ import { Confirmation } from "./confirmation";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { Icon } from "./icon";
 import { FolderList, FolderSort } from "./folder-list";
+import { focusTakenFrom } from "./focus-return";
 import {
   FIRST_VERSION,
   Version,
@@ -58,6 +59,15 @@ import {
 import { I18n } from "./i18n";
 import { ServerLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
+/** The permission a recovered action needs before the dialog may retry it. */
+const recoveryCapabilities: Readonly<Record<string, string>> = {
+  rename: "updateResource",
+  move: "moveResource",
+  delete: "deleteResource",
+  "make-open": "enableOpenView",
+  "make-not-open": "disableOpenView",
+};
+
 @Component({
   selector: "cedar-resource-dialog",
   imports: [
@@ -116,6 +126,8 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   }
   private readonly injector = inject(Injector);
   readonly error = signal("");
+  /** The browser refused the last record of this action, which a reload would then lose. */
+  readonly journalStorageError = signal(false);
   readonly folders = signal<Resource[]>([]);
   readonly path = signal<Resource[]>([]);
   submitted = false;
@@ -190,7 +202,9 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   ngOnDestroy() {
     this.alive = false;
     this.state.dispose();
-    this.originalFocus?.focus();
+    const dialog = this.dialog?.nativeElement;
+    if (dialog?.open) dialog.close?.();
+    if (this.originalFocus?.isConnected) this.originalFocus.focus();
   }
   ngOnInit() {
     void this.load();
@@ -250,22 +264,24 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           this.version =
             this.action === "draft" ? stepVersion(current, 2, 1) : current;
         if (
-          ["rename", "move", "delete", "make-open", "make-not-open"].includes(
+          ["rename", "move", "delete", "make-open", "make-not-open", "publish"].includes(
             this.action,
           )
         ) {
           const reply = await this.api.snapshot(
             r,
-            this.action === "delete" || this.action === "rename",
+            this.action === "delete" || this.action === "rename" || this.action === "publish",
+            operation.signal,
           );
           if (!operation.current()) return;
-          if (recovering) {
-            if (reply.data?.["@id"] !== r["@id"] || !reply.etag?.trim())
-              throw new Error(this.i18n.t("ResourceDialog.NoRevision"));
-            const report = await this.api.report(r);
+          // The read must be of this item and carry its revision, which the action is sent with.
+          if (reply.data?.["@id"] !== r["@id"] || !reply.etag?.trim())
+            throw new Error(this.i18n.t("ResourceDialog.NoRevision"));
+          if (recovering && this.conditional) {
+            const report = await this.api.report(r, operation.signal);
             if (!operation.current()) return;
-            const capability = ({ rename: "updateResource", move: "moveResource", delete: "deleteResource", "make-open": "enableOpenView", "make-not-open": "disableOpenView" } as Record<string, string>)[this.action];
-            if (!validAccessReport(report.data, r) || !can(report.data, capability))
+            const capability = recoveryCapabilities[this.action];
+            if (!capability || !validAccessReport(report.data, r) || !can(report.data, capability))
               throw new Error(this.i18n.t("ResourceDialog.RecoveryDenied"));
           }
           this.etag = reply.etag;
@@ -276,7 +292,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       }
       if (!operation.current()) return;
       if (this.choosesFolder)
-        await this.browse(destination, 0, this.folderSort, false);
+        await this.list(destination, 0, this.folderSort, false);
       if (!operation.current()) return;
       if (!this.error()) this.reloadRequired.set(false);
       if (!recovering) this.adoptRetained();
@@ -312,14 +328,18 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     // Only a rename holds what the person typed; the dialog's other actions have nothing to keep.
     this.error.set(failureText(e, this.i18n, this.action === "rename"));
   }
-  async browse(
-    id: string,
-    offset = 0,
-    sort: FolderSort = this.folderSort,
-    adopt = true,
-  ) {
+  /**
+   * Show another destination. While the last attempt needs recovery the dialog stays at the
+   * destination that attempt went to, since Retry settles that attempt there.
+   */
+  browse(id: string, offset = 0, sort: FolderSort = this.folderSort) {
+    if (this.reloadRequired()) return Promise.resolve();
+    return this.list(id, offset, sort, true);
+  }
+  private async list(id: string, offset: number, sort: FolderSort, adopt: boolean) {
     if (!this.alive || this.state.report.some(op => op.scope === "write" && op.status === "pending")) return;
     const operation = this.state.begin("browse");
+    const refocus = this.focusTaken();
     this.error.set("");
     this.busy.set(true);
     try {
@@ -331,8 +351,18 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
             sort +
             "&limit=50&offset=" +
             offset,
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
         ),
-        this.api.request<Resource>("/folders/" + encodeURIComponent(resourcePathId(id))),
+        this.api.request<Resource>(
+          "/folders/" + encodeURIComponent(resourcePathId(id)),
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
       ]);
       if (!operation.current()) return;
       if (!validListing(reply.data))
@@ -353,11 +383,20 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       operation.fail(e);
       if (operation.current()) this.fail(e);
     } finally {
-      if (operation.current())
+      if (operation.current()) {
         this.busy.set(
           this.state.report.some((entry) => entry.status === "pending"),
         );
+        refocus();
+      }
     }
+  }
+  /**
+   * Note focus that browsing, saving or a check takes, to return it when they end. Each disables
+   * the dialog's controls, and browsing replaces the folder whose button had focus.
+   */
+  private focusTaken() {
+    return focusTakenFrom(this.dialog?.nativeElement, this.injector);
   }
   sortFolders(sort: FolderSort) {
     void this.browse(this.target, 0, sort);
@@ -415,6 +454,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     const collection = this.createdCollection();
     if (collection) this.identity ??= mintResourceId(collection);
     const operation = this.state.begin("write", ["load", "browse"]);
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.error.set("");
     const r = this.resource;
@@ -423,7 +463,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     let attempted = false;
     try {
       if (
-        ["rename", "move", "delete", "make-open", "make-not-open"].includes(
+        ["rename", "move", "delete", "make-open", "make-not-open", "publish"].includes(
           this.action,
         ) &&
         !this.etag
@@ -436,10 +476,10 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         case "new-folder": {
           const folder = {
             folderId: resourceSelector(this.folder),
-            name: this.name.trim(),
+            "schema:name": this.name.trim(),
             // The folder API requires a nonempty description even though it is
             // optional in the dialog. Use the folder name as the initial value.
-            description: this.description.trim() || this.name.trim(),
+            "schema:description": this.description.trim() || this.name.trim(),
           };
           await (this.identity
             ? this.api.request(
@@ -478,9 +518,14 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           );
           break;
         case "publish":
-          await this.api.request(this.api.path(this.resource!) + "/publication", "PATCH", {
-            newVersion: formatVersion(this.version),
-          });
+          await this.api.request(
+            this.api.path(this.resource!) + "/publication",
+            "PATCH",
+            {
+              newVersion: formatVersion(this.version),
+            },
+            this.etag,
+          );
           break;
         case "draft":
           await this.api.request("/command/create-draft-artifact", "POST", {
@@ -545,12 +590,15 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         const occupied =
           !!this.identity &&
           e instanceof HttpError &&
-          [412, 428].includes(e.status);
+          [409, 412, 428].includes(e.status);
         if (occupied) this.error.set("");
         else this.fail(e);
       }
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
     }
   }
   // An action is kept and looked up by what identifies its outcome: the identity it creates, or for
@@ -581,6 +629,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   async settle() {
     if (!this.alive || !this.settles || this.busy()) return;
     const operation = this.state.begin("write", ["load", "browse"]);
+    const refocus = this.focusTaken();
     this.busy.set(true);
     this.error.set("");
     try {
@@ -602,7 +651,10 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       operation.fail(e);
       if (operation.current()) this.fail(e);
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
     }
   }
   private async lookup(): Promise<"committed" | "absent" | "unresolved"> {
@@ -648,18 +700,31 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           : "unresolved";
       }
       case "publish": {
-        const source = await read(
-          address(collections[r!.resourceType], r!["@id"]),
-        );
+        let reply: { data: Record<string, unknown>; etag?: string | null } | null;
+        try {
+          reply = await this.api.request<Record<string, unknown>>(
+            address(collections[r!.resourceType], r!["@id"]),
+          );
+        } catch (e) {
+          if (e instanceof HttpError && e.status === 404) reply = null;
+          else throw e;
+        }
+        const source = reply?.data;
+        // An item that no longer exists can be neither published nor found unpublished.
+        if (!source) throw new Error(this.i18n.t("Errors.ItemDeleted"));
         if (
           source?.["bibo:status"] === "bibo:published" &&
           source["pav:version"] === formatVersion(this.sentVersion!)
         )
           return "committed";
-        return source?.["bibo:status"] === "bibo:draft" &&
+        if (
+          source?.["bibo:status"] === "bibo:draft" &&
           source["pav:version"] === r!["pav:version"]
-          ? "absent"
-          : "unresolved";
+        ) {
+          if (reply?.etag?.trim()) this.etag = reply.etag;
+          return "absent";
+        }
+        return "unresolved";
       }
     }
     return "unresolved";
@@ -718,20 +783,26 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         },
         uncertain,
       });
-    } catch {}
+      this.journalStorageError.set(false);
+    } catch {
+      this.journalStorageError.set(true);
+    }
   }
   private forget() {
     try {
       this.journal?.clear();
     } catch {}
     this.journal = undefined;
+    this.journalStorageError.set(false);
   }
-  // A dialog that has sent nothing takes up the entry for its action, item and destination: the
-  // identity, the values, and whether the outcome is still unknown.
+  // A dialog takes up the entry for its action, item and destination: the identity, the values, and
+  // whether the outcome is still unknown. A dialog that has sent nothing takes up any entry. One that
+  // has sent takes up only an entry whose outcome is unknown, since sending its own identity to that
+  // destination would replace the entry and could create a second copy, folder or draft there.
   private adoptRetained() {
-    if (this.identity || this.journal || this.sentVersion) return;
+    if (this.reloadRequired()) return;
     const store = this.journalStore();
-    if (!store) return;
+    if (!store || store.scope === this.journal?.scope) return;
     let entry;
     try {
       entry = store.read(this.createdCollection());
@@ -739,12 +810,16 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     if (!entry) return;
+    const hadLocalAttempt = !!(this.identity || this.journal || this.sentVersion);
+    if (this.journal) this.forget();
     this.journal = store;
     this.identity = entry.id;
-    this.sentVersion = entry.values.version;
-    this.name = entry.values.name;
-    this.description = entry.values.description;
-    this.version = entry.values.version;
+    if (entry.uncertain || !hadLocalAttempt) {
+      this.sentVersion = entry.values.version;
+      this.name = entry.values.name;
+      this.description = entry.values.description;
+      this.version = entry.values.version;
+    }
     if (entry.uncertain) {
       this.reloadRequired.set(true);
       this.inspectionRequired.set(true);

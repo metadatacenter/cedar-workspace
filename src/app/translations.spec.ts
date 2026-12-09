@@ -10,13 +10,15 @@
 import { describe, expect, it } from "vitest";
 import en from "../assets/i18n/en.json";
 import hu from "../assets/i18n/hu.json";
+import { defined } from "../testing/defined";
+import { isJsonObject } from "../testing/json-object";
 
 type Flat = Record<string, string>;
 
-const flatten = (node: object, prefix = ""): Flat => {
+const flatten = (node: Record<string, unknown>, prefix = ""): Flat => {
   const out: Flat = {};
   for (const [key, value] of Object.entries(node)) {
-    if (value !== null && typeof value === "object" && !Array.isArray(value))
+    if (isJsonObject(value))
       Object.assign(out, flatten(value, `${prefix}${key}.`));
     else out[`${prefix}${key}`] = String(value);
   }
@@ -85,9 +87,16 @@ describe("the translation files", () => {
       [...value.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).sort();
     const mismatched = Object.keys(reference).filter(
       (k) =>
-        JSON.stringify(parameters(reference[k])) !==
+        JSON.stringify(parameters(defined(reference[k], "reference text"))) !==
         JSON.stringify(parameters(maps.hu[k] ?? "")),
     );
     expect(mismatched).toEqual([]);
+  });
+  // Workspace addresses the reader formally in Hungarian, as "Ön". These are the informal pronouns
+  // and the informal imperatives a translation has slipped into before.
+  it("addresses the reader formally in Hungarian", () => {
+    const informal =
+      /(^|[^\p{L}])(te|téged|neked|tőled|veled|általad|rólad|nálad|hozzád|Húzd|Válaszd|Kattints|Írd|Add meg)(?![\p{L}])/iu;
+    expect(Object.entries(maps.hu).filter(([, value]) => informal.test(value))).toEqual([]);
   });
 });

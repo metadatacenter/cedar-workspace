@@ -185,7 +185,7 @@ for (const kind of ['confirmation', 'permissions', 'references']) {
 // Pages, panels and tabs, each shown with content rather than empty.
 async function selectFirst(page) {
   await page.locator("tbody tr").first().press("Enter");
-  await expect(page.locator("#workspace-information h1")).toBeVisible();
+  await expect(page.locator("#workspace-information h2")).toBeVisible();
 }
 const version = (id, number, extra = {}) => ({...resource, "@id": id, "pav:version": number, "bibo:status": "bibo:published", ...extra});
 Object.assign(scenarios, {

@@ -2,6 +2,7 @@ import type {CeeJsonObject} from "cedar-embeddable-editor";
 import {expect, it} from "vitest";
 import {canonicalJson, JsonSourcePolicy, parseJson} from "./json-policy";
 import {metadataUpdateOutcome} from "./metadata-save-recovery";
+import {ceeJsonObject} from "../testing/json-object";
 import {MetadataDraft, MetadataDraftStore, metadataDraftScope} from "./metadata-draft";
 
 const source = '{"@id":"item","N":{"@value":9007199254740993},"D":{"@value":0.10000000000000001}}';
@@ -12,14 +13,14 @@ it("preserves numbers through cloning, canonical comparison and save recovery", 
   expect(canonicalJson(data)).not.toBe(canonicalJson(JSON.parse(source)));
   const pending = {opened: {"@id": "item"}, submitted: data, etag: '"1"'};
   expect(metadataUpdateOutcome(pending, {data: JsonSourcePolicy.clone(data), etag: '"2"'}, {})).toBe("saved");
-  expect(metadataUpdateOutcome(pending, {data: JSON.parse(source), etag: '"2"'}, {})).toBe("unresolved");
+  expect(metadataUpdateOutcome(pending, {data: ceeJsonObject(JSON.parse(source), "parsed document"), etag: '"2"'}, {})).toBe("unresolved");
 });
 it("stores a recovery draft with numeric JSON tokens intact", () => {
   const scope = metadataDraftScope("api", "u", "edit", "item", "");
   const store = new MetadataDraftStore(scope, sessionStorage);
   const data = parseJson<CeeJsonObject>(source);
   const value: MetadataDraft = {format: "cedar-workspace-draft", version: 1, scope,
-    draft: {format: "cedar-cee-draft", version: 1} as MetadataDraft["draft"],
+    draft: {format: "cedar-cee-draft", version: 1, template: {}, metadata: {}, drafts: []},
     name: "name", baseline: source, baselineName: "name", saved: data,
     etag: '"1"', reloadRequired: false, uncertainCreation: false};
   store.write(value);

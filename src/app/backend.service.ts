@@ -22,9 +22,13 @@ interface Auth {
 declare global {
   interface Window {
     KeycloakUserHandler: new () => Auth;
-    dataciteEnabled?: boolean;
     makeOpenEnabled?: boolean;
   }
+}
+export function strongEtag(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed || /^W\//i.test(trimmed)) return null;
+  return trimmed;
 }
 export class HttpError extends Error {
   constructor(
@@ -86,8 +90,16 @@ export class Backend {
     );
   }
   private auth!: Auth;
-  private refresh?: Promise<void>;
+  private refresh?: { forced: boolean; done: Promise<void> };
   private readonly session = crypto.randomUUID();
+  // Every request is made under this signal. Signing out aborts it, so the requests under way end and
+  // none starts for the account that is leaving. A sign-out that fails replaces it.
+  private visit = new AbortController();
+  // The browser can keep a page it leaves and show it again on Back, as it was: the signed-in page of
+  // the account that is leaving. A page restored after its sign-out began loads afresh instead.
+  private readonly restored = (event: PageTransitionEvent) => {
+    if (event.persisted && this.visit.signal.aborted) location.reload();
+  };
   private initialization?: Promise<boolean>;
   private authentication?: Promise<boolean>;
   private authenticate() {
@@ -97,18 +109,28 @@ export class Backend {
     }));
   }
   init(): Promise<boolean> {
-    return (this.initialization ||= this.initialize().catch((error) => {
-      this.initialization = undefined;
-      throw error;
-    }));
+    // A visitor who is not signed in has been sent to sign in. The next call sends them again rather
+    // than settling for this answer, in case that redirect did not happen.
+    const initialization = (this.initialization ||= this.initialize().then(
+      (ready) => {
+        if (!ready && this.initialization === initialization) this.initialization = undefined;
+        return ready;
+      },
+      (error) => {
+        if (this.initialization === initialization) this.initialization = undefined;
+        throw error;
+      },
+    ));
+    return initialization;
   }
   private async initializeAuth() {
     const response = await fetch("/config/url-service.conf.json", {
       cache: "no-store",
     });
-    if (!response.ok)
-      throw new Error(this.i18n.t("Errors.ConfigurationUnavailable"));
-    this.config = await response.json();
+    const unavailable = () => new Error(this.i18n.t("Errors.ConfigurationUnavailable"));
+    if (!response.ok) throw unavailable();
+    // A body cut short or unreadable is as unavailable as a refused one.
+    this.config = await response.json().catch(() => { throw unavailable(); });
     useDeploymentApi(this.config.resourceRestAPI);
     this.auth = new window.KeycloakUserHandler();
     const authenticated = await new Promise<boolean>((resolve, reject) =>
@@ -130,24 +152,54 @@ export class Backend {
     ).data;
     return true;
   }
+  /**
+   * Sign out. Before the sign-out is sent, the profile forgets its API keys and every request under way
+   * ends. The tab keeps its metadata drafts and dialog actions, which only the account that made them
+   * can take up when it signs in again. A sign-out that fails leaves the person signed in, with the
+   * API keys not restored. A page the browser restores after the sign-out began loads afresh.
+   */
   async logout() {
-    if (await this.authenticate()) {
-      await this.auth.doLogout({ redirectUri: location.origin + "/" });
-    } else {
-      location.assign(location.origin + "/");
+    this.visit.abort();
+    addEventListener("pageshow", this.restored);
+    if (this.profile) this.profile.apiKeys = undefined;
+    try {
+      if (await this.authenticate()) {
+        await this.auth.doLogout({ redirectUri: location.origin + "/" });
+      } else {
+        location.assign(location.origin + "/");
+      }
+    } catch (error) {
+      this.visit = new AbortController();
+      throw error;
     }
   }
   get monitoringAllowed() {
     return this.profile?.permissions?.includes("permission_monitor_read");
   }
-  private renew(seconds: number) {
-    return (this.refresh ||= new Promise<void>((resolve, reject) =>
-      this.auth.refreshToken(seconds, resolve, () =>
-        reject(new HttpError(401, this.i18n.t("Errors.SessionExpired"))),
-      ),
-    ).finally(() => {
-      this.refresh = undefined;
-    }));
+  /**
+   * Refresh the token if it expires within `seconds`. A negative value refreshes it whatever its
+   * expiry, as after the server refused it. Requests share a refresh under way, except that a forced
+   * refresh never settles for an ordinary one: that one may keep the token the server refused, so
+   * the forced refresh starts once it ends.
+   */
+  private renew(seconds: number): Promise<void> {
+    const forced = seconds < 0;
+    const pending = this.refresh;
+    if (pending && (pending.forced || !forced)) return pending.done;
+    const start = () =>
+      new Promise<void>((resolve, reject) =>
+        this.auth.refreshToken(seconds, resolve, () =>
+          reject(new HttpError(401, this.i18n.t("Errors.SessionExpired"))),
+        ),
+      );
+    const entry = {
+      forced,
+      done: (pending ? pending.done.catch(() => undefined).then(start) : start()).finally(() => {
+        if (this.refresh === entry) this.refresh = undefined;
+      }),
+    };
+    this.refresh = entry;
+    return entry.done;
   }
   async raw(
     path: string,
@@ -168,6 +220,10 @@ export class Backend {
     ].map((base) => new URL(base).origin);
     if (!allowed.includes(new URL(url).origin))
       throw new Error(this.i18n.t("Errors.UntrustedDestination"));
+    const under = signal
+      ? AbortSignal.any([signal, this.visit.signal])
+      : this.visit.signal;
+    under.throwIfAborted();
     await this.renew(30);
     for (let attempt = 0; attempt < 2; attempt++) {
       const headers: Record<string, string> = {
@@ -175,18 +231,32 @@ export class Backend {
         Accept: accept,
         "CEDAR-Client-Session-Id": this.session,
       };
-      if (body !== undefined) headers["Content-Type"] = "application/json";
-      if (etag) headers["If-Match"] = etag;
-      signal?.throwIfAborted();
+      if (body !== undefined) {
+        const pathname = new URL(url).pathname;
+        const mergePatch =
+          method === "PATCH" &&
+          !pathname.includes("/users/") &&
+          !pathname.endsWith("/permissions") &&
+          !pathname.endsWith("/publication") &&
+          !pathname.endsWith("/annotations");
+        headers["Content-Type"] = mergePatch
+          ? "application/merge-patch+json"
+          : "application/json";
+      }
+      const tag = strongEtag(etag);
+      if (tag) headers["If-Match"] = tag;
+      under.throwIfAborted();
       let response: Response;
       try {
         response = await fetch(url, {
           method,
           headers,
-          ...(signal ? { signal } : {}),
+          signal: under,
           body: body === undefined ? undefined : JsonSourcePolicy.stringify(body),
         });
       } catch {
+        // An aborted request throws the reason it was aborted, not a report of an unreachable server.
+        under.throwIfAborted();
         // No answer arrived. The browser's own wording, "Failed to fetch", is English whatever
         // language Workspace speaks, and says nothing a person can act on.
         throw new HttpError(0, this.i18n.t("Errors.Unreachable"));
@@ -247,8 +317,18 @@ export class Backend {
     etag?: string | null,
     signal?: AbortSignal,
   ): Promise<Reply<T>> {
+    const under = signal
+      ? AbortSignal.any([signal, this.visit.signal])
+      : this.visit.signal;
     const response = await this.raw(path, method, body, etag, "application/json", signal);
-    const text = await response.text();
+    let text: string;
+    try {
+      text = await response.text();
+    } catch {
+      under.throwIfAborted();
+      // The connection dropped after the status arrived and before the body did.
+      throw new HttpError(0, this.i18n.t("Errors.Unreachable"));
+    }
     let data: T;
     try {
       data = text ? parseJson<T>(text) : (undefined as T);
@@ -260,7 +340,7 @@ export class Backend {
         this.i18n.t("Errors.UnreadableResponse"),
       );
     }
-    return { data, etag: response.headers.get("ETag") };
+    return { data, etag: strongEtag(response.headers.get("ETag")) };
   }
   path(r: Resource) {
     return (
@@ -276,9 +356,13 @@ export class Backend {
       "GET", undefined, undefined, signal,
     );
   }
-  snapshot(r: Resource, content = false) {
+  snapshot(r: Resource, content = false, signal?: AbortSignal) {
     return this.request<Resource>(
       this.path(r) + (r.resourceType === "folder" || content ? "" : "/details"),
+      "GET",
+      undefined,
+      undefined,
+      signal,
     );
   }
 }

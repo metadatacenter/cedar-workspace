@@ -594,9 +594,11 @@ test("metadata errors and nonblocking warnings share centered, expandable summar
     .screenshot({ path: testInfo.outputPath("metadata-problem-links.png") });
   await link.click();
   await warnings.getByRole("button", { name: "Title: A required value is missing." }).click();
+  // The fields an older report leaves out arrive with their empty values.
+  const empty = { occurrences: [], field: "", inputType: null };
   expect(await page.evaluate(() => window.__ceeReveals)).toEqual([
-    { path: ["Email"], code: "valueShape", message: "Enter a valid email.", severity: "error" },
-    { path: ["Title"], code: "required", message: "A value is required.", severity: "warning" },
+    { path: ["Email"], code: "valueShape", message: "Enter a valid email.", severity: "error", ...empty },
+    { path: ["Title"], code: "required", message: "A value is required.", severity: "warning", ...empty },
   ]);
   await expect(warnings).toHaveCSS("color", "rgb(180, 83, 9)");
   await page.evaluate(() => {
@@ -612,6 +614,51 @@ test("metadata errors and nonblocking warnings share centered, expandable summar
   await page.locator(".metadata-save-action").hover();
   await afterHelpDelay(page);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
+});
+
+// A template can hide a field from the form and still require it. The warning stays, and says
+// beside it that the form hides the field, because pressing it cannot show the field.
+test("a problem whose field the form hides says so beside it", async ({ page, api }, testInfo) => {
+  await page.route("**/templates/template", (route) =>
+    route.fulfill({
+      json: {
+        "@id": "template",
+        "schema:name": "Study metadata",
+        properties: {
+          Title: { "schema:name": "Title", _ui: { inputType: "textfield" } },
+          source: { "schema:name": "Sample source", _ui: { inputType: "textfield", hidden: true } },
+        },
+      },
+    }),
+  );
+  await page.goto("/instances/edit/instance");
+  await expect(page.getByLabel("Instance name")).toHaveValue("Study record");
+  await page.evaluate(() => {
+    const cee = document.querySelector("cedar-embeddable-editor");
+    cee.dataQualityReport = {
+      isValid: false,
+      problems: [
+        { path: ["Title"], code: "required", message: "A value is required." },
+        { path: ["source"], code: "required", message: "A value is required." },
+      ],
+    };
+    cee.dispatchEvent(new CustomEvent("change"));
+  });
+  const warnings = page.getByLabel("Metadata warnings");
+  await warnings.locator("summary").click();
+  const hidden = warnings.getByRole("button", { name: "Sample source: A required value is missing." });
+  await expect(hidden).toHaveAccessibleDescription("The field is hidden in this form.");
+  await expect(warnings.locator("li").nth(1)).toHaveText(
+    "Sample source: A required value is missing. The field is hidden in this form.",
+  );
+  // A field the form shows gets no such note.
+  const shown = warnings.getByRole("button", { name: "Title: A required value is missing." });
+  await expect(shown).not.toHaveAttribute("aria-describedby");
+  await expect(warnings.locator("li").first()).toHaveText("Title: A required value is missing.");
+  await page
+    .locator(".metadata-issues")
+    .screenshot({ path: testInfo.outputPath("metadata-hidden-field.png") });
+  expect(api.requests.some((r) => r.method !== "GET")).toBe(false);
 });
 
 // At 390px the toolbar wraps onto a second line, and the summaries follow it down.
@@ -721,7 +768,7 @@ test("Back from a folder opened in the Info panel selects that folder again", as
   await expect(info).toContainText("Select an item to see its details");
   await page.goBack();
   await expect(card).toHaveAttribute("aria-selected", "true");
-  await expect(info.locator("h1")).toHaveText("Study folder");
+  await expect(info.locator("h2")).toHaveText("Study folder");
   await expect(page).not.toHaveURL(/selected=/);
 });
 

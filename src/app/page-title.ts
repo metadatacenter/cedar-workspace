@@ -28,9 +28,16 @@ export class PageTitles extends TitleStrategy {
     this.page = page;
     this.show();
   }
+  /** The title a route gives its page, before the page names itself by what it shows. */
+  routeTitle(snapshot: RouterStateSnapshot) {
+    return this.compose(this.buildTitle(snapshot));
+  }
   private show() {
-    const page = this.page ?? (this.route ? this.i18n.t(this.route) : "");
+    this.document.setTitle(this.compose(this.route, this.page));
+  }
+  private compose(route?: string, page: string | null = null) {
+    const name = page ?? (route ? this.i18n.t(route) : "");
     const product = this.i18n.t("Header.Brand");
-    this.document.setTitle(page ? page + " – " + product : product);
+    return name ? name + " – " + product : product;
   }
 }

@@ -5,6 +5,10 @@ import { SelectionDeletion, emptyCounts } from "./selection-deletion";
 import { FolderDeletionDialog, DeletionPlan } from "./folder-deletion-dialog";
 import { Resource, ResourceType } from "./resource";
 import { I18n, provideWorkspaceTranslations } from "./i18n";
+import hu from "../assets/i18n/hu.json";
+import { defined } from "../testing/defined";
+import { deferredCall } from "../testing/deferred";
+import { dialogRef } from "../testing/dialog";
 const resource = (id: string, type: ResourceType = "instance"): Resource => ({
   "@id": id,
   resourceType: type,
@@ -27,7 +31,7 @@ function plan(resources: Resource[], allowed = true): DeletionPlan {
       id: r["@id"],
       name: r["@id"],
       type: r.resourceType,
-      parentId: i ? resources[0]["@id"] : null,
+      parentId: i ? defined(resources[0], "first resource")["@id"] : null,
       depth: i ? 1 : 0,
       deletable: allowed,
       protectedFolder: false,
@@ -41,16 +45,22 @@ function plan(resources: Resource[], allowed = true): DeletionPlan {
     instancesOutside: 0,
   };
 }
-function setup(plans: Record<string, DeletionPlan> = {}) {
-  const request = vi.fn(async (path: string) => ({ data: plans[path] }));
+/** A server's answer, whose body these specs vary beyond what a valid answer holds. */
+interface Reply<T> {
+  data: T;
+  etag?: string | null;
+}
+function setup(plans: Record<string, DeletionPlan> = {}, language: "en" | "hu" = "en") {
+  const request = vi.fn<
+    (path: string, method?: string, body?: unknown, etag?: string) => Promise<Reply<unknown>>
+  >(async (path) => ({ data: plans[path] }));
   const report = vi.fn(async (r: Resource) => ({ data: r }));
-  const snapshot = vi.fn(async (r: Resource) => ({
-    data: r,
-    etag: '"content-7"',
-  }));
+  const snapshot = vi.fn<(r: Resource, content?: boolean) => Promise<Reply<Resource | undefined>>>(
+    async (r) => ({ data: r, etag: '"content-7"' }),
+  );
   TestBed.configureTestingModule({
     providers: [
-      ...provideWorkspaceTranslations("en"),
+      ...provideWorkspaceTranslations(language),
       {
         provide: Backend,
         useValue: {
@@ -87,15 +97,15 @@ describe("selection deletion preparation", () => {
     request.mockResolvedValue({
       data: {
         status: "completed",
-        deleted: result.roots[0].plan!.counts,
+        deleted: defined(result.roots[0]?.plan, "deletion plan").counts,
         remaining: 0,
       },
-    } as never);
-    await service.execute(result.roots[0]);
+    });
+    await service.execute(defined(result.roots[0], "first root"));
     expect(request).toHaveBeenLastCalledWith("/folder/deletion", "POST", {
       token: "token",
     });
-    await service.execute(result.roots[1]);
+    await service.execute(defined(result.roots[1], "second root"));
     expect(request).toHaveBeenLastCalledWith(
       "/b",
       "DELETE",
@@ -105,8 +115,9 @@ describe("selection deletion preparation", () => {
   });
   it("keeps restricted redacted descendants in the inventory and blocks the entire selection", async () => {
     const p = plan([folder, a], false);
-    p.items[1].id = null;
-    p.items[1].name = null;
+    const second = defined(p.items[1], "second item");
+    second.id = null;
+    second.name = null;
     const { service } = setup({ "/folder/deletion": p });
     const result = await service.prepare([folder, b]);
     expect(result.inventory.allowed).toBe(false);
@@ -125,7 +136,8 @@ describe("selection deletion preparation", () => {
     const { service, request } = setup();
     request.mockRejectedValue(new Error("timeout"));
     await expect(service.prepare([folder, a])).rejects.toThrow();
-    expect(request.mock.calls.every((c) => c.length === 1)).toBe(true);
+    // Every request it made was a read.
+    expect(request.mock.calls.every((c) => (c[1] ?? "GET") === "GET" && c[2] === undefined)).toBe(true);
   });
   it("fails closed if independent folder inventories overlap after a concurrent move", async () => {
     const { service } = setup({
@@ -147,7 +159,7 @@ describe("selection deletion preparation", () => {
   });
   it("requires a content ETag and known template reference count", async () => {
     const { service, snapshot } = setup();
-    snapshot.mockResolvedValueOnce({ data: a, etag: null } as never);
+    snapshot.mockResolvedValueOnce({ data: a, etag: null });
     await expect(service.prepare([a])).rejects.toThrow();
     await expect(
       service.prepare([
@@ -164,7 +176,7 @@ describe("selection confirmation", () => {
         "/folder/deletion": plan([folder, nested, a]),
       });
       host.resources = [folder, b, resource("c")];
-      host.dialog = { nativeElement: { close: vi.fn() } } as never;
+      host.dialog = dialogRef();
       await host.load();
       request.mockClear();
       request
@@ -174,7 +186,7 @@ describe("selection confirmation", () => {
             deleted: plan([folder, nested, a]).counts,
             remaining: 0,
           },
-        } as never)
+        })
         .mockRejectedValueOnce(new Error("Lost reply"));
       await host.confirm();
       const confirmed = { ...emptyCounts(), folder: 2, instance: 1 };
@@ -203,8 +215,8 @@ describe("selection confirmation", () => {
         // A fresh selection is needed; neither absence nor lack of access proves deletion.
         const prepared = await service.prepare([resource("c")]);
         expect(prepared.roots.map((r) => r.resource["@id"])).toEqual(["c"]);
-        expect(prepared.roots[0].etag).toBe('"content-7"');
-        await service.execute(prepared.roots[0]);
+        expect(defined(prepared.roots[0], "first root").etag).toBe('"content-7"');
+        await service.execute(defined(prepared.roots[0], "first root"));
         expect(request).toHaveBeenLastCalledWith(
           "/c",
           "DELETE",
@@ -242,12 +254,25 @@ describe("selection confirmation", () => {
       expect(host.dialog.nativeElement.close).toHaveBeenCalledOnce();
     },
   );
+  // Items alone have no inventory to refresh, so their check points to Check again. A selection
+  // with a folder keeps the inventory's words.
+  it.each([
+    ["items alone", [a, b], "SelectionDeletion.ItemsUnavailable"],
+    ["a folder", [folder, b], "SelectionDeletion.InventoryUnavailable"],
+  ])("says a check of %s could not be completed in the selection's own words", async (_, resources, key) => {
+    const { host, report } = setup({ "/folder/deletion": plan([folder, a]) });
+    host.resources = resources;
+    report.mockRejectedValueOnce(new Error("503"));
+    await host.load();
+    expect(host.plan()).toBeNull();
+    expect(host.error()).toBe(TestBed.inject(I18n).t(key));
+  });
   it("stops at the first uncertain write, retains confirmed progress, and never automatically retries", async () => {
     const { host, request } = setup();
     host.resources = [a, b, resource("c")];
     await host.load();
     request
-      .mockResolvedValueOnce({ data: undefined } as never)
+      .mockResolvedValueOnce({ data: undefined })
       .mockRejectedValueOnce(new Error("timeout"));
     await host.confirm();
     expect(request).toHaveBeenCalledTimes(2);
@@ -271,7 +296,7 @@ describe("selection confirmation", () => {
         remaining: 1,
         code: "FOLDER_DELETE_ITEM_CHANGED",
       },
-    } as never);
+    });
     await host.confirm();
     expect(host.outcome()?.deleted.instance).toBe(1);
     expect(request).toHaveBeenCalledTimes(1);
@@ -291,14 +316,9 @@ describe("selection confirmation", () => {
     const { host, request } = setup();
     host.resources = [a];
     await host.load();
-    let finish!: () => void;
-    request.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = () => resolve({ data: undefined } as never);
-        }),
-    );
-    host.dialog = { nativeElement: { close: vi.fn() } } as never;
+    const deletion = deferredCall<Reply<unknown>>("deletion request");
+    request.mockImplementation(deletion.answer);
+    host.dialog = dialogRef();
     const closed = vi.fn(),
       saved = vi.fn();
     host.closed.subscribe(closed);
@@ -308,7 +328,7 @@ describe("selection confirmation", () => {
     host.close();
     expect(request).toHaveBeenCalledTimes(1);
     expect(closed).not.toHaveBeenCalled();
-    finish();
+    deletion.resolve({ data: undefined });
     await pending;
     expect(saved).toHaveBeenCalledOnce();
   });
@@ -333,7 +353,7 @@ describe("selection deletion rules", () => {
   it("reads each selected item's content, whose ETag guards its delete", async () => {
     const { service, snapshot } = setup();
     await service.prepare([a]);
-    expect(snapshot).toHaveBeenCalledWith(a, true);
+    expect(snapshot).toHaveBeenCalledWith(a, true, undefined);
   });
   it("refuses an item whose report, content or ETag cannot be trusted", async () => {
     const { service, report, snapshot } = setup();
@@ -344,11 +364,11 @@ describe("selection deletion rules", () => {
       etag: '"7"',
     });
     await expect(service.prepare([a])).rejects.toThrow(unavailable());
-    snapshot.mockResolvedValueOnce({ data: undefined, etag: '"7"' } as never);
+    snapshot.mockResolvedValueOnce({ data: undefined, etag: '"7"' });
     await expect(service.prepare([a])).rejects.toThrow(unavailable());
     snapshot.mockResolvedValueOnce({ data: a, etag: "  " });
     await expect(service.prepare([a])).rejects.toThrow(unavailable());
-    snapshot.mockResolvedValueOnce({ data: a, etag: null } as never);
+    snapshot.mockResolvedValueOnce({ data: a, etag: null });
     await expect(service.prepare([a])).rejects.toThrow(unavailable());
   });
   it.each([1.5, -1])(
@@ -390,6 +410,11 @@ describe("selection deletion rules", () => {
     // The inventory combines separate plans; only each folder's own plan carries a token.
     expect(prepared.inventory.token).toBe("");
   });
+  it("lists an item with no name as Untitled in the person's language", async () => {
+    const { service } = setup({}, "hu");
+    const prepared = await service.prepare([{ ...a, "schema:name": "" }]);
+    expect(defined(prepared.inventory.items[0], "first item").name).toBe(hu.Common.Untitled);
+  });
   it("summarizes protected folders and templates with instances across the selection", async () => {
     const p = plan(
       [
@@ -401,9 +426,9 @@ describe("selection deletion rules", () => {
       ],
       false,
     );
-    p.items[1].protectedFolder = true;
-    p.items[2].instancesInside = 1;
-    p.items[3].instancesOutside = 2;
+    defined(p.items[1], "second item").protectedFolder = true;
+    defined(p.items[2], "third item").instancesInside = 1;
+    defined(p.items[3], "fourth item").instancesOutside = 2;
     Object.assign(p, {
       protectedFolders: 1,
       templatesWithInstances: 2,

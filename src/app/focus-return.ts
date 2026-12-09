@@ -34,3 +34,88 @@ export function returnFocus(
     { injector },
   );
 }
+
+/**
+ * The first control inside `root` that can take focus. A toast's controls do not count: the toast
+ * leaves after a few seconds, and focus would keep it showing.
+ */
+export function firstUsableControl(root: Element | null | undefined) {
+  return (
+    [
+      ...(root?.querySelectorAll<HTMLElement>(
+        "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href]",
+      ) ?? []),
+    ].find((control) => !control.closest("cedar-toast")) ?? null
+  );
+}
+
+/**
+ * Note the control that has focus inside `root` as an action starts, and return a function that
+ * gives focus back once the action ends, as `returnFocus` does. When the control is gone by then,
+ * or stays disabled, focus goes to the first usable control of the closest element that held it
+ * and is still on the page, and otherwise to the first usable control of `root`. Focus that was
+ * outside `root`, or on `root` itself, is not the action's to return, and the function then does
+ * nothing.
+ */
+export function focusTakenFrom(
+  root: HTMLElement | null | undefined,
+  injector: Injector,
+): () => void {
+  const focused = document.activeElement;
+  if (
+    !(root instanceof HTMLElement) ||
+    !(focused instanceof HTMLElement) ||
+    focused === root ||
+    !root.contains(focused)
+  )
+    return () => undefined;
+  // The elements that hold the control are noted now, as the action can remove it from them.
+  const holders: Element[] = [];
+  for (let e = focused.parentElement; e && e !== root; e = e.parentElement) holders.push(e);
+  return () =>
+    returnFocus(
+      focused,
+      () =>
+        holders
+          .filter((e) => e.isConnected && root.contains(e))
+          .map(firstUsableControl)
+          .find((control) => control) ?? firstUsableControl(root),
+      injector,
+    );
+}
+
+/**
+ * Give a control pressed with a pointer the focus that Chromium and Firefox give it. Safari on
+ * macOS leaves focus where it was, or moves it to the page. An action then cannot tell which
+ * control started it, and the focus it returns or moves when it ends stays on the page. A press
+ * whose mousedown was cancelled, as an option list cancels it to keep focus in its field, takes no
+ * focus in any browser and is left alone. Controls inside another component's shadow root are
+ * that component's to focus.
+ */
+export function focusPressedControls(document: Document) {
+  let press: MouseEvent | undefined;
+  document.addEventListener("mousedown", (event) => (press = event), true);
+  document.addEventListener(
+    "click",
+    (event) => {
+      const pressed = press;
+      press = undefined;
+      // A click the keyboard or a script made has no pointer press behind it.
+      if (!pressed || pressed.defaultPrevented || event.detail === 0) return;
+      if (!(event.target instanceof Element)) return;
+      const control = event.target.closest<HTMLElement>(
+        'button, summary, a[href], input[type="checkbox"], input[type="radio"], input[type="button"], input[type="submit"], input[type="reset"]',
+      );
+      // The press must have begun on the control too, as a drag onto it focuses nothing.
+      if (
+        control &&
+        !control.matches(":disabled") &&
+        pressed.target instanceof Node &&
+        control.contains(pressed.target) &&
+        document.activeElement !== control
+      )
+        control.focus({ preventScroll: true });
+    },
+    true,
+  );
+}
