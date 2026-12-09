@@ -642,11 +642,14 @@ test("the grid of cards is one Tab stop too, and a pointer press on a card's con
   expect(await focusedControl(page)).toBe(card("b"));
   await expect.poll(() => tabStops(page)).toEqual(["b"]);
   // A press on a control in another card focuses it, and Tab goes on within that card.
-  await page
-    .getByRole("button", { name: "Actions for Record c", exact: true })
-    .click();
+  const actionsC = page.getByRole("button", { name: "Actions for Record c", exact: true });
+  const resourceMenu = page.locator(".resource-menu");
+  await actionsC.click();
+  await expect(resourceMenu).toBeVisible();
   await page.keyboard.press("Escape");
-  expect(await focusedControl(page)).toBe('button "Actions for Record c"');
+  await expect(resourceMenu).toHaveCount(0);
+  await expect(actionsC).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(() => focusedControl(page)).toBe('button "Actions for Record c"');
   await expect.poll(() => tabStops(page)).toEqual(["c"]);
   expect(await tabSequence(page, 2, "Shift+Tab")).toEqual([
     'button "Preview Record c"',
