@@ -93,7 +93,12 @@ function safariPointerFocus() {
     let around = parent(press.control);
     while (around && !around.matches(focusable)) around = parent(around);
     if (around) around.focus({ preventScroll: true });
-    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    else {
+      // Inside a shadow root, such as an embedded editor's, `document.activeElement` is its host.
+      let active = document.activeElement;
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+      if (active instanceof HTMLElement || active instanceof SVGElement) active.blur();
+    }
   };
   window.addEventListener(
     "mousedown",
