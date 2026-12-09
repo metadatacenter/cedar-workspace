@@ -32,7 +32,6 @@ export class SortMenu {
   readonly trigger = viewChild<ElementRef<HTMLButtonElement>>("trigger");
   readonly panel = viewChild<ElementRef<HTMLElement>>("panel");
   private readonly host = inject(ElementRef<HTMLElement>);
-  // Labels are translation keys.
   readonly fields = [
     { value: "name", label: "Sort.Fields.Name" },
     { value: "lastUpdatedOnTS", label: "Sort.Fields.LastModified" },

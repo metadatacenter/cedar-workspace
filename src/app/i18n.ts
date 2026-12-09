@@ -137,9 +137,8 @@ export class I18n {
   }
 
   /**
-   * The locale for formatting dates. English keeps the locale each caller used
-   * before Workspace was localized, so English output is unchanged; `undefined`
-   * stands for the browser's default locale.
+   * The locale for formatting dates. English uses the caller's locale (`undefined` for the
+   * browser's default locale); Hungarian uses `"hu-HU"`.
    */
   locale<T extends string | undefined>(english: T): T | "hu-HU" {
     return this.language === "hu" ? "hu-HU" : english;

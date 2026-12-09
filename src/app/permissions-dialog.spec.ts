@@ -357,7 +357,6 @@ describe("Permissions dialog", () => {
     host.close();
     expect(closed).not.toHaveBeenCalled();
   });
-  // Behavioral ports of cedar-share.controller_test.js and the permission service suites.
   it("removes a separately constructed grant by ID without deleting the group", async () => {
     host.permissions.set({
       ...initial,

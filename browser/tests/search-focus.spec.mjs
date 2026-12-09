@@ -35,7 +35,7 @@ for (const width of [1440, 375]) {
   });
 }
 
-// Below 357 px the search takes a row of its own beneath the top bar's other controls.
+// Below 364 px the search takes a row of its own beneath the top bar's other controls.
 test("the search holds its placeholder at 320 and shares the controls' row at 1440", async ({
   page,
   api,

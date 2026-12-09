@@ -8,7 +8,6 @@ import {
 } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
 
-/** A version's major, minor and patch numbers. */
 export type Version = readonly [major: number, minor: number, patch: number];
 type Part = 0 | 1 | 2;
 

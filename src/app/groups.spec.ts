@@ -304,7 +304,6 @@ describe("Groups", () => {
     expect(host.selected()).toBeNull();
     expect(host.groups()).toEqual([]);
   });
-  // Behavioral ports of legacy groups.controller_test.js and group-etag.service_test.js.
   it("starts in Manage, sorts user names, and calls the built-in group Everyone", async () => {
     request
       .mockResolvedValueOnce({

@@ -1,6 +1,3 @@
-// Rendered equivalents of groups.controller_test.js's template checks and
-// cedar-share.directive_test.js. Bootstrap visibility/template-string checks
-// become native dialog, event, and DOM assertions in the Angular application.
 import { TestBed } from "@angular/core/testing";
 import { provideRouter } from "@angular/router";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";

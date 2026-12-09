@@ -717,13 +717,13 @@ export class Workspace {
       replaceUrl: true,
     });
   }
+  private returnBase?: { href: string; originAndPath: string; hash: string; params: string[] };
   /**
    * Where an editor opened from here returns to: this listing, naming the artifact to
    * select again. That is the one opened when the listing shows it, and otherwise the
    * one selected now, as when a link in the Info panel opens an artifact kept elsewhere.
    * The Info panel comes back on the tab it was left on.
    */
-  private returnBase?: { href: string; originAndPath: string; hash: string; params: string[] };
   private returnHere(opened?: Resource) {
     const listed =
       opened && this.rowIdSet().has(opened["@id"]) ? opened : undefined;
@@ -1258,7 +1258,6 @@ export class Workspace {
     }
     return cached;
   }
-  /** The listing preferences the address names. */
   private preferences(): ListingPreferences {
     return preferencesFromParams(this.params, this.grid());
   }

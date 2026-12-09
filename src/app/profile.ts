@@ -23,8 +23,8 @@ import { ApiKey, UserProfile } from "./account-types";
 import { I18n } from "./i18n";
 import { NoticeRepeater } from "./notice-repeater";
 /**
- * An account date in the viewer's locale. `locale` is left undefined for
- * English, which keeps the browser's default locale as before localization.
+ * An account date in the viewer's locale. Leave `locale` undefined for
+ * English to use the browser's default locale.
  */
 export function displayAccountDate(
   value: string | number | number[] | undefined,
@@ -285,7 +285,6 @@ export class Profile implements OnInit, OnDestroy {
         ? "curl"
         : "curl -k";
     const auth = ' -H "Authorization: apiKey <API_KEY>"';
-    // The first item of each pair is a translation key.
     return [
       [
         "Account.Profile.Examples.HomeContents",

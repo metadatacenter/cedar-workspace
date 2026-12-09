@@ -143,8 +143,9 @@ async function files(directory, accept, found = []) {
 }
 
 // The text that can read the configuration: the application's sources apart from its tests and
-// test fixtures, both index pages, and the handwritten scripts the pages load beside it. The
-// vendored Keycloak bundle is left out, because a minified bundle can match any short name.
+// test fixtures, the top-level HTML pages under app/, and the handwritten scripts under
+// app/scripts/handlers/. Compiled and third-party bundles are left out, because a minified
+// bundle can match any short name.
 async function readerText() {
   const paths = [
     ...(await files(
