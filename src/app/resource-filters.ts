@@ -23,6 +23,7 @@ import {
 } from "./listing-filters";
 import { Icon } from "./icon";
 import { I18n } from "./i18n";
+import { focusLeaves } from "./menu-focus";
 
 @Component({
   selector: "cedar-resource-filters",
@@ -167,6 +168,10 @@ export class ResourceFilters {
     this.open.set(null);
     if (restore) this.trigger?.focus();
   }
+  selectVersion(version: string) {
+    this.close(false);
+    this.versionChange.emit(version);
+  }
   selectType(type: (typeof resourceTypes)[number]["value"]) {
     this.draft.update((v) => ({
       ...v,
@@ -230,22 +235,28 @@ export class ResourceFilters {
     );
     this.close(false);
   }
-  private insidePopoverOrChip(node: Node | null): boolean {
-    if (!(node instanceof Element)) return false;
-    return !!node.closest('cedar-filter-chip, [role="dialog"]');
+  private popoverContainers(): Element[] {
+    return [
+      ...this.host.nativeElement.querySelectorAll(
+        'cedar-filter-chip, [role="dialog"]',
+      ),
+    ];
   }
   @HostListener("document:click", ["$event"])
   outside(event: MouseEvent) {
-    if (this.open() && !this.insidePopoverOrChip(event.target as Node | null))
+    const target = event.target;
+    if (
+      this.open() &&
+      !(
+        target instanceof Node &&
+        this.popoverContainers().some((container) => container.contains(target))
+      )
+    )
       this.close(false);
   }
   @HostListener("focusout", ["$event"])
   leave(event: FocusEvent) {
-    if (
-      this.open() &&
-      event.relatedTarget instanceof Node &&
-      !this.insidePopoverOrChip(event.relatedTarget)
-    )
+    if (this.open() && focusLeaves(event, ...this.popoverContainers()))
       this.close(false);
   }
   @HostListener("keydown", ["$event"])

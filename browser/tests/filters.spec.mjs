@@ -227,3 +227,40 @@ test("mobile date filter keeps actions visible while contents scroll and after r
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveText("Last modified");
 });
+
+test("clicking label text or non-focusable popover content keeps filter popovers open", async ({
+  page,
+  api,
+}) => {
+  await dashboard(page);
+  const type = chip(page, "type");
+  await type.click();
+  const typePopup = page.getByRole("dialog", { name: "Filter by type" });
+  // Clicking the label's text or icon (not just the checkbox input) blurs to <main tabindex="-1">.
+  await typePopup.locator("label span", { hasText: "Folder" }).click();
+  await expect(typePopup).toBeVisible();
+  await expect(typePopup.getByLabel("Folder", { exact: true })).toBeChecked();
+  await typePopup.locator('label [data-cedar-icon="artifact-template"]').click();
+  await expect(typePopup).toBeVisible();
+  await expect(typePopup.getByLabel("Template", { exact: true })).toBeChecked();
+  await typePopup.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page).toHaveURL(/resource_types=folder(?:%2C|,)template/);
+  await expect(type).toHaveText("Folder, Template");
+
+  const date = chip(page, "date");
+  await date.click();
+  const datePopup = page.getByRole("dialog", { name: "Filter by last modified" });
+  await datePopup.locator(".hint").click();
+  await expect(datePopup).toBeVisible();
+  await datePopup.getByRole("button", { name: "Last 7 days", exact: true }).click();
+  await expect(datePopup).toBeVisible();
+  await datePopup.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(date).toHaveText(/Last 7 days/);
+
+  // Interacting with the sibling Version select still dismisses an open filter popover.
+  await type.click();
+  await expect(typePopup).toBeVisible();
+  await page.getByRole("combobox", { name: "Version", exact: true }).selectOption("latest");
+  await expect(typePopup).toBeHidden();
+  await expect(page).toHaveURL(/version=latest/);
+});
