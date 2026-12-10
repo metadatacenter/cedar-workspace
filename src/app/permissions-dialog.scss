@@ -132,6 +132,10 @@ select.readonly-role:disabled {
 .access-row + .access-row {
   border-top: 1px solid var(--cedar-border-rule);
 }
+.access-row:nth-child(n + 25) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 45px;
+}
 .access-header {
   min-height: var(--cedar-control-height-default);
   color: var(--cedar-text-muted);

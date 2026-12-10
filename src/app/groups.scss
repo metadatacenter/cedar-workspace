@@ -254,6 +254,10 @@ $admin-column: 160px;
     padding: var(--cedar-space-1)
       var(--cedar-space-3);
   }
+  .groups-member-row:nth-child(n + 25) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 45px;
+  }
 
   .groups-member-row + .groups-member-row {
     border-top: 1px solid var(--cedar-border-rule);

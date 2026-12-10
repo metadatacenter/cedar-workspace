@@ -131,7 +131,7 @@
       inventory.instancesOutside}) }}
     </p>
     } @if(!simpleConfirmation) {
-    <details>
+    <details #inv (toggle)="inventoryOpen.set(inv.open)">
       <summary tabindex="0">
         {{ 'FolderDeletion.Inventory' | translate }}
       </summary>
@@ -146,18 +146,20 @@
             </tr>
           </thead>
           <tbody>
-            @for(item of inventory.items; track $index) {
+            @if(inventoryOpen()) {
+            @for(row of inventoryRows(); track $index) {
             <tr>
               <td>
                 <span class="inventory-name">
-                  <cedar-icon [name]="item.type" size="small" />
-                  <span>{{ itemName(item) }}</span>
+                  <cedar-icon [name]="row.item.type" size="small" />
+                  <span>{{ row.name }}</span>
                 </span>
               </td>
-              <td>{{ 'ResourceTypes.' + item.type | translate }}</td>
-              <td>{{ parent(item) }}</td>
-              <td>{{ check(item) }}</td>
+              <td>{{ 'ResourceTypes.' + row.item.type | translate }}</td>
+              <td>{{ row.parent }}</td>
+              <td>{{ row.check }}</td>
             </tr>
+            }
             }
           </tbody>
         </table>

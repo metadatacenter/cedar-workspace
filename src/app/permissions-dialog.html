@@ -186,35 +186,35 @@
               <cedar-icon name="trash" /></button
           ></span>
         </div>
-        @for(g of grants; track g.node['@id']) {
+        @for(row of grantRows(); track row.grant.node['@id']) {
         <div class="access-row" role="row">
           <div class="principal-cell" role="cell">
-            <span class="avatar" [class.group]="g.kind === 'group'"
+            <span class="avatar" [class.group]="row.isGroup"
               ><cedar-icon
-                [name]="g.kind === 'group' ? 'group' : 'user'" /></span
-            ><span class="principal-name" [cedarTooltip]="principalName(g.node)"
-              >{{principalName(g.node)}}</span
+                [name]="row.isGroup ? 'group' : 'user'" /></span
+            ><span class="principal-name" [cedarTooltip]="row.name"
+              >{{row.name}}</span
             >
           </div>
           <span class="type-cell" role="cell"
-            >{{(g.kind === 'group' ? 'Common.Group' : 'Common.User') |
+            >{{(row.isGroup ? 'Common.Group' : 'Common.User') |
             translate}}</span
           >
           <span class="role-cell" role="cell">
             <select
               [class.readonly-role]="!canManage"
-              (change)="changeRole(g, $any($event.target).value); $any($event.target).value = g.role"
+              (change)="changeRole(row.grant, $any($event.target).value); $any($event.target).value = row.grant.role"
               [disabled]="!canManage || busy() || stale()"
-              [attr.aria-label]="'Permissions.RoleFor' | translate: {name: principalName(g.node)}"
+              [attr.aria-label]="row.roleAria"
             >
-              <option value="viewer" [selected]="g.role === 'viewer'">
+              <option value="viewer" [selected]="row.grant.role === 'viewer'">
                 {{'Permissions.Viewer' | translate}}
               </option>
-              @if(!g.node.specialGroup) {
-              <option value="editor" [selected]="g.role === 'editor'">
+              @if(!row.grant.node.specialGroup) {
+              <option value="editor" [selected]="row.grant.role === 'editor'">
                 {{'Permissions.Editor' | translate}}
               </option>
-              <option value="manager" [selected]="g.role === 'manager'">
+              <option value="manager" [selected]="row.grant.role === 'manager'">
                 {{'Permissions.Manager' | translate}}
               </option>
               }
@@ -224,9 +224,9 @@
             class="owner-cell"
             role="cell"
             [attr.data-label]="'Common.Owner' | translate"
-            [cedarTooltip]="(g.kind === 'group' ? 'Permissions.GroupCannotOwn' : 'Permissions.MakeUserOwner') | translate"
+            [cedarTooltip]="(row.isGroup ? 'Permissions.GroupCannotOwn' : 'Permissions.MakeUserOwner') | translate"
           >
-            @if(g.kind === 'group') {
+            @if(row.isGroup) {
             <!-- A group's checkbox refuses rather than being disabled, so focus reaches its help. -->
             <span
               class="owner-refused"
@@ -234,7 +234,7 @@
               tabindex="0"
               aria-checked="false"
               aria-disabled="true"
-              [attr.aria-label]="'Permissions.MakeOwner' | translate: {name: principalName(g.node)}"
+              [attr.aria-label]="row.ownerAria"
               aria-describedby="permissions-group-owner-help"
               (keydown.space)="$event.preventDefault()"
               ><input
@@ -249,9 +249,9 @@
               spellcheck="false"
               type="checkbox"
               [checked]="false"
-              (click)="$event.preventDefault(); transfer(g)"
+              (click)="$event.preventDefault(); transfer(row.grant)"
               [disabled]="!canTransfer || busy() || stale()"
-              [attr.aria-label]="'Permissions.MakeOwner' | translate: {name: principalName(g.node)}"
+              [attr.aria-label]="row.ownerAria"
             />
             }
           </span>
@@ -259,8 +259,8 @@
             @if(canManage) {
             <button
               [disabled]="busy() || stale()"
-              (click)="remove(g)"
-              [attr.aria-label]="'Permissions.RemoveAccessFor' | translate: {name: principalName(g.node)}"
+              (click)="remove(row.grant)"
+              [attr.aria-label]="row.removeAria"
               [cedarTooltip]="'Permissions.RemoveAccess' | translate"
             >
               <cedar-icon name="trash" />

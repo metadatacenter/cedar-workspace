@@ -1,5 +1,6 @@
 import { Tooltip } from "./tooltip";
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   HostListener,
@@ -15,6 +16,7 @@ import { focusLeaves } from "./menu-focus";
 
 @Component({
   selector: "cedar-sort-menu",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Tooltip, Icon, TranslatePipe],
   templateUrl: "./sort-menu.html",
   styleUrl: "./sort-menu.scss",

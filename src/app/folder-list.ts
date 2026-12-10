@@ -1,4 +1,4 @@
-import { Component, inject, input, output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, inject, input, output } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
 import { FriendlyDatePipe } from "./friendly-date";
 import { I18n } from "./i18n";
@@ -13,6 +13,7 @@ export type FolderSort =
 /** A reusable folder-only listing. Its host owns navigation, paging and permissions. */
 @Component({
   selector: "cedar-folder-list",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: "resource-list" },
   imports: [TranslatePipe, FriendlyDatePipe, Icon, Tooltip, StatusRegion],
   templateUrl: "./folder-list.html",

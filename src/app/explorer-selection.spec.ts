@@ -1,5 +1,24 @@
-import { describe, expect, it } from "vitest";
-import { selectionRange } from "./explorer-selection";
+import { Component, signal } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+import { describe, expect, it, vi } from "vitest";
+import { ExplorerSelection, selectionRange } from "./explorer-selection";
+import { host } from "../testing/host";
+import { defined } from "../testing/defined";
+
+@Component({
+  imports: [ExplorerSelection],
+  template: `
+    <div cedarExplorerSelection [gridView]="true" [selection]="selection()" (selectionChange)="selection.set($event)">
+      @for (id of ids; track id) {
+        <div class="explorer-item" tabindex="0" [attr.data-resource-id]="id">Item {{ id }}</div>
+      }
+    </div>
+  `,
+})
+class GridHost {
+  readonly ids = Array.from({ length: 12 }, (_, i) => `item-${i}`);
+  readonly selection = signal<string[]>([]);
+}
 describe("displayed-page selection", () => {
   it("extends a range in either direction using the current sort order", () => {
     expect(selectionRange(["c", "a", "b"], "b", "c")).toEqual(["c", "a", "b"]);
@@ -12,5 +31,34 @@ describe("displayed-page selection", () => {
     expect(selectionRange(["a", "b"], "a", "z")).toEqual(["z"]);
     expect(selectionRange(["a", "b"], "y", "z")).toEqual(["z"]);
     expect(selectionRange(["e", "d"], "a", "e")).toEqual(["e"]);
+  });
+});
+
+describe("ExplorerSelection grid navigation", () => {
+  it("stops measuring card rows after the first wrapped card", () => {
+    const fixture = TestBed.createComponent(GridHost);
+    fixture.detectChanges();
+    const items = [...host(fixture).querySelectorAll<HTMLElement>(".explorer-item")];
+    const spies = items.map((el, idx) =>
+      vi.spyOn(el, "getBoundingClientRect").mockReturnValue({
+        top: Math.floor(idx / 4) * 120,
+        bottom: Math.floor(idx / 4) * 120 + 106,
+        left: (idx % 4) * 260,
+        right: (idx % 4) * 260 + 245,
+        width: 245,
+        height: 106,
+        x: (idx % 4) * 260,
+        y: Math.floor(idx / 4) * 120,
+        toJSON: () => ({}),
+      }),
+    );
+
+    const first = defined(items[0], "first item");
+    first.focus();
+    first.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(fixture.componentInstance.selection()).toEqual(["item-4"]);
+    // Columns=4 stops reading rects at index 4 (5 cards measured out of 12).
+    const measured = spies.filter((s) => s.mock.calls.length > 0).length;
+    expect(measured).toBe(5);
   });
 });

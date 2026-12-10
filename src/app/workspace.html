@@ -3,8 +3,8 @@
   cedarAppHeader
   [ready]="ready()"
   [brandQuery]="navigationQuery()"
-  [(search)]="search"
-  (searched)="submitSearch()"
+  [search]="search"
+  (searched)="submitSearch($event)"
 >
   <button
     cedarHeaderStart
@@ -290,208 +290,40 @@
         </thead>
         <!-- The grid view draws the body, its rows and their cells without their table display, so
              their roles are stated. -->
-        <tbody role="rowgroup">
-          @for(r of rows();track r['@id'];let row=$index){
-          <!-- The grid view draws each row as a card, in place of its table display. The role is
-               stated, so that aria-selected sits on a row whichever way a browser derives one. -->
-          <tr
-            role="row"
-            class="explorer-item"
-            [class.explorer-schema]="['template','element','field'].includes(r.resourceType)"
-            [class.selected]="selectionIds().includes(r['@id'])"
-            [attr.aria-selected]="selectionIds().includes(r['@id'])"
-            [attr.data-resource-id]="r['@id']"
-            [attr.data-drop-id]="r.resourceType==='folder'?r['@id']:null"
-            [class.explorer-drop-target]="dropTarget()===r['@id']"
-            [class.explorer-drop-eligible]="validDropIds().has(r['@id'])"
-            [class.explorer-move-complete]="movedTarget()===r['@id']"
-            [class.explorer-cut]="cutIds().has(r['@id'])"
-            [attr.tabindex]="tabStop() === r['@id'] ? 0 : -1"
-            (focusin)="rowFocused(r['@id'])"
-            cdkDrag
-            [cdkDragDisabled]="loading() || moving() || !canDrag(r)"
-            [cdkDragStartDelay]="{mouse:0,touch:180}"
-            (cdkDragStarted)="startDrag(r,$event)"
-            (cdkDragMoved)="dragMove($event)"
-            (cdkDragEnded)="endDrag($event,explorer)"
-            (dblclick)="doubleClickItem(r, $event)"
-          >
-            <ng-template cdkDragPreview>
-              <cedar-drag-preview
-                [resources]="dragging()"
-                [destination]="dropName()"
-                [deleteTarget]="deleteDrop()"
-              />
-            </ng-template>
-            <td role="gridcell">
-              <span class="explorer-heading">
-                <span
-                  class="resource-icon"
-                  [attr.data-type]="r.resourceType"
-                  [cedarTooltip]="'ResourceTypes.' + r.resourceType | translate"
-                  aria-hidden="true"
-                  ><cedar-icon [name]="r.resourceType"
-                /></span>
-                @if(grid() &&
-                ['template','element','field'].includes(r.resourceType)){
-                <span class="explorer-release">
-                  <span [cedarTooltip]="'Common.Version' | translate"
-                    >{{r['pav:version'] || ('Dashboard.Unversioned' |
-                    translate)}}</span
-                  >
-                  <!-- The hidden space keeps the version and status apart when the dot is not read. -->
-                  <span class="sr-only">&ngsp;</span>
-                  <span aria-hidden="true"> · </span>
-                  <span
-                    class="explorer-status"
-                    [attr.lang]="statusLanguage(r)"
-                    [cedarTooltip]="'Dashboard.Status' | translate"
-                    >{{status(r)}}</span
-                  >
-                </span>
-                }
-              </span>
-              <!-- The list view shows the type only as an icon, and the icon's help needs a pointer. -->
-              @if(!grid()){<span class="sr-only"
-                >{{'ResourceTypes.' + r.resourceType | translate}}</span
-              >}
-              @if(grid()){<span class="explorer-name" [id]="'resource-name-' + row" [cedarTooltip]="title(r)"
-                >{{title(r)}}</span
-              >} @else if(r.resourceType==='folder') {
-              <a
-                [id]="'resource-name-' + row"
-                routerLink="/dashboard"
-                [queryParams]="navigationQuery({folderId:r['@id']})"
-                [attr.tabindex]="rowControlTabindex(r)"
-                (click)="$event.stopPropagation()"
-                >{{title(r)}}</a
-              >
-              } @else {
-              <a
-                [id]="'resource-name-' + row"
-                [cedarTooltip]="title(r)"
-                [href]="link(r)"
-                [attr.tabindex]="rowControlTabindex(r)"
-                (click)="$event.stopPropagation()"
-                >{{title(r)}}</a
-              >
-              } @if(cutIds().has(r['@id'])){<span class="sr-only"
-                >&ngsp;({{'Explorer.Cut' | translate}})</span
-              >}
-            </td>
-            <td role="gridcell">
-              @if(grid() && r.resourceType !== 'folder'){
-              <button
-                class="explorer-preview"
-                type="button"
-                [attr.tabindex]="rowControlTabindex(r)"
-                [cedarTooltip]="'Preview.Label' | translate"
-                [attr.data-preview-id]="r['@id']"
-                [attr.aria-label]="'Preview.For' | translate:{name:title(r)}"
-                (mousedown)="$event.stopPropagation()"
-                (touchstart)="$event.stopPropagation()"
-                (click)="$event.stopPropagation(); preview.set(r)"
-              >
-                <cedar-icon name="preview" />
-              </button>
-              } @if(r.resourceType === 'folder' && dropTarget() === r['@id']) {
-              <span class="explorer-drop-hint"
-                ><cedar-icon name="folder" size="small" />{{'Explorer.MoveHere'
-                | translate}}</span
-              >
-              } @else {
-              <span class="explorer-modified">
-                @if(grid()){<span class="explorer-kind"
-                  >{{'ResourceTypes.' + r.resourceType | translate}} · </span
-                >}
-                <time
-                  [attr.datetime]="r['pav:lastUpdatedOn'] || null"
-                  [cedarTooltip]="r['pav:lastUpdatedOn'] || null"
-                  >{{r['pav:lastUpdatedOn'] | friendlyDate:now()}}</time
-                >
-              </span>
-              }
-            </td>
-            @if(!grid()){
-            <td role="gridcell">
-              @if(versioned(r)){
-              {{r['pav:version'] || ('Dashboard.Unversioned' | translate)}}<span
-                class="sr-only"
-                >&ngsp;</span
-              ><span
-                aria-hidden="true"
-              > · </span
-              >@if(statusLanguage(r); as lang){<span [attr.lang]="lang"
-                >{{status(r)}}</span
-              >}@else{<ng-container>{{status(r)}}</ng-container>}
-              }
-            </td>
-            }
-            <td role="gridcell" class="row-actions" (click)="$event.stopPropagation()">
-              <!-- Every row's icon links have the same names, so the row's name describes each. -->
-              @if(offeredInOpenView(r)){<a
-                [href]="openView(r)"
-                target="_blank"
-                rel="noopener noreferrer"
-                [attr.aria-label]="'Dashboard.OpenInOpenView' | translate"
-                [attr.aria-describedby]="'resource-name-' + row"
-                [attr.tabindex]="rowControlTabindex(r)"
-                [cedarTooltip]="'Dashboard.OpenInOpenView' | translate"
-                ><cedar-icon name="external" /></a
-              >} @if(r.resourceType==='template'&&can(r,'populate')){<a
-                class="explorer-populate"
-                [href]="link(r,true)"
-                [attr.aria-label]="'Dashboard.PopulateTemplate' | translate"
-                [attr.aria-describedby]="'resource-name-' + row"
-                [attr.tabindex]="rowControlTabindex(r)"
-                [cedarTooltip]="'Dashboard.PopulateTemplate' | translate"
-                ><cedar-icon name="populate" /></a
-              >} @if(!grid() && r.resourceType !== 'folder'){
-              <button
-                type="button"
-                [attr.tabindex]="rowControlTabindex(r)"
-                [cedarTooltip]="'Preview.Label' | translate"
-                [attr.data-preview-id]="r['@id']"
-                [attr.aria-label]="'Preview.For' | translate:{name:title(r)}"
-                (mousedown)="$event.stopPropagation()"
-                (touchstart)="$event.stopPropagation()"
-                (click)="preview.set(r)"
-              >
-                <cedar-icon name="preview" />
-              </button>
-              }
-              <button
-                (click)="toggleMenu(r, $event)"
-                [attr.tabindex]="rowControlTabindex(r)"
-                [attr.aria-expanded]="menu()===r['@id']"
-                [attr.aria-controls]="menu()===r['@id'] ? 'resource-menu' : null"
-                [cedarTooltip]="'Dashboard.Actions' | translate"
-                [attr.aria-label]="'Dashboard.ActionsFor' | translate: {name: title(r)}"
-              >
-                <cedar-icon name="more" />
-              </button>
-              @if(menu()===r['@id']){
-              <div
-                id="resource-menu"
-                class="resource-menu"
-                role="group"
-                [attr.aria-label]="'Dashboard.ArtifactActions' | translate"
-                [style.left.px]="menuLeft()"
-                [style.top.px]="menuTop()"
-                (keydown)="menuKey($event)"
-              >
-                @for(a of actions(r);track a.id){<button
-                  [disabled]="!a.enabled"
-                  (click)="act(a.id,r)"
-                >
-                  {{a.label}}</button
-                >}
-              </div>
-              }
-            </td>
-          </tr>
-          }
-        </tbody>
+        <tbody
+          role="rowgroup"
+          cedar-explorer-rows
+          [rows]="rows()"
+          [grid]="grid()"
+          [selectedIds]="selectedIdSet()"
+          [canDragSelection]="canDragSelection()"
+          [dropTarget]="dropTarget()"
+          [validDropIds]="validDropIds()"
+          [movedTarget]="movedTarget()"
+          [cutIds]="cutIds()"
+          [tabStop]="tabStop()"
+          [menuId]="menu()"
+          [menuLeft]="menuLeft()"
+          [menuTop]="menuTop()"
+          [loadingOrMoving]="loadingOrMoving()"
+          [folder]="folder"
+          [config]="api.config"
+          [returnAffix]="currentReturnAffix()"
+          [navBase]="navigationQuery()"
+          [now]="now()"
+          [dragging]="dragging()"
+          [dropName]="dropName()"
+          [deleteDrop]="deleteDrop()"
+          (rowFocused)="rowFocused($event)"
+          (dragStarted)="startDrag($event.resource, $event.event)"
+          (dragMoved)="dragMove($event)"
+          (dragEnded)="endDrag($event, explorer)"
+          (itemDoubleClicked)="doubleClickItem($event.resource, $event.event)"
+          (openPreview)="preview.set($event)"
+          (toggleRowMenu)="toggleMenu($event.resource, $event.event)"
+          (menuKeyDown)="menuKey($event)"
+          (menuAction)="act($event.action, $event.resource)"
+        ></tbody>
       </table>
       @if(loading()&&!refreshing()){
       <p class="empty">{{'Common.Loading' | translate}}</p>

@@ -1,5 +1,5 @@
 import { nonempty, record } from "./access-validation";
-import type { DeletionPlan, DeletionOutcome } from "./folder-deletion-dialog";
+import type { DeletionItem, DeletionPlan, DeletionOutcome } from "./folder-deletion-dialog";
 import { collections, ResourceType } from "./resource";
 
 const types = Object.keys(collections) as ResourceType[];
@@ -28,84 +28,84 @@ export function validDeletionPlan(
     return false;
   const items = value.items;
   const inventoryCounts = value.counts;
-  if (
-    !items.every(
-      (item) =>
-        record(item) &&
-        (item.id === null || nonempty(item.id)) &&
-        (item.name === null || typeof item.name === "string") &&
-        typeof item.type === "string" &&
-        Object.hasOwn(collections, item.type) &&
-        (item.parentId === null || nonempty(item.parentId)) &&
-        count(item.depth) &&
-        typeof item.deletable === "boolean" &&
-        typeof item.protectedFolder === "boolean" &&
-        count(item.instancesInside) &&
-        count(item.instancesOutside) &&
-        (item.type === "template" ||
-          (item.instancesInside === 0 && item.instancesOutside === 0)),
+  const ids = new Map<string, DeletionItem>();
+  const restrictedFolderDepths = new Set<number>();
+  const actualCounts: Record<ResourceType, number> = {
+    folder: 0,
+    template: 0,
+    element: 0,
+    field: 0,
+    instance: 0,
+  };
+  let restrictedItems = 0;
+  let protectedFolders = 0;
+  let templatesWithInstances = 0;
+  let templatesWithOutsideInstances = 0;
+  let instancesOutside = 0;
+  for (const item of items) {
+    if (
+      !record(item) ||
+      (item.id !== null && !nonempty(item.id)) ||
+      (item.name !== null && typeof item.name !== "string") ||
+      typeof item.type !== "string" ||
+      !Object.hasOwn(collections, item.type) ||
+      (item.parentId !== null && !nonempty(item.parentId)) ||
+      !count(item.depth) ||
+      typeof item.deletable !== "boolean" ||
+      typeof item.protectedFolder !== "boolean" ||
+      !count(item.instancesInside) ||
+      !count(item.instancesOutside) ||
+      (item.type !== "template" &&
+        (item.instancesInside !== 0 || item.instancesOutside !== 0))
     )
-  )
-    return false;
-  const ids = new Map(
-    items.filter((item) => item.id !== null).map((item) => [item.id, item]),
-  );
-  if (ids.size !== items.filter((item) => item.id !== null).length)
-    return false;
+      return false;
+    const itemType = item.type as ResourceType;
+    if (item.id !== null) {
+      const id = item.id as string;
+      if (ids.has(id)) return false;
+      ids.set(id, item as unknown as DeletionItem);
+    } else if (itemType === "folder") {
+      restrictedFolderDepths.add(item.depth as number);
+    }
+    actualCounts[itemType]++;
+    if (!item.deletable) restrictedItems++;
+    if (item.protectedFolder) protectedFolders++;
+    if (item.instancesInside + item.instancesOutside > 0) templatesWithInstances++;
+    if (item.instancesOutside > 0) templatesWithOutsideInstances++;
+    instancesOutside += item.instancesOutside;
+  }
   const start = ids.get(root);
   if (!start || start.type !== "folder" || start.parentId !== null)
     return false;
-  if (
-    !items.every((item) => {
-      if (item.depth < start.depth || item.depth - start.depth >= items.length)
+  for (const item of items) {
+    if (item.depth < start.depth || item.depth - start.depth >= items.length)
+      return false;
+    if (item === start) continue;
+    if (item.depth === start.depth) return false;
+    if (item.parentId === null) {
+      if (item.id !== null && !restrictedFolderDepths.has(item.depth - 1))
         return false;
-      if (item === start) return true;
-      if (item.depth === start.depth) return false;
-      if (item.parentId === null)
-        return (
-          items.some(
-            (parent) =>
-              parent.id === null &&
-              parent.type === "folder" &&
-              parent.depth === item.depth - 1,
-          ) || item.id === null
-        );
+    } else {
       const parent = ids.get(item.parentId);
-      return parent?.type === "folder" && parent.depth === item.depth - 1;
-    })
-  )
-    return false;
-  if (
-    !types.every(
-      (type) =>
-        inventoryCounts[type] ===
-        items.filter((item) => item.type === type).length,
-    )
-  )
-    return false;
-  const summaries = {
-    restrictedItems: items.filter((item) => !item.deletable).length,
-    protectedFolders: items.filter((item) => item.protectedFolder).length,
-    templatesWithInstances: items.filter(
-      (item) => item.instancesInside + item.instancesOutside > 0,
-    ).length,
-    templatesWithOutsideInstances: items.filter(
-      (item) => item.instancesOutside > 0,
-    ).length,
-    instancesOutside: items.reduce(
-      (sum, item) => sum + item.instancesOutside,
-      0,
-    ),
-  };
+      if (parent?.type !== "folder" || parent.depth !== item.depth - 1)
+        return false;
+    }
+    if (item.instancesInside > inventoryCounts.instance) return false;
+  }
+  if (start.instancesInside > inventoryCounts.instance) return false;
+  for (const type of types) {
+    if (inventoryCounts[type] !== actualCounts[type]) return false;
+  }
   return (
-    Object.entries(summaries).every(
-      ([key, expected]) => count(value[key]) && value[key] === expected,
-    ) &&
-    items.every((item) => item.instancesInside <= inventoryCounts.instance) &&
+    value.restrictedItems === restrictedItems &&
+    value.protectedFolders === protectedFolders &&
+    value.templatesWithInstances === templatesWithInstances &&
+    value.templatesWithOutsideInstances === templatesWithOutsideInstances &&
+    value.instancesOutside === instancesOutside &&
     value.allowed ===
-      (summaries.restrictedItems === 0 &&
-        summaries.protectedFolders === 0 &&
-        summaries.instancesOutside === 0)
+      (restrictedItems === 0 &&
+        protectedFolders === 0 &&
+        instancesOutside === 0)
   );
 }
 

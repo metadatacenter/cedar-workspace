@@ -18,11 +18,13 @@ export function validPrincipal(value: unknown): value is Principal {
   );
 }
 export function uniquePrincipals(value: unknown): value is Principal[] {
-  return (
-    Array.isArray(value) &&
-    value.every(validPrincipal) &&
-    new Set(value.map((p) => p["@id"])).size === value.length
-  );
+  if (!Array.isArray(value)) return false;
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!validPrincipal(item) || seen.has(item["@id"])) return false;
+    seen.add(item["@id"]);
+  }
+  return true;
 }
 export function validPermissions(
   value: unknown,
@@ -35,6 +37,10 @@ export function validPermissions(
     !Array.isArray(value.groupPermissions)
   )
     return false;
+  const specialGroupIds = new Set<string>();
+  for (const group of groups) {
+    if (group.specialGroup) specialGroupIds.add(group["@id"]);
+  }
   const ids = new Set<string>();
   return [
     [value.userPermissions, "user"],
@@ -52,8 +58,7 @@ export function validPermissions(
       ids.add(node["@id"]);
       const special =
         kind === "group" &&
-        (node.specialGroup ||
-          groups.find((g) => g["@id"] === node["@id"])?.specialGroup);
+        (node.specialGroup || specialGroupIds.has(node["@id"]));
       return !special || grant.role === "viewer";
     }),
   );

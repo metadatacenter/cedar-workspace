@@ -12,6 +12,7 @@ import { Confirmation } from "./confirmation";
 import { DialogKeyboard } from "./dialog-keyboard";
 import {
   AfterViewInit,
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   EventEmitter,
@@ -64,6 +65,7 @@ export const principalName = (p: Principal, i18n: Pick<I18n, "t">) =>
 
 @Component({
   selector: "cedar-permissions-dialog",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     Tooltip,
     Toast,
@@ -81,13 +83,13 @@ export const principalName = (p: Principal, i18n: Pick<I18n, "t">) =>
 export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   readonly confirmation = inject(Confirmation);
   private readonly i18n = inject(I18n);
-  private boundResource!: Resource;
+  private readonly _resource = signal<Resource>(undefined!);
   private context = "";
   private initialized = false;
   @Input({ required: true })
   set resource(value: Resource) {
     // Own the input: later in-place host edits must not retarget an ACL operation.
-    this.boundResource = structuredClone(value);
+    this._resource.set(structuredClone(value));
     const context = JSON.stringify([
       value["@id"],
       value.resourceType,
@@ -108,7 +110,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     if (this.initialized) void this.load();
   }
   get resource() {
-    return this.boundResource;
+    return this._resource();
   }
   @Output() closed = new EventEmitter<string | undefined>();
   @ViewChild("dialog", { static: true }) dialog!: ElementRef<HTMLDialogElement>;
@@ -129,8 +131,20 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   private roleName(role: string) {
     return this.i18n.known("Roles." + role, role);
   }
-  personId = "";
-  role = "viewer";
+  private readonly _personId = signal("");
+  get personId(): string {
+    return this._personId();
+  }
+  set personId(value: string) {
+    this._personId.set(value);
+  }
+  private readonly _role = signal("viewer");
+  get role(): string {
+    return this._role();
+  }
+  set role(value: string) {
+    this._role.set(value);
+  }
   etag: string | null = null;
 
   private originalFocus = document.activeElement as HTMLElement | null;
@@ -182,10 +196,27 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       })),
     ];
   });
+  readonly grantRows = computed(() => {
+    this.i18n.version();
+    return this.grantList().map((grant) => {
+      const name = this.principalName(grant.node);
+      const isGroup = grant.kind === "group";
+      return {
+        grant,
+        name,
+        isGroup,
+        roleAria: this.i18n.t("Permissions.RoleFor", { name }),
+        ownerAria: this.i18n.t("Permissions.MakeOwner", { name }),
+        removeAria: this.i18n.t("Permissions.RemoveAccessFor", { name }),
+      };
+    });
+  });
   private readonly optionList = computed(() => {
+    this.i18n.version();
     const excluded = new Set(this.grantList().map((g) => g.node["@id"]));
     const owner = this.permissions()?.owner["@id"];
     if (owner !== undefined) excluded.add(owner);
+    const collator = new Intl.Collator(this.i18n.locale(undefined));
     return this.people()
       .filter((p) => !excluded.has(p["@id"]))
       .map((p) => ({
@@ -197,7 +228,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
               })
             : this.principalName(p),
       }))
-      .sort((a, b) => a.label.localeCompare(b.label, this.i18n.locale(undefined)));
+      .sort((a, b) => collator.compare(a.label, b.label));
   });
   get grants(): Grant[] {
     return this.grantList();

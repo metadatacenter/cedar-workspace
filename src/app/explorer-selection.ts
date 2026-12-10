@@ -149,7 +149,7 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
   private touch(items: HTMLElement[]) {
     if (
       items.length === this.touched.length &&
-      items.every((item) => this.touched.includes(item))
+      items.every((item, index) => item === this.touched[index])
     )
       return;
     this.touched = items;
@@ -206,12 +206,10 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
       (event.target as Element).closest("button,a,input,select")
     )
       return;
-    const elements = this.elements(),
-      order = this.order();
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
       event.preventDefault();
       this.skipping = false;
-      this.selectionChange.emit(order);
+      this.selectionChange.emit(this.order());
       return;
     }
     if (event.key === "Escape") {
@@ -255,13 +253,17 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     )
       return;
     event.preventDefault();
+    const elements = this.elements();
+    const order = elements.map((e) => e.dataset["resourceId"]!);
     let columns = 1;
-    if (this.gridView) {
-      const firstTop = elements[0]?.getBoundingClientRect().top;
-      columns =
-        elements.filter(
-          (e) => Math.abs(e.getBoundingClientRect().top - firstTop!) < 2,
-        ).length || 1;
+    if (this.gridView && elements.length > 1) {
+      const firstTop = elements[0]!.getBoundingClientRect().top;
+      while (
+        columns < elements.length &&
+        Math.abs(elements[columns]!.getBoundingClientRect().top - firstTop) < 2
+      ) {
+        columns++;
+      }
     }
     const index = order.indexOf(id);
     const next =

@@ -182,10 +182,10 @@ body.explorer-dragging.explorer-can-drop * {
 .explorer-grid .explorer-heading .resource-icon {
   @include patterns.resource-card-icon;
 }
-.explorer-grid tr:has(.row-actions > a) .explorer-heading {
+.explorer-grid tr.explorer-has-action-link .explorer-heading {
   @include spacing.apply(padding-right, resource-action-reserve);
 }
-.explorer-grid tr:has(.row-actions > a ~ a) .explorer-heading {
+.explorer-grid tr.explorer-has-two-action-links .explorer-heading {
   @include spacing.apply(padding-right, resource-two-action-reserve);
 }
 .explorer-release {
@@ -217,7 +217,7 @@ body.explorer-dragging.explorer-can-drop * {
 .explorer-grid .explorer-modified {
   display: block;
 }
-.explorer-grid .explorer-item:has(.explorer-preview) .explorer-modified {
+.explorer-grid .explorer-item.explorer-has-preview .explorer-modified {
   @include spacing.apply(padding-right, control-reserve);
 }
 .explorer-grid .explorer-preview {

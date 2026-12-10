@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   HostListener,
@@ -27,6 +28,7 @@ import { focusLeaves } from "./menu-focus";
 
 @Component({
   selector: "cedar-resource-filters",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, FilterChip, Icon, TranslatePipe],
   templateUrl: "./resource-filters.html",
   styleUrl: "./resource-filters.scss",
