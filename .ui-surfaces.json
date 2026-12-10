@@ -178,7 +178,7 @@
       "states": ["open"],
       "source": [
         {
-          "file": "src/app/workspace.html",
+          "file": "src/app/explorer-row.ts",
           "anchor": "class=\"resource-menu\""
         }
       ],
@@ -195,7 +195,7 @@
       "states": ["open"],
       "source": [
         {
-          "file": "src/app/workspace.html",
+          "file": "src/app/explorer-row.ts",
           "anchor": "class=\"resource-menu\""
         }
       ],
@@ -793,7 +793,7 @@
           "anchor": "class=\"stack\""
         },
         {
-          "file": "src/app/workspace.html",
+          "file": "src/app/explorer-rows.ts",
           "anchor": "<cedar-drag-preview"
         }
       ],
