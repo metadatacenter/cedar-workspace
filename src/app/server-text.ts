@@ -14,14 +14,12 @@ export const serverLanguage = "en";
 export class ServerText {
   private readonly messages = new Set<string>();
 
-  /** Note that a server wrote `message`. */
   record(message: string) {
     this.messages.delete(message);
     this.messages.add(message);
     if (this.messages.size > 100) this.messages.delete(this.messages.values().next().value!);
   }
 
-  /** Whether a server wrote `text`. */
   wrote(text: string) {
     return this.messages.has(text);
   }

@@ -102,11 +102,12 @@ export const title = (r: Resource, untitled: string) =>
 // Templates, elements and fields have versions; instances and folders do not.
 export const versioned = (r: Resource) =>
   r.resourceType === "template" || r.resourceType === "element" || r.resourceType === "field";
+const titleCase = new TitleCasePipe();
 // A version's publication status, translated when Workspace knows it.
 export function statusText(r: Resource, i18n: Pick<I18n, "known">): string {
   const status = r["bibo:status"]?.replace("bibo:", "");
   if (!status) return "—";
-  return i18n.known("Status." + status, new TitleCasePipe().transform(status));
+  return i18n.known("Status." + status, titleCase.transform(status));
 }
 // The language of the status `statusText` shows, for its `lang` attribute. A status Workspace does
 // not know is shown as the term the server sent, such as Retracted for `bibo:retracted`. The
@@ -150,12 +151,14 @@ export function openThroughText(
     folders: names,
   });
 }
-export const can = (r: Resource | undefined, action: string) =>
-  !!r &&
-  [
-    ...(r.currentUserPermissions?.capabilities || []),
-    ...(r.currentUserPermissions?.availableActions || []),
-  ].includes(action);
+export const can = (r: Resource | undefined, action: string) => {
+  const permissions = r?.currentUserPermissions;
+  return (
+    !!permissions &&
+    (!!permissions.capabilities?.includes(action) ||
+      !!permissions.availableActions?.includes(action))
+  );
+};
 export function listingPath(
   params: URLSearchParams,
   home: string,

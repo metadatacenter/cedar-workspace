@@ -1,6 +1,7 @@
 import { RevisionCoordinator } from "./revision-coordinator";
 import { I18n } from "./i18n";
 import {
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   ElementRef,
@@ -22,6 +23,7 @@ import { statusRegionDelay } from "./status-region";
 
 @Component({
   selector: "cedar-description-editor",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, TranslatePipe, ServerLanguage],
   template: `
     @if (editable) {

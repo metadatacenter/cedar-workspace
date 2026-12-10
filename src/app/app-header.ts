@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   HostListener,
@@ -25,6 +26,7 @@ import type {} from "./settings";
  */
 @Component({
   selector: "header[cedarAppHeader]",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, RouterLink, TranslatePipe, Icon, Tooltip, CloseOnFocusOut],
   templateUrl: "./app-header.html",
 })

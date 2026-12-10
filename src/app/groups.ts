@@ -14,6 +14,7 @@ import { Toast } from "./toast";
 import { WorkspaceReturn } from "./workspace-return";
 import { Confirmation } from "./confirmation";
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   Injector,
@@ -64,6 +65,7 @@ export const userName = (u: GroupUser, i18n: Pick<I18n, "t">) =>
   i18n.t("Common.UnnamedUser");
 @Component({
   selector: "cedar-groups-page",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AppHeader,
     Tooltip,
@@ -126,16 +128,27 @@ export class Groups implements OnInit, OnDestroy {
     this.announcements.cancel();
     this.coordinator.dispose();
   }
-  activeTab: "manage" | "create" | "delete" = "manage";
-  createdGroup: Group | null = null;
-  private readonly sortedGroups = computed(() =>
-    [...this.groups()].sort((a, b) =>
-      this.groupName(a).localeCompare(
-        this.groupName(b),
-        this.i18n.locale(undefined),
-      ),
-    ),
-  );
+  private readonly _activeTab = signal<"manage" | "create" | "delete">("manage");
+  get activeTab(): "manage" | "create" | "delete" {
+    return this._activeTab();
+  }
+  set activeTab(value: "manage" | "create" | "delete") {
+    this._activeTab.set(value);
+  }
+  private readonly _createdGroup = signal<Group | null>(null);
+  get createdGroup(): Group | null {
+    return this._createdGroup();
+  }
+  set createdGroup(value: Group | null) {
+    this._createdGroup.set(value);
+  }
+  private readonly sortedGroups = computed(() => {
+    this.i18n.version();
+    const collator = new Intl.Collator(this.i18n.locale(undefined));
+    return [...this.groups()].sort((a, b) =>
+      collator.compare(this.groupName(a), this.groupName(b)),
+    );
+  });
   private readonly groupOptionList = computed(() =>
     this.sortedGroups().map((g) => ({
       id: g["@id"],
@@ -192,12 +205,57 @@ export class Groups implements OnInit, OnDestroy {
       this.newMember = "";
     }
   }
-  newName = "";
-  editName = "";
-  editDescription = "";
-  newMember = "";
+  private readonly _newName = signal("");
+  get newName(): string {
+    return this._newName();
+  }
+  set newName(value: string) {
+    this._newName.set(value);
+  }
+  private readonly _editName = signal("");
+  get editName(): string {
+    return this._editName();
+  }
+  set editName(value: string) {
+    this._editName.set(value);
+  }
+  private readonly _editDescription = signal("");
+  get editDescription(): string {
+    return this._editDescription();
+  }
+  set editDescription(value: string) {
+    this._editDescription.set(value);
+  }
+  private readonly _newMember = signal("");
+  get newMember(): string {
+    return this._newMember();
+  }
+  set newMember(value: string) {
+    this._newMember.set(value);
+  }
   readonly groupName = (g: Group) => groupName(g, this.i18n);
   readonly userName = (u: GroupUser) => userName(u, this.i18n);
+  readonly memberRows = computed(() => {
+    this.i18n.version();
+    const list = this.members();
+    if (!list) return [];
+    const admins = this.adminCount();
+    return list.map((member) => {
+      const name = this.userName(member.user);
+      const isOnly = member.administrator && admins === 1;
+      return {
+        member,
+        name,
+        isOnlyAdmin: isOnly,
+        isAdminAria: this.i18n.t("Groups.IsAdministrator", { name }),
+        removeAria: this.i18n.t("Groups.RemoveMember", { name }),
+      };
+    });
+  });
+  readonly assignAnotherLabel = computed(() => {
+    this.i18n.version();
+    return this.i18n.t("Groups.AssignAnother");
+  });
   get base() {
     return this.api.config.groupRestAPI.replace(/\/$/, "") + "/groups";
   }
@@ -210,7 +268,7 @@ export class Groups implements OnInit, OnDestroy {
   get availableUsers() {
     return this.availableUserList();
   }
-  get canAdmin() {
+  private readonly canAdminComputed = computed(() => {
     const g = this.selected();
     return (
       !!g &&
@@ -220,6 +278,9 @@ export class Groups implements OnInit, OnDestroy {
         (m) => m.administrator && m.user["@id"] === this.api.profile["@id"],
       )
     );
+  });
+  get canAdmin() {
+    return this.canAdminComputed();
   }
   get membershipMessage() {
     const membership = this.callerMembership();
@@ -295,9 +356,10 @@ export class Groups implements OnInit, OnDestroy {
         !groups.data.groups.some((g) => g["@id"] === this.createdGroup!["@id"])
       )
         this.createdGroup = null;
+      const collator = new Intl.Collator(this.i18n.locale(undefined));
       this.users.set(
         (users.data.users || []).sort((a, b) =>
-          this.userName(a).localeCompare(this.userName(b), this.i18n.locale(undefined)),
+          collator.compare(this.userName(a), this.userName(b)),
         ),
       );
       this.ready.set(true);

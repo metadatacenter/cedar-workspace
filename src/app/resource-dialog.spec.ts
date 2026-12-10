@@ -468,8 +468,8 @@ describe("the Retry control of an action whose outcome is unknown", () => {
   });
 });
 
-// No identity can be minted until Workspace knows the deployment's base. The server then mints one as
-// before, and an unknown outcome keeps today's message with no lookup to offer.
+// No identity can be minted while the deployment's base is unknown, so the server mints one
+// and an unknown outcome offers no lookup.
 describe("a dialog action while the deployment's base is unknown", () => {
   const original = Object.getOwnPropertyDescriptor(
     HTMLDialogElement.prototype,

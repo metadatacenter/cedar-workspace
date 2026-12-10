@@ -87,8 +87,8 @@ describe("a metadata create under a minted identity", () => {
     }
   });
 
-  // No identity can be minted until Workspace knows the deployment's base, so the server mints one
-  // as before, and an unknown outcome keeps today's guard with nothing to look up.
+  // No identity can be minted while the deployment's base is unknown, so the server mints one
+  // and an unknown outcome requires a manual check with nothing to look up.
   it("lets the server mint the identity while the deployment's base is unknown", async () => {
     const m = await metadataCreateRig();
     try {

@@ -2,13 +2,10 @@ import { resourceSelector, resourcePathId, resourceIri } from "./resource-addres
 import { OperationCoordinator } from "./operation-coordinator";
 import { validListing } from "./resource";
 import { validResourceReport } from "./resource-report";
-import { DragPreview } from "./drag-preview";
 import { TooltipController } from "./tooltip-controller";
 import { Tooltip } from "./tooltip";
 import {
   CdkDropList,
-  CdkDrag,
-  CdkDragPreview,
   CdkDragMove,
   CdkDragEnd,
   CdkDragStart,
@@ -39,6 +36,13 @@ import {
 import { ArtifactPreview } from "./artifact-preview";
 import { Toast } from "./toast";
 import {
+  ReturnAffix,
+  actions,
+  type Action,
+} from "./explorer-row";
+import { ExplorerRows } from "./explorer-rows";
+import {
+  ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   DestroyRef,
@@ -84,94 +88,7 @@ import { returnFocus } from "./focus-return";
 import { TabList } from "./tab-list";
 import { AppHeader } from "./app-header";
 import { webAddress } from "./web-address";
-export interface Action {
-  id: string;
-  label: string;
-  enabled: boolean;
-}
-export function actions(r: Resource, i18n: Pick<I18n, "t">): Action[] {
-  const cap = (key: string) => can(r, key);
-  const label = (key: string) => i18n.t(key);
-  return [
-    {
-      id: "populate",
-      label: label("ResourceActions.Populate"),
-      enabled: r.resourceType === "template" && cap("populate"),
-    },
-    {
-      id: "open",
-      label: label("ResourceActions.Open"),
-      enabled: cap("readResource"),
-    },
-    {
-      id: "permissions",
-      label: label("ResourceActions.Permissions"),
-      enabled: cap("readResource"),
-    },
-    {
-      id: "copy",
-      label: label("ResourceActions.Copy"),
-      enabled: r.resourceType !== "folder" && cap("copyFromResource"),
-    },
-    {
-      id: "move",
-      label: label("ResourceActions.Move"),
-      enabled: cap("moveResource"),
-    },
-    {
-      id: "rename",
-      label: label("ResourceActions.Rename"),
-      enabled: cap("updateResource"),
-    },
-    ...(r.resourceType === "instance"
-      ? []
-      : [
-          {
-            id: "publish",
-            label: label("ResourceActions.Publish"),
-            enabled: cap("publish"),
-          },
-          {
-            id: "draft",
-            label: label("ResourceActions.CreateDraft"),
-            enabled: cap("createDraft"),
-          },
-        ]),
-    {
-      id: "delete",
-      label: label("ResourceActions.Delete"),
-      enabled: cap("deleteResource"),
-    },
-    {
-      id: "make-open",
-      label: label("ResourceActions.MakeOpen"),
-      enabled: window.makeOpenEnabled !== false && cap("enableOpenView"),
-    },
-    {
-      id: "make-not-open",
-      label: label("ResourceActions.MakeNotOpen"),
-      enabled: window.makeOpenEnabled !== false && cap("disableOpenView"),
-    },
-    {
-      id: "openview",
-      label: label("ResourceActions.OpenInOpenView"),
-      enabled: offeredInOpenView(r),
-    },
-  ].filter((action) => {
-    // Applicability comes from the resource kind; capabilities still gate valid actions.
-    switch (action.id) {
-      case "populate":
-        return r.resourceType === "template";
-      case "copy":
-        return r.resourceType !== "folder";
-      case "publish":
-      case "draft":
-        return ["template", "element", "field"].includes(r.resourceType);
-      default:
-        return true;
-    }
-  });
-}
+export { actions, type Action };
 /** The query parameter naming the artifact to select once the listing is loaded. */
 const SELECTED_PARAM = "selected";
 /** The query parameter naming the Info panel tab to show that artifact on. */
@@ -184,15 +101,20 @@ const VIEW_PARAM = "view";
 /** The Info panel's tabs: the artifact's details, and its version and its history. */
 type InfoTab = "info" | "version";
 
+function sameStringSet(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const value of a) if (!b.has(value)) return false;
+  return true;
+}
+
 @Component({
   selector: "cedar-workspace-page",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DragPreview,
+    ExplorerRows,
     Tooltip,
     ArtifactPreview,
     CdkDropList,
-    CdkDrag,
-    CdkDragPreview,
     ExplorerSelection,
     Toast,
     ResourceFilters,
@@ -305,9 +227,11 @@ export class Workspace {
   readonly preview = signal<Resource | null>(null);
   readonly selectionIds = signal<string[]>([]);
   private pendingMoveSelection: string[] = [];
-  readonly selection = computed(() =>
-    this.rows().filter((r) => this.selectionIds().includes(r["@id"])),
-  );
+  readonly selectedIdSet = computed(() => new Set(this.selectionIds()));
+  readonly selection = computed(() => {
+    const ids = this.selectedIdSet();
+    return ids.size ? this.rows().filter((r) => ids.has(r["@id"])) : [];
+  });
   /** The row that last held focus, itself or in one of its controls. */
   readonly focusedRow = signal("");
   /**
@@ -315,11 +239,16 @@ export class Workspace {
    * focus, else the first selected row, else the first row. The arrow keys move between rows.
    */
   readonly tabStop = computed(() => {
-    const ids = this.rows().map((r) => r["@id"]);
+    const rows = this.rows();
+    if (!rows.length) return "";
     const focused = this.focusedRow();
-    if (ids.includes(focused)) return focused;
-    const selected = this.selectionIds();
-    return ids.find((id) => selected.includes(id)) ?? ids[0] ?? "";
+    if (this.rowIdSet().has(focused)) return focused;
+    const selected = this.selectedIdSet();
+    if (selected.size) {
+      const match = rows.find((r) => selected.has(r["@id"]));
+      if (match) return match["@id"];
+    }
+    return rows[0]!["@id"];
   });
   /** A control inside a row takes Tab only in the row Tab enters the listing at. */
   rowControlTabindex(r: Resource): -1 | null {
@@ -377,9 +306,10 @@ export class Workspace {
   );
   private readonly rowIdSet = computed(
     () => new Set(this.rows().map((r) => r["@id"])),
+    { equal: sameStringSet },
   );
-  private readonly selectedIdSet = computed(() => new Set(this.selectionIds()));
-  private readonly canDragSelection = computed(
+  readonly loadingOrMoving = computed(() => this.loading() || this.moving());
+  readonly canDragSelection = computed(
     () =>
       this.selection().length > 0 &&
       this.selection().every(
@@ -438,7 +368,13 @@ export class Workspace {
     folder: string;
   } | null>(null);
   readonly menu = signal<string | null>(null);
-  tab: InfoTab = "info";
+  private readonly _tab = signal<InfoTab>("info");
+  get tab(): InfoTab {
+    return this._tab();
+  }
+  set tab(value: InfoTab) {
+    this._tab.set(value);
+  }
   /** The artifact whose Info panel stays in place, hidden, while its Version tab is open. */
   infoKept = "";
   /** Open the Version tab. An Info panel open until now stays in place behind it. */
@@ -446,10 +382,35 @@ export class Workspace {
     if (this.tab === "info") this.infoKept = r["@id"];
     this.tab = "version";
   }
-  search = "";
-  sort = "name";
-  folder = "";
-  params = new URLSearchParams();
+  private readonly _search = signal("");
+  get search(): string {
+    return this._search();
+  }
+  set search(value: string) {
+    this._search.set(value);
+  }
+  private readonly _sort = signal("name");
+  get sort(): string {
+    return this._sort();
+  }
+  set sort(value: string) {
+    this._sort.set(value);
+  }
+  private readonly _folder = signal("");
+  get folder(): string {
+    return this._folder();
+  }
+  set folder(value: string) {
+    this._folder.set(value);
+  }
+  private readonly _params = signal(new URLSearchParams());
+  get params(): URLSearchParams {
+    return this._params();
+  }
+  set params(value: URLSearchParams) {
+    this._params.set(value);
+  }
+  private readonly routeVersion = signal(0);
   // The listing the URL names, without the artifact to select in it or the tab to show
   // it on: dropping those parameters once applied must not load the listing again.
   private listingKey: string | null = null;
@@ -511,19 +472,21 @@ export class Workspace {
               return;
             }
           }
-          this.params = new URLSearchParams();
+          const nextParams = new URLSearchParams();
           this.pendingPreferences = undefined;
           // The view changes how the listing is shown, not what it holds, so it is not part of its key.
           this.grid.set(map.get(VIEW_PARAM) !== "list");
           map.keys
             .filter((key) => ![SELECTED_PARAM, TAB_PARAM, VIEW_PARAM].includes(key))
-            .forEach((key) => this.params.set(key, map.get(key)!));
+            .forEach((key) => nextParams.set(key, map.get(key)!));
+          this.params = nextParams;
+          this.routeVersion.update((v) => v + 1);
           const selected = map.get(SELECTED_PARAM);
           if (selected) {
             this.reselect = resourceIri(selected, this.api.profile.homeFolderId);
             this.reselectTab = map.get(TAB_PARAM) === "version" ? "version" : "info";
           }
-          const listingKey = this.params.toString();
+          const listingKey = nextParams.toString();
           if (listingKey === this.listingKey && !selected) return;
           const announce = this.listingKey !== null && listingKey !== this.listingKey;
           this.listingKey = listingKey;
@@ -717,18 +680,15 @@ export class Workspace {
       replaceUrl: true,
     });
   }
-  /**
-   * Where an editor opened from here returns to: this listing, naming the artifact to
-   * select again. That is the one opened when the listing shows it, and otherwise the
-   * one selected now, as when a link in the Info panel opens an artifact kept elsewhere.
-   * The Info panel comes back on the tab it was left on.
-   */
-  private returnBase?: { href: string; originAndPath: string; hash: string; params: string[] };
-  private returnHere(opened?: Resource) {
-    const listed =
-      opened && this.rowIdSet().has(opened["@id"]) ? opened : undefined;
-    const selection = this.selection();
-    const keep = listed ?? (selection.length === 1 ? selection[0] : undefined);
+  private returnBase?: {
+    href: string;
+    originAndPath: string;
+    hash: string;
+    params: string[];
+    tab?: InfoTab;
+    affix?: ReturnAffix;
+  };
+  private getReturnBase() {
     // The query is edited as text: URLSearchParams would re-encode every other
     // parameter, so the way back would no longer be the address the router wrote.
     const href = location.href;
@@ -748,18 +708,59 @@ export class Workspace {
           ),
       };
     }
+    return this.returnBase;
+  }
+  currentReturnAffix(): ReturnAffix {
+    this.routeVersion();
+    const tab = this.tab;
+    const base = this.getReturnBase();
+    if (!base.affix || base.tab !== tab) {
+      const joined = base.params.join("&");
+      base.tab = tab;
+      base.affix = {
+        prefix:
+          base.originAndPath +
+          "?" +
+          (joined ? joined + "&" : "") +
+          SELECTED_PARAM +
+          "=",
+        suffix: (tab !== "info" ? "&" + TAB_PARAM + "=" + tab : "") + base.hash,
+      };
+    }
+    return base.affix;
+  }
+  /**
+   * Where an editor opened from here returns to: this listing, naming the artifact to
+   * select again. That is the one opened when the listing shows it, and otherwise the
+   * one selected now, as when a link in the Info panel opens an artifact kept elsewhere.
+   * The Info panel comes back on the tab it was left on.
+   */
+  private returnHere(opened?: Resource) {
+    const listed =
+      opened && this.rowIdSet().has(opened["@id"]) ? opened : undefined;
+    if (listed) {
+      const affix = this.currentReturnAffix();
+      return (
+        affix.prefix +
+        encodeURIComponent(resourceSelector(listed["@id"])) +
+        affix.suffix
+      );
+    }
+    const selection = this.selection();
+    const keep = selection.length === 1 ? selection[0] : undefined;
+    const base = this.getReturnBase();
     const params = keep
       ? [
-          ...this.returnBase.params,
+          ...base.params,
           SELECTED_PARAM + "=" + encodeURIComponent(resourceSelector(keep["@id"])),
           ...(this.tab !== "info" ? [TAB_PARAM + "=" + this.tab] : []),
         ]
-      : this.returnBase.params;
+      : base.params;
     const query = params.join("&");
     return (
-      this.returnBase.originAndPath +
+      base.originAndPath +
       (query ? "?" + query : "") +
-      this.returnBase.hash
+      base.hash
     );
   }
   /**
@@ -1258,7 +1259,6 @@ export class Workspace {
     }
     return cached;
   }
-  /** The listing preferences the address names. */
   private preferences(): ListingPreferences {
     return preferencesFromParams(this.params, this.grid());
   }
@@ -1280,8 +1280,9 @@ export class Workspace {
       replaceUrl: true,
     });
   }
-  submitSearch() {
-    const search = this.search.trim();
+  submitSearch(query = this.search) {
+    this.search = query;
+    const search = query.trim();
     const sharing = this.params.get("sharing");
     void this.router.navigate(["/dashboard"], {
       queryParams: this.navigationQuery({

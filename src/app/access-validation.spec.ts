@@ -233,4 +233,34 @@ describe("Permission comparison", () => {
       ),
     ).toBe(false);
   });
+  it("validates large principal directories and special-group restrictions consistently", () => {
+    const users = Array.from({ length: 1000 }, (_, i) => ({
+      "@id": `https://repo.example/users/u${i}`,
+      firstName: "User",
+      lastName: String(i),
+    }));
+    const groups = [team, everybody];
+    expect(uniquePrincipals(users)).toBe(true);
+    expect(uniquePrincipals([...users, users[500]])).toBe(false);
+    expect(
+      validPermissions(
+        {
+          owner,
+          userPermissions: users.slice(0, 200).map((user) => ({ user, role: "viewer" })),
+          groupPermissions: [{ group: everybody, role: "viewer" }],
+        },
+        groups,
+      ),
+    ).toBe(true);
+    expect(
+      validPermissions(
+        {
+          owner,
+          userPermissions: [],
+          groupPermissions: [{ group: { "@id": everybody["@id"] }, role: "editor" }],
+        },
+        groups,
+      ),
+    ).toBe(false);
+  });
 });

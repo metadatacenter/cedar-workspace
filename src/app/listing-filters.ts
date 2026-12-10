@@ -1,6 +1,5 @@
 import type { ResourceType } from "./resource";
 
-// Each label is a translation key.
 export const resourceTypes: { value: ResourceType; label: string }[] = [
   { value: "folder", label: "ResourceTypes.folder" },
   { value: "template", label: "ResourceTypes.template" },

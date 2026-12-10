@@ -284,19 +284,19 @@
         <div class="groups-member-list-header">
           <span>{{'Groups.Administrator' | translate}}</span>
         </div>
-        } @for(m of members(); track m.user['@id']; let i = $index) {
+        } @for(row of memberRows(); track row.member.user['@id']; let i = $index) {
         <div
           class="groups-member-row"
           role="listitem"
-          [attr.aria-label]="userName(m.user)"
+          [attr.aria-label]="row.name"
         >
           <div class="groups-member-avatar" aria-hidden="true">
             <cedar-icon name="user" />
           </div>
           <div class="groups-member-summary">
-            <div class="groups-member-name">{{userName(m.user)}}</div>
+            <div class="groups-member-name">{{row.name}}</div>
           </div>
-          @if(onlyAdmin(m)) {
+          @if(row.isOnlyAdmin) {
           <label
             class="groups-admin-control"
             [cedarTooltip]="'Groups.LastAdministrator' | translate"
@@ -309,7 +309,7 @@
               tabindex="0"
               aria-checked="true"
               aria-disabled="true"
-              [attr.aria-label]="'Groups.IsAdministrator' | translate: {name: userName(m.user)}"
+              [attr.aria-label]="row.isAdminAria"
               [attr.aria-describedby]="'group-member-' + i + '-admin-help'"
               (keydown.space)="$event.preventDefault()"
               ><input
@@ -326,16 +326,16 @@
             <input
               spellcheck="false"
               type="checkbox"
-              [checked]="m.administrator"
-              (click)="$event.preventDefault(); toggleAdmin(m)"
+              [checked]="row.member.administrator"
+              (click)="$event.preventDefault(); toggleAdmin(row.member)"
               [disabled]="!canAdmin || busy() || stale()"
-              [attr.aria-label]="'Groups.IsAdministrator' | translate: {name: userName(m.user)}"
+              [attr.aria-label]="row.isAdminAria"
             />
           </label>
           }
           <span
             class="groups-remove-member-wrapper"
-            [cedarTooltip]="onlyAdmin(m) ? ('Groups.AssignAnother' | translate) : ''"
+            [cedarTooltip]="row.isOnlyAdmin ? assignAnotherLabel() : ''"
           >
             @if(canAdmin) {
             <!-- The last administrator's bin refuses rather than being disabled, so focus reaches its help. -->
@@ -343,20 +343,20 @@
               type="button"
               class="btn groups-remove-member"
               [disabled]="busy() || stale()"
-              [attr.aria-disabled]="onlyAdmin(m) ? 'true' : null"
-              [attr.aria-describedby]="onlyAdmin(m) ? 'group-member-' + i + '-remove-help' : null"
-              (click)="removeMember(m)"
-              [attr.aria-label]="'Groups.RemoveMember' | translate: {name: userName(m.user)}"
+              [attr.aria-disabled]="row.isOnlyAdmin ? 'true' : null"
+              [attr.aria-describedby]="row.isOnlyAdmin ? 'group-member-' + i + '-remove-help' : null"
+              (click)="removeMember(row.member)"
+              [attr.aria-label]="row.removeAria"
             >
               <ng-container *ngTemplateOutlet="trash" />
             </button>
             }
           </span>
-          @if(onlyAdmin(m)) {
+          @if(row.isOnlyAdmin) {
           <span hidden [id]="'group-member-' + i + '-admin-help'"
             >{{'Groups.LastAdministrator' | translate}}</span
           ><span hidden [id]="'group-member-' + i + '-remove-help'"
-            >{{'Groups.AssignAnother' | translate}}</span
+            >{{assignAnotherLabel()}}</span
           >
           }
         </div>

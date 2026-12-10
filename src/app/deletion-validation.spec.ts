@@ -286,4 +286,31 @@ describe("Deletion outcome validation", () => {
     expect(outcome({ status: "blocked", code: "protected" })).toBe(true);
     expect(outcome({ status: "blocked", code: 5 })).toBe(false);
   });
+  it("validates large multi-level inventories and checks restricted-folder parent depths", () => {
+    const sub = item({ id: "sub", parentId: "root", depth: 1 });
+    const rest = Array.from({ length: 998 }, (_, i) =>
+      item({ id: `inst-${i}`, type: "instance", parentId: "sub", depth: 2 }),
+    );
+    expect(valid(plan([root, sub, ...rest]))).toBe(true);
+
+    const hiddenFolder = item({
+      id: null as unknown as string,
+      name: null,
+      type: "folder",
+      parentId: "root",
+      depth: 1,
+      deletable: false,
+    });
+    const visibleChild = item({
+      id: "visible-child",
+      type: "instance",
+      parentId: null,
+      depth: 2,
+    });
+    expect(valid(plan([root, hiddenFolder, visibleChild]))).toBe(true);
+    // Depth 3 has no restricted parent folder at depth 2.
+    expect(
+      valid(plan([root, hiddenFolder, { ...visibleChild, depth: 3 }])),
+    ).toBe(false);
+  });
 });

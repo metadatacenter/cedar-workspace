@@ -33,6 +33,12 @@ describe("Workspace friendly dates", () => {
       "4 Jun 2021",
     );
   });
+  it("updates year comparisons accurately when reused across years", () => {
+    const dec2025 = new Date(2025, 11, 15, 12).getTime();
+    const jan2026 = new Date(2026, 0, 15, 12).getTime();
+    expect(pipe.transform(new Date(2025, 5, 10).toISOString(), dec2025)).toBe("10 Jun");
+    expect(pipe.transform(new Date(2025, 5, 10).toISOString(), jan2026)).toBe("10 Jun 2025");
+  });
   it("uses an absolute date for future timestamps", () => {
     expect(pipe.transform(new Date(2026, 8, 23).toISOString(), now)).toBe(
       "23 Sept",

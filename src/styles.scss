@@ -863,7 +863,7 @@ th:nth-child(2) {
       background: linear-gradient(var(--pinned-row), var(--pinned-row)) center /
         100% calc(100% - 2 * var(--cedar-focus-ring-width)) no-repeat;
     }
-    td:last-child:has(.resource-menu) {
+    td:last-child.menu-open {
       z-index: var(--cedar-layer-menu);
     }
     // While the table scrolls, the row's right end, and the right edge of its outline, lie beyond

@@ -13,6 +13,7 @@ import { Tooltip } from "./tooltip";
 import { resourceTypes } from "./listing-filters";
 import {
   AfterViewInit,
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   EventEmitter,
@@ -68,6 +69,7 @@ export interface DeletionOutcome {
 }
 @Component({
   selector: "cedar-folder-deletion-dialog",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: "resource-list" },
   imports: [Tooltip, DialogKeyboard, Icon, TranslatePipe, ServerLanguage, StatusRegion],
   templateUrl: "./folder-deletion-dialog.html",
@@ -151,29 +153,63 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
   readonly artifactTypes = resourceTypes.filter(
     (type) => type.value !== "folder",
   );
-  @Input() resource!: Resource;
-  @Input() resources: Resource[] = [];
+  private readonly _resource = signal<Resource>(undefined!);
+  private readonly _resources = signal<Resource[]>([]);
+  @Input()
+  set resource(value: Resource) {
+    this._resource.set(value);
+  }
+  get resource(): Resource {
+    return this._resource();
+  }
+  @Input()
+  set resources(value: Resource[]) {
+    this._resources.set(value);
+  }
+  get resources(): Resource[] {
+    return this._resources();
+  }
   private readonly selectionDeletion = inject(SelectionDeletion);
   private prepared: SelectionPlan | null = null;
   private completedIds = new Set<string>();
   readonly confirmedCounts = signal(emptyCounts());
+  readonly inventoryOpen = signal(false);
+  private readonly selectedFolderCountSignal = computed(
+    () => this._resources().filter((r) => r.resourceType === "folder").length,
+  );
+  private readonly selectedNameList = computed(() => {
+    this.i18n.version();
+    const untitled = this.i18n.t("Common.Untitled");
+    return this._resources().map((r) => ({
+      resource: r,
+      name: title(r, untitled),
+    }));
+  });
+  readonly inventoryRows = computed(() => {
+    this.i18n.version();
+    const plan = this.plan();
+    if (!plan) return [];
+    return plan.items.map((item) => ({
+      item,
+      name: this.itemName(item),
+      parent: this.parent(item),
+      check: this.check(item),
+    }));
+  });
   get bulk() {
-    return this.resources.length > 0;
+    return this._resources().length > 0;
   }
   get selectedFolderCount() {
-    return this.resources.filter((r) => r.resourceType === "folder").length;
+    return this.selectedFolderCountSignal();
   }
   get simpleConfirmation() {
     return this.bulk && this.selectedFolderCount === 0;
   }
   get simpleCount() {
-    return this.plan() ? this.totalCount() : this.resources.length;
+    return this.plan() ? this.totalCount() : this._resources().length;
   }
   get selectedNames() {
-    return this.resources.map((r) => ({
-      resource: r,
-      name: title(r, this.i18n.t("Common.Untitled")),
-    }));
+    return this.selectedNameList();
   }
   readonly totalCount = computed(() =>
     Object.values(this.plan()?.counts ?? {}).reduce((n, count) => n + count, 0),
@@ -249,6 +285,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     const refocus = this.focusTaken();
     this.busy.set(true);
     this.error.set("");
+    this.inventoryOpen.set(false);
     this.plan.set(null);
     try {
       if (this.bulk) {

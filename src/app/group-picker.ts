@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   Input,
   Output,
@@ -13,6 +14,7 @@ import { StatusRegion } from "./status-region";
 
 @Component({
   selector: "cedar-group-picker",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, TranslatePipe, StatusRegion],
   template: `
     <cedar-status
@@ -163,11 +165,14 @@ export class GroupPicker implements OnChanges {
       return this.matchCache.result;
     const trimmed = this.query.trim();
     const lowered = this.query.toLowerCase();
-    const result = trimmed
-      ? this.options
-          .filter((o) => o.label.toLowerCase().includes(lowered))
-          .slice(0, 10)
-      : [];
+    const result: { id: string; label: string }[] = [];
+    if (trimmed) {
+      for (const option of this.options) {
+        if (!option.label.toLowerCase().includes(lowered)) continue;
+        result.push(option);
+        if (result.length === 10) break;
+      }
+    }
     this.matchCache = { query: this.query, options: this.options, result };
     return result;
   }

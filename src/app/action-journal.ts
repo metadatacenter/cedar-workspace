@@ -2,9 +2,9 @@ import { Collection, mintedResourceId } from "./resource-address";
 import type { Version } from "./version-picker";
 
 /**
- * These dialog actions carry no revision. A lost reply leaves their outcome unknown, and only a lookup
- * can settle it: New folder, Copy and Create Draft by the identity they create, Publish by the state
- * of the item it publishes.
+ * Dialog actions whose outcome after a lost reply is settled by a lookup rather than a revision
+ * reload: New folder, Copy and Create Draft carry no revision and are checked by the identity they
+ * create; Publish sends a revision and is checked by the item's published state and version.
  */
 export const journaledActions: readonly string[] = [
   "new-folder",

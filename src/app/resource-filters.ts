@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   HostListener,
@@ -27,6 +28,7 @@ import { focusLeaves } from "./menu-focus";
 
 @Component({
   selector: "cedar-resource-filters",
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, FilterChip, Icon, TranslatePipe],
   templateUrl: "./resource-filters.html",
   styleUrl: "./resource-filters.scss",
@@ -134,8 +136,8 @@ export class ResourceFilters {
     const value = this.value();
     this.draft.set({ ...value, types: [...value.types], ...dateBounds(value) });
     this.open.set(kind);
-    // The popover is in the page only once Angular has drawn it. A timer could fire before that,
-    // and the popover then kept its fallback height and took no focus.
+    // The popover is in the page only once Angular has drawn it; a timer can fire before that,
+    // leaving the popover at its fallback height and unfocused.
     afterNextRender(
       () => {
         this.fitPopover();

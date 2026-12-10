@@ -59,8 +59,8 @@ export default defineConfig({
     })),
   ],
   forbidOnly: !!process.env.CI,
-  retries: 0,
   // A retry must not hide an unreliable case.
+  retries: 0,
   maxFailures: process.env.CI ? 1 : 0,
   expect: {
     toHaveScreenshot: {

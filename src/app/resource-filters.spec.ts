@@ -13,8 +13,9 @@ describe("Workspace filter popover", () => {
       const fixture = TestBed.createComponent(ResourceFilters);
       fixture.componentRef.setInput("value", emptyFilters());
       await fixture.whenStable();
-      // A timer once did this work. When it fired before the popover was drawn, the popover kept
-      // its fallback height, which put Apply below a 375 by 1000 window, and took no focus.
+      // Fitting and focusing must run on render rather than a timer; a timer firing before
+      // render leaves the popover at its fallback height (pushing Apply below a 375 by 1000
+      // window) and unfocused.
       vi.useFakeTimers();
       fixture.componentInstance.toggle(kind);
       fixture.detectChanges();

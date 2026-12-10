@@ -256,7 +256,7 @@ function scanTemplate(template, report) {
   }
 }
 
-// Blanks comments and returns the text with inline templates removed, plus the
+// Removes comments and returns the text with inline templates removed, plus the
 // inline templates themselves.
 function splitTypeScript(source) {
   let code = "";
@@ -337,7 +337,7 @@ function scanTypeScript(code, report) {
     "g",
   );
   for (const match of code.matchAll(property)) {
-    // The value runs to the next comma or closing brace at nesting depth zero.
+    // The value runs to the next comma, semicolon or closing delimiter at nesting depth zero.
     let i = match.index + match[0].length;
     let depth = 0;
     const start = i;

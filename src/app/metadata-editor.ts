@@ -278,8 +278,6 @@ export function metadataWarningMessage(
   }
   return { text: problem.message || problem.code, lang: ceeDiagnosticLanguage };
 }
-// Problems the instance may be saved with: a required value nobody has given, and a list
-// shorter than its minimum. Every other problem refuses Save.
 
 /**
  * One line of the page's error or warning list, and the problem it leads to, if any. The label is

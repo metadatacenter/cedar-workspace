@@ -581,7 +581,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       } else if (operation.current()) {
         if (writeRequiresRecovery(e)) {
           this.reloadRequired.set(true);
-          // Creation, copy and publication carry no revision, so only a lookup can settle them.
+          // New folder, copy, draft and publication settle a lost reply by lookup rather than a revision reload.
           this.inspectionRequired.set(attempted && !this.conditional);
         }
         if (journaled && attempted) this.retain(this.inspectionRequired());

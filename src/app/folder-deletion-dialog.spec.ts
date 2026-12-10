@@ -456,4 +456,17 @@ describe("a selection's deletion stopped by one item", () => {
     const host = await stop(record, () => failure, projects);
     expect(host.error()).toBe(en.SelectionDeletion.Uncertain);
   });
+  it("keeps inventory closed until expanded, precomputes rows, and resets open state on reload", async () => {
+    const { host, request } = setup("en");
+    host.dialog = dialogRef();
+    host.plan.set(plan);
+    expect(host.inventoryOpen()).toBe(false);
+    expect(host.inventoryRows()).toHaveLength(plan.items.length);
+    expect(host.inventoryRows()[1]?.parent).toBe("Item");
+
+    host.inventoryOpen.set(true);
+    request.mockResolvedValue({ data: plan });
+    await host.load();
+    expect(host.inventoryOpen()).toBe(false);
+  });
 });

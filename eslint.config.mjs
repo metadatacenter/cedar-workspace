@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * ESLint flat config for Workspace's component templates and its specs.
+ * ESLint flat config for Workspace's component templates, application code, scripts and specs.
  *
  * Templates are linted in full: the `.html` files and the templates written inline in
  * components, which the processor below extracts. The accessibility rules catch what a
@@ -8,7 +8,8 @@
  * handler on something focus cannot reach. A deliberate exception is disabled on its line with
  * the reason beside it.
  *
- * Application TypeScript is parsed only to find those inline templates. Specs and their helpers
+ * Application TypeScript extracts inline templates and enforces security rules and `no-explicit-any`
+ * (and `tools/` and `browser/` scripts enforce the eval/Function security rules). Specs and their helpers
  * are also checked against the compiler's types. Angular and Vitest hand a spec values typed
  * `any`, such as a fixture's `nativeElement` and the arguments an untyped mock records, and the
  * compiler checks nothing read from them. The rules for specs refuse every use of an `any`

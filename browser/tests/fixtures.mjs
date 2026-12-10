@@ -43,6 +43,86 @@ const home = {
   resourceType: "folder",
   "schema:name": "My workspace",
 };
+/**
+ * Gives WebKit on Linux the pointer focus of Safari on macOS, where people use it.
+ *
+ * Safari focuses no button, checkbox or radio button that a pointer presses. The control that had
+ * focus loses it to the nearest focusable element around the pressed one, such as
+ * `<main tabindex="-1">`, or to the page when there is none. WebKit on Linux focuses the pressed
+ * control, as Chromium and Firefox do, so a component that closes when focus leaves it passes
+ * there and fails in Safari. CI and the reactor run this suite in a Linux container, and only
+ * this script lets them see the difference.
+ *
+ * The script cancels the engine's handling of the press, which is what focuses the control, and
+ * moves focus itself once the page's own listeners have run. The page still sees a press nobody
+ * cancelled, as it would in Safari, so code that tells a cancelled press from a pointer press keeps
+ * working. When the page cancels the press itself, focus stays where it was, as in every browser.
+ *
+ * Links and anything draggable are left alone, because cancelling a press on one also cancels
+ * dragging it. A label whose text is pressed moves focus as Safari does, and the engine then
+ * focuses its control, which Safari would not. Both cases still fail a component that closes on
+ * that first move.
+ */
+function safariPointerFocus() {
+  const control =
+    'button, input[type="checkbox"], input[type="radio"], input[type="button"], input[type="submit"], input[type="reset"]';
+  const focusable = "[tabindex], a[href], [contenteditable=''], [contenteditable='true'], dialog";
+  const parent = (node) =>
+    node.parentElement ?? (node.getRootNode() instanceof ShadowRoot ? node.getRootNode().host : null);
+  // Presses this script cancelled, and those among them the page cancelled as well.
+  const ours = new WeakSet();
+  const theirs = new WeakSet();
+  const prevent = Event.prototype.preventDefault;
+  const prevented = Object.getOwnPropertyDescriptor(Event.prototype, "defaultPrevented").get;
+  Event.prototype.preventDefault = function () {
+    if (ours.has(this)) theirs.add(this);
+    return prevent.call(this);
+  };
+  Object.defineProperty(Event.prototype, "defaultPrevented", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return ours.has(this) ? theirs.has(this) : prevented.call(this);
+    },
+  });
+  let pending;
+  const settle = () => {
+    const press = pending;
+    pending = undefined;
+    if (!press || theirs.has(press.event)) return;
+    let around = parent(press.control);
+    while (around && !around.matches(focusable)) around = parent(around);
+    if (around) around.focus({ preventScroll: true });
+    else {
+      // Inside a shadow root, such as an embedded editor's, `document.activeElement` is its host.
+      let active = document.activeElement;
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+      if (active instanceof HTMLElement || active instanceof SVGElement) active.blur();
+    }
+  };
+  window.addEventListener(
+    "mousedown",
+    (event) => {
+      settle();
+      const path = event.composedPath();
+      const pressed = path.find((node) => node instanceof Element && node.matches(control));
+      if (event.button !== 0 || !pressed || pressed.matches(":disabled")) return;
+      if (path.some((node) => node instanceof Element && node.getAttribute("draggable") === "true"))
+        return;
+      ours.add(event);
+      prevent.call(event);
+      pending = { event, control: pressed };
+    },
+    { capture: true },
+  );
+  // The page's listeners have run once the press reaches the window again. A press whose
+  // propagation the page stopped moves focus before the button's release instead.
+  window.addEventListener("mousedown", (event) => {
+    if (pending?.event === event) settle();
+  });
+  window.addEventListener("mouseup", settle, { capture: true });
+}
+
 export const test = base.extend({
   // Safari on macOS, under the system's default keyboard settings, moves Tab between text fields
   // only, and Option-Tab through every control, as Tab does in the other engines and in WebKit
@@ -53,6 +133,8 @@ export const test = base.extend({
       page.keyboard.press = (key, options) =>
         press(/^(Shift\+)?Tab$/.test(key) ? `Alt+${key}` : key, options);
     }
+    if (process.platform !== "darwin" && browserName === "webkit")
+      await page.addInitScript(safariPointerFocus);
     await use(page);
   },
   api: async ({ page, baseURL }, use) => {
