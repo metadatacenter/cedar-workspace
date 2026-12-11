@@ -2,7 +2,7 @@
 
 Build the production app with `npm run build`, install this directory with `npm ci`,
 then run `npm run test:browser` at the repository root for fast local checks.
-`npm run test:visual` runs the full suite in Playwright 1.64.1's ARM Linux container,
+`npm run test:visual` runs the full suite in Playwright 1.66.0's ARM Linux container,
 matching CI. Deliberate baseline changes use `npm run test:visual -- --update-snapshots`.
 Review every changed image; the allowed differing-pixel count is zero and the
 per-pixel colour threshold is 0.02, matching CEE. The container honors
