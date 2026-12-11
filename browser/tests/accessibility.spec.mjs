@@ -812,3 +812,46 @@ test("the grid view's cards keep the grid's row group, row and cell roles", asyn
   expect(await roles(".explorer-grid tbody > tr")).toEqual(["row"]);
   expect(await roles(".explorer-grid tbody > tr > td")).toEqual(["gridcell"]);
 });
+
+// Controls scrolled partway past the top of the Metadata Editor's scroll pane must clip cleanly
+// at the pane edge rather than overlapping the validation summary above them.
+for (const [width, height] of [[1440, 1000], [375, 667]]) {
+  test(`scrolled metadata form controls stay clear of the validation summary at ${width}px`, async ({
+    page,
+    api,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/instances/edit/instance");
+    await expect(page.getByLabel("Instance name")).toHaveValue("Study record");
+    await page.evaluate(() => {
+      const cee = document.querySelector("cedar-embeddable-editor");
+      cee.style.display = "block";
+      const root = cee.shadowRoot ?? cee.attachShadow({ mode: "open" });
+      root.innerHTML = `
+        <div style="height: 300px"></div>
+        <div class="mat-mdc-text-field-wrapper" style="display:flex;align-items:center;gap:4px;height:36px;padding:7.5px 0;box-sizing:border-box">
+          <span id="number-label" style="display:none">Number</span>
+          <input type="number" aria-labelledby="number-label" value="42.5" style="height:21px;line-height:21px;width:220px;border:0;padding:0" />
+          <a href="https://ror.org/00f54p054" aria-label="Open the ROR page" style="display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px">↗</a>
+          <button type="button" aria-label="Clear" style="width:36px;height:36px;padding:0;border:0">×</button>
+        </div>
+        <div style="height: 1200px"></div>
+      `;
+      cee.dataQualityReport = {
+        isValid: false,
+        problems: [{ path: ["Title"], code: "required", message: "A value is required." }],
+      };
+      cee.dispatchEvent(new CustomEvent("change"));
+    });
+    await expect(page.getByLabel("Metadata warnings")).toBeVisible();
+    // Place the row 17px past the top of the scroll pane — the exact partial-clip band that
+    // previously overlapped the sticky warning summary.
+    await page.evaluate(() => {
+      const pane = document.querySelector(".metadata-scroll");
+      const row = document.querySelector("cedar-embeddable-editor").shadowRoot.querySelector(".mat-mdc-text-field-wrapper");
+      pane.scrollTop += row.getBoundingClientRect().top - (pane.getBoundingClientRect().top - 17);
+    });
+    const { violations } = await audit(page);
+    expect(violations.filter((v) => v.id === "target-size")).toEqual([]);
+  });
+}

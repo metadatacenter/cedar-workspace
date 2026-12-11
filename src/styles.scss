@@ -904,9 +904,17 @@ td:first-child a {
   vertical-align: middle;
 }
 
+// The metadata editor fills the viewport. The toolbar and validation summaries stay fixed above
+// the form while the form scrolls in its own pane, so scrolled controls clip at the pane boundary
+// rather than sliding underneath interactive sticky headers.
+cedar-metadata-page {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
 .metadata-toolbar {
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: var(--cedar-layer-sticky);
   display: flex;
   align-items: center;
@@ -942,6 +950,19 @@ td:first-child a {
   &.has-save-state.is-dirty::before {
     @include patterns.save-state-dot-modified;
   }
+}
+.metadata-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.metadata-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scroll-padding-block: var(--cedar-space-3);
 }
 .metadata-content {
   max-width: 90rem;
@@ -982,12 +1003,11 @@ td:first-child a {
     overflow-wrap: anywhere;
   }
 }
-// The summaries stay in view beneath the toolbar while the form scrolls, at the offset `PinBelow`
-// sets. While both lists are open, each takes at most a fifth of the window rather than the
-// pattern's quarter, so the pair never covers more than two fifths of it.
+// The summaries sit directly beneath the toolbar above the scrolling form pane. While both lists
+// are open, each takes at most a fifth of the window rather than the pattern's quarter, so the
+// pair never covers more than two fifths of it.
 .metadata-issues {
-  position: sticky;
-  z-index: var(--cedar-layer-sticky);
+  flex-shrink: 0;
   &:has(> [open] ~ [open]) > .metadata-quality {
     max-height: 20vh;
   }

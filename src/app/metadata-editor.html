@@ -1,4 +1,4 @@
-<header #toolbar class="metadata-toolbar">
+<header class="metadata-toolbar">
   <cedar-workspace-return
     [guarded]="true"
     [disabled]="saving()"
@@ -30,7 +30,94 @@
     </button></span
   ><span hidden id="metadata-save-help">{{'Metadata.SaveRefused' | translate}}</span>}
 </header>
-<main class="metadata-content">
+<main class="metadata-body">
+  <!-- Both summaries are about saving, which someone with read-only access cannot do. -->
+  @if(writable() && (validationErrors.length || validationWarnings.length)){
+  <div class="metadata-issues">
+    @if(validationErrors.length){
+    <details
+      class="metadata-quality"
+      [attr.aria-label]="'Metadata.ErrorsRegion' | translate"
+    >
+      <summary id="metadata-errors-summary">
+        <cedar-icon
+          size="small"
+          name="chevron-down"
+          class="validation-disclosure"
+        /><cedar-icon size="small" name="warning" />
+        <span
+          >{{i18n.counted('Metadata.Errors', validationErrors.length) }}</span
+        >
+      </summary>
+      <ul>
+        @for(issue of validationErrors; track $index; let i = $index){
+        <li>
+          @if(issue.problem){
+          <button
+            type="button"
+            (click)="reveal(issue)"
+            [attr.aria-describedby]="issue.hidden ? 'metadata-error-hidden-' + i : null"
+          >
+            @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span>
+          </button>
+          @if(issue.hidden){&ngsp;<span [id]="'metadata-error-hidden-' + i"
+            >{{'Metadata.FieldHidden' | translate}}</span
+          >} } @else { @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span> } @if(issue.diagnostic) {
+          <details class="metadata-diagnostic">
+            <summary>
+              <cedar-icon
+                size="small"
+                name="chevron-down"
+                class="diagnostic-disclosure"
+              />
+              {{'Metadata.TechnicalDetails' | translate}}
+            </summary>
+            <p [attr.lang]="ceeDiagnosticLanguage">{{issue.diagnostic}}</p>
+          </details>
+          }
+        </li>
+        }
+      </ul>
+    </details>
+    } @if(validationWarnings.length){
+    <details
+      class="metadata-quality validation-summary--warning"
+      [attr.aria-label]="'Metadata.WarningsRegion' | translate"
+    >
+      <summary>
+        <cedar-icon
+          size="small"
+          name="chevron-down"
+          class="validation-disclosure"
+        /><cedar-icon size="small" name="warning" />
+        <span
+          >{{i18n.counted('Metadata.Warnings', validationWarnings.length)
+          }}</span
+        >
+      </summary>
+      <ul>
+        @for(issue of validationWarnings; track $index; let i = $index){
+        <li>
+          @if(issue.problem){
+          <button
+            type="button"
+            (click)="reveal(issue)"
+            [attr.aria-describedby]="issue.hidden ? 'metadata-warning-hidden-' + i : null"
+          >
+            @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span>
+          </button>
+          @if(issue.hidden){&ngsp;<span [id]="'metadata-warning-hidden-' + i"
+            >{{'Metadata.FieldHidden' | translate}}</span
+          >} } @else { @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span> }
+        </li>
+        }
+      </ul>
+    </details>
+    }
+  </div>
+  }
+  <div class="metadata-scroll" cedarRevealFocus>
+    <div class="metadata-content">
   <cedar-status [text]="recoveryDraft() ? ('Metadata.DraftAvailable' | translate) : ''" />
   <cedar-status [text]="revealNotice()" />
   @if(draftStorageError()) {
@@ -135,88 +222,7 @@
     </button>
   </p>
   } } }
-  <!-- Both summaries are about saving, which someone with read-only access cannot do. -->
-  <div class="metadata-issues" [cedarPinBelow]="toolbar">
-    @if(writable() && validationErrors.length){
-    <details
-      class="metadata-quality"
-      [attr.aria-label]="'Metadata.ErrorsRegion' | translate"
-    >
-      <summary id="metadata-errors-summary">
-        <cedar-icon
-          size="small"
-          name="chevron-down"
-          class="validation-disclosure"
-        /><cedar-icon size="small" name="warning" />
-        <span
-          >{{i18n.counted('Metadata.Errors', validationErrors.length) }}</span
-        >
-      </summary>
-      <ul>
-        @for(issue of validationErrors; track $index; let i = $index){
-        <li>
-          @if(issue.problem){
-          <button
-            type="button"
-            (click)="reveal(issue)"
-            [attr.aria-describedby]="issue.hidden ? 'metadata-error-hidden-' + i : null"
-          >
-            @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span>
-          </button>
-          @if(issue.hidden){&ngsp;<span [id]="'metadata-error-hidden-' + i"
-            >{{'Metadata.FieldHidden' | translate}}</span
-          >} } @else { @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span> } @if(issue.diagnostic) {
-          <details class="metadata-diagnostic">
-            <summary>
-              <cedar-icon
-                size="small"
-                name="chevron-down"
-                class="diagnostic-disclosure"
-              />
-              {{'Metadata.TechnicalDetails' | translate}}
-            </summary>
-            <p [attr.lang]="ceeDiagnosticLanguage">{{issue.diagnostic}}</p>
-          </details>
-          }
-        </li>
-        }
-      </ul>
-    </details>
-    } @if(writable() && validationWarnings.length){
-    <details
-      class="metadata-quality validation-summary--warning"
-      [attr.aria-label]="'Metadata.WarningsRegion' | translate"
-    >
-      <summary>
-        <cedar-icon
-          size="small"
-          name="chevron-down"
-          class="validation-disclosure"
-        /><cedar-icon size="small" name="warning" />
-        <span
-          >{{i18n.counted('Metadata.Warnings', validationWarnings.length)
-          }}</span
-        >
-      </summary>
-      <ul>
-        @for(issue of validationWarnings; track $index; let i = $index){
-        <li>
-          @if(issue.problem){
-          <button
-            type="button"
-            (click)="reveal(issue)"
-            [attr.aria-describedby]="issue.hidden ? 'metadata-warning-hidden-' + i : null"
-          >
-            @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span>
-          </button>
-          @if(issue.hidden){&ngsp;<span [id]="'metadata-warning-hidden-' + i"
-            >{{'Metadata.FieldHidden' | translate}}</span
-          >} } @else { @for(part of issue.label; track $index){@if(part.lang){<span [attr.lang]="part.lang">{{part.text}}</span>}@else{<ng-container>{{part.text}}</ng-container>}}: <span [attr.lang]="issue.messageLanguage">{{issue.message}}</span> }
-        </li>
-        }
-      </ul>
-    </details>
-    }
-  </div>
   <div #editorHost [hidden]="loading()"></div>
+    </div>
+  </div>
 </main>
