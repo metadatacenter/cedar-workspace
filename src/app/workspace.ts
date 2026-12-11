@@ -225,6 +225,11 @@ export class Workspace {
   statusLanguage(v: Resource) {
     return statusLanguage(v, this.i18n);
   }
+  /**
+   * The time listing dates are measured from. A clock moves it every minute, and each published
+   * listing or report moves it too. A date later than this one reads as an absolute date, so an
+   * item changed after the last tick would otherwise not read as just changed.
+   */
   readonly now = signal(Date.now());
   readonly ready = signal(false);
   readonly loading = signal(false);
@@ -618,6 +623,7 @@ export class Workspace {
       );
       if (!operation.current()) return;
       if (!validListing(data)) throw new Error(this.i18n.t("Errors.InvalidListing"));
+      this.now.set(Date.now());
       this.rows.set(data.resources);
       this.total.set(data.totalCount);
       this.shownOffset.set(this.offset());
@@ -1409,6 +1415,7 @@ export class Workspace {
     this.publishReports(new Map([[resource["@id"], data]]));
   }
   private publishReports(updates: Map<string, Partial<Resource>>) {
+    this.now.set(Date.now());
     const currentSelected = this.selected();
     const selectedUpdate = currentSelected
       ? updates.get(currentSelected["@id"])

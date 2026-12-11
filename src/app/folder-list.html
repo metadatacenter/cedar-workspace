@@ -51,7 +51,7 @@
             [attr.datetime]="folder['pav:lastUpdatedOn'] || null"
             [cedarTooltip]="folder['pav:lastUpdatedOn'] || null"
           >
-            {{folder['pav:lastUpdatedOn'] | friendlyDate:now}}
+            {{folder['pav:lastUpdatedOn'] | friendlyDate:now()}}
           </time>
         </td>
       </tr>

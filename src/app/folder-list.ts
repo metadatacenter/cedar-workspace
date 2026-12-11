@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input, output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
 import { FriendlyDatePipe } from "./friendly-date";
 import { I18n } from "./i18n";
@@ -30,7 +30,15 @@ export class FolderList {
   readonly disabledId = input<string>();
   readonly openFolder = output<string>();
   readonly sortChange = output<FolderSort>();
-  readonly now = Date.now();
+  /**
+   * The time the folders' dates are measured from, taken whenever a new list of folders arrives. A
+   * date later than this one reads as an absolute date. A time taken once, when the list was
+   * created, would show a folder changed since then that way.
+   */
+  readonly now = computed(() => {
+    this.folders();
+    return Date.now();
+  });
   readonly title = (folder: Resource) =>
     title(folder, this.i18n.t("Common.Untitled"));
 
