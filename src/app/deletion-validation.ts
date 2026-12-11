@@ -73,6 +73,7 @@ export function validDeletionPlan(
     if (item.instancesInside + item.instancesOutside > 0) templatesWithInstances++;
     if (item.instancesOutside > 0) templatesWithOutsideInstances++;
     instancesOutside += item.instancesOutside;
+    if (!Number.isSafeInteger(instancesOutside)) return false;
   }
   const start = ids.get(root);
   if (!start || start.type !== "folder" || start.parentId !== null)
@@ -101,6 +102,7 @@ export function validDeletionPlan(
     value.protectedFolders === protectedFolders &&
     value.templatesWithInstances === templatesWithInstances &&
     value.templatesWithOutsideInstances === templatesWithOutsideInstances &&
+    count(value.instancesOutside) &&
     value.instancesOutside === instancesOutside &&
     value.allowed ===
       (restrictedItems === 0 &&

@@ -12,5 +12,5 @@ docker run --name "$CONTAINER" --rm --init --platform linux/arm64 --ipc=host \
   -e CEDAR_TEST_WORKERS="${CEDAR_TEST_WORKERS:-}" \
   -v "$REPO":/repo -v /repo/browser/node_modules \
   -w /repo/browser -e CI=1 -e WORKSPACE_VISUAL=1 \
-  mcr.microsoft.com/playwright:v1.64.1-noble \
+  mcr.microsoft.com/playwright:v1.66.0-noble \
   bash -lc 'npm ci --no-audit --no-fund && npx playwright test "$@"' -- "$@"

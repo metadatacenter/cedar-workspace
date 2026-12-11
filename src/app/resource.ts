@@ -107,7 +107,7 @@ const titleCase = new TitleCasePipe();
 export function statusText(r: Resource, i18n: Pick<I18n, "known">): string {
   const status = r["bibo:status"]?.replace("bibo:", "");
   if (!status) return "—";
-  return i18n.known("Status." + status, titleCase.transform(status));
+  return i18n.known("Status." + status, "") || titleCase.transform(status);
 }
 // The language of the status `statusText` shows, for its `lang` attribute. A status Workspace does
 // not know is shown as the term the server sent, such as Retracted for `bibo:retracted`. The

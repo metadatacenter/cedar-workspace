@@ -139,34 +139,38 @@ interface ExplorerRowLabels {
   resourceTypes: Record<ResourceType, string>;
 }
 
-const labelCache = new WeakMap<I18n, ExplorerRowLabels>();
+const labelCache = new WeakMap<I18n, { version: number; labels: ExplorerRowLabels }>();
 
 function getRowLabels(i18n: I18n): ExplorerRowLabels {
+  const version = i18n.version();
   let cached = labelCache.get(i18n);
-  if (!cached) {
+  if (!cached || cached.version !== version) {
     cached = {
-      untitled: i18n.t("Common.Untitled"),
-      unversioned: i18n.t("Dashboard.Unversioned"),
-      version: i18n.t("Common.Version"),
-      status: i18n.t("Dashboard.Status"),
-      cut: i18n.t("Explorer.Cut"),
-      previewLabel: i18n.t("Preview.Label"),
-      moveHere: i18n.t("Explorer.MoveHere"),
-      openInOpenView: i18n.t("Dashboard.OpenInOpenView"),
-      populateTemplate: i18n.t("Dashboard.PopulateTemplate"),
-      actions: i18n.t("Dashboard.Actions"),
-      artifactActions: i18n.t("Dashboard.ArtifactActions"),
-      resourceTypes: {
-        folder: i18n.t("ResourceTypes.folder"),
-        template: i18n.t("ResourceTypes.template"),
-        element: i18n.t("ResourceTypes.element"),
-        field: i18n.t("ResourceTypes.field"),
-        instance: i18n.t("ResourceTypes.instance"),
+      version,
+      labels: {
+        untitled: i18n.t("Common.Untitled"),
+        unversioned: i18n.t("Dashboard.Unversioned"),
+        version: i18n.t("Common.Version"),
+        status: i18n.t("Dashboard.Status"),
+        cut: i18n.t("Explorer.Cut"),
+        previewLabel: i18n.t("Preview.Label"),
+        moveHere: i18n.t("Explorer.MoveHere"),
+        openInOpenView: i18n.t("Dashboard.OpenInOpenView"),
+        populateTemplate: i18n.t("Dashboard.PopulateTemplate"),
+        actions: i18n.t("Dashboard.Actions"),
+        artifactActions: i18n.t("Dashboard.ArtifactActions"),
+        resourceTypes: {
+          folder: i18n.t("ResourceTypes.folder"),
+          template: i18n.t("ResourceTypes.template"),
+          element: i18n.t("ResourceTypes.element"),
+          field: i18n.t("ResourceTypes.field"),
+          instance: i18n.t("ResourceTypes.instance"),
+        },
       },
     };
     labelCache.set(i18n, cached);
   }
-  return cached;
+  return cached.labels;
 }
 
 export const emptyRowQuery: Params = {};
@@ -205,8 +209,8 @@ export const emptyRowActions: Action[] = [];
         /></span>
         @if(grid() && isSchema()){
         <span class="explorer-release">
-          <span [cedarTooltip]="labels.version"
-            >{{resource()['pav:version'] || labels.unversioned}}</span
+          <span [cedarTooltip]="labels().version"
+            >{{resource()['pav:version'] || labels().unversioned}}</span
           >
           <!-- The hidden space keeps the version and status apart when the dot is not read. -->
           <span class="sr-only">&ngsp;</span>
@@ -214,7 +218,7 @@ export const emptyRowActions: Action[] = [];
           <span
             class="explorer-status"
             [attr.lang]="statusLang()"
-            [cedarTooltip]="labels.status"
+            [cedarTooltip]="labels().status"
             >{{statusLabel()}}</span
           >
         </span>
@@ -245,7 +249,7 @@ export const emptyRowActions: Action[] = [];
         (click)="$event.stopPropagation()"
         >{{rowTitle()}}</a
       >
-      } @if(cut()){<span class="sr-only">&ngsp;({{labels.cut}})</span>}
+      } @if(cut()){<span class="sr-only">&ngsp;({{labels().cut}})</span>}
     </td>
     <td role="gridcell">
       @if(grid() && !isFolder()){
@@ -253,7 +257,7 @@ export const emptyRowActions: Action[] = [];
         class="explorer-preview"
         type="button"
         [attr.tabindex]="controlTabindex()"
-        [cedarTooltip]="labels.previewLabel"
+        [cedarTooltip]="labels().previewLabel"
         [attr.data-preview-id]="resource()['@id']"
         [attr.aria-label]="previewAria()"
         (mousedown)="$event.stopPropagation()"
@@ -264,7 +268,7 @@ export const emptyRowActions: Action[] = [];
       </button>
       } @if(isFolder() && dropTarget()) {
       <span class="explorer-drop-hint"
-        ><cedar-icon name="folder" size="small" />{{labels.moveHere}}</span
+        ><cedar-icon name="folder" size="small" />{{labels().moveHere}}</span
       >
       } @else {
       <span class="explorer-modified">
@@ -272,7 +276,7 @@ export const emptyRowActions: Action[] = [];
         <time
           [attr.datetime]="resource()['pav:lastUpdatedOn'] || null"
           [cedarTooltip]="resource()['pav:lastUpdatedOn'] || null"
-          >{{resource()['pav:lastUpdatedOn'] | friendlyDate:now()}}</time
+          >{{resource()['pav:lastUpdatedOn'] | friendlyDate:now():i18n.version()}}</time
         >
       </span>
       }
@@ -280,7 +284,7 @@ export const emptyRowActions: Action[] = [];
     @if(!grid()){
     <td role="gridcell">
       @if(isSchema()){
-      {{resource()['pav:version'] || labels.unversioned}}<span
+      {{resource()['pav:version'] || labels().unversioned}}<span
         class="sr-only"
         >&ngsp;</span
       ><span
@@ -298,24 +302,24 @@ export const emptyRowActions: Action[] = [];
         [href]="openViewUrl()"
         target="_blank"
         rel="noopener noreferrer"
-        [attr.aria-label]="labels.openInOpenView"
+        [attr.aria-label]="labels().openInOpenView"
         [attr.aria-describedby]="'resource-name-' + rowIndex()"
         [attr.tabindex]="controlTabindex()"
-        [cedarTooltip]="labels.openInOpenView"
+        [cedarTooltip]="labels().openInOpenView"
         ><cedar-icon name="external" /></a
       >} @if(canPopulate()){<a
         class="explorer-populate"
         [href]="populateLink()"
-        [attr.aria-label]="labels.populateTemplate"
+        [attr.aria-label]="labels().populateTemplate"
         [attr.aria-describedby]="'resource-name-' + rowIndex()"
         [attr.tabindex]="controlTabindex()"
-        [cedarTooltip]="labels.populateTemplate"
+        [cedarTooltip]="labels().populateTemplate"
         ><cedar-icon name="populate" /></a
       >} @if(!grid() && !isFolder()){
       <button
         type="button"
         [attr.tabindex]="controlTabindex()"
-        [cedarTooltip]="labels.previewLabel"
+        [cedarTooltip]="labels().previewLabel"
         [attr.data-preview-id]="resource()['@id']"
         [attr.aria-label]="previewAria()"
         (mousedown)="$event.stopPropagation()"
@@ -330,7 +334,7 @@ export const emptyRowActions: Action[] = [];
         [attr.tabindex]="controlTabindex()"
         [attr.aria-expanded]="menuOpen()"
         [attr.aria-controls]="menuOpen() ? 'resource-menu' : null"
-        [cedarTooltip]="labels.actions"
+        [cedarTooltip]="labels().actions"
         [attr.aria-label]="actionsAria()"
       >
         <cedar-icon name="more" />
@@ -340,7 +344,7 @@ export const emptyRowActions: Action[] = [];
         id="resource-menu"
         class="resource-menu"
         role="group"
-        [attr.aria-label]="labels.artifactActions"
+        [attr.aria-label]="labels().artifactActions"
         [style.left.px]="menuLeft()"
         [style.top.px]="menuTop()"
         (keydown)="menuKeyDown.emit($event)"
@@ -357,7 +361,7 @@ export const emptyRowActions: Action[] = [];
 })
 export class ExplorerRow {
   protected readonly i18n = inject(I18n);
-  readonly labels = getRowLabels(this.i18n);
+  readonly labels = computed(() => getRowLabels(this.i18n));
 
   readonly resource = input.required<Resource>();
   readonly rowIndex = input.required<number>();
@@ -388,22 +392,30 @@ export class ExplorerRow {
   readonly isFolder = computed(() => this.resource().resourceType === "folder");
   readonly isSchema = computed(() => versioned(this.resource()));
   readonly typeLabel = computed(
-    () => this.labels.resourceTypes[this.resource().resourceType],
+    () => this.labels().resourceTypes[this.resource().resourceType],
   );
-  readonly rowTitle = computed(() => title(this.resource(), this.labels.untitled));
-  readonly statusLabel = computed(() => statusText(this.resource(), this.i18n));
-  readonly statusLang = computed(() => statusLanguage(this.resource(), this.i18n));
+  readonly rowTitle = computed(() => title(this.resource(), this.labels().untitled));
+  readonly statusLabel = computed(() => {
+    this.i18n.version();
+    return statusText(this.resource(), this.i18n);
+  });
+  readonly statusLang = computed(() => {
+    this.i18n.version();
+    return statusLanguage(this.resource(), this.i18n);
+  });
   readonly controlTabindex = computed((): -1 | null =>
     this.isTabStop() ? null : -1,
   );
-  readonly previewAria = computed(() =>
-    this.isFolder()
+  readonly previewAria = computed(() => {
+    this.i18n.version();
+    return this.isFolder()
       ? ""
-      : this.i18n.t("Preview.For", { name: this.rowTitle() }),
-  );
-  readonly actionsAria = computed(() =>
-    this.i18n.t("Dashboard.ActionsFor", { name: this.rowTitle() }),
-  );
+      : this.i18n.t("Preview.For", { name: this.rowTitle() });
+  });
+  readonly actionsAria = computed(() => {
+    this.i18n.version();
+    return this.i18n.t("Dashboard.ActionsFor", { name: this.rowTitle() });
+  });
   private readonly returnTo = computed(() => {
     const affix = this.returnAffix();
     return (

@@ -1,34 +1,43 @@
-import { test, expect, dashboard, action, afterHelpDelay } from "./fixtures.mjs";
+import { test, expect, dashboard, action } from "./fixtures.mjs";
 import { tabSequence } from "./focus.mjs";
 import { tokenStyles, feedbackSpacing } from './overlay-spacing.mjs';
+
+// Check the browser's tooltip timers independently of test-process scheduling under load.
+async function pauseHelpClock(page) {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
+}
+
+async function hoverForHelp(page, control, label) {
+  const tip = page.getByRole("tooltip");
+  await control.hover();
+  await page.clock.runFor(249);
+  await expect(tip).toHaveCount(0);
+  await page.clock.runFor(1);
+  if (label !== undefined) await expect(tip).toHaveText(label);
+  else await expect(tip).toBeVisible();
+  return tip;
+}
 
 test("workspace icon tooltip text follows Hungarian localization", async ({page, api}) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'languages', {get: () => ['hu-HU']}));
   await page.goto('/dashboard');
+  await expect(page.getByRole('button', {name: 'Listanézet', exact: true})).toBeVisible();
+  await pauseHelpClock(page);
   for (const label of ['Listanézet', 'Rácsnézet', 'Munkaterület frissítése']) {
-    await page.getByRole('button', {name: label, exact: true}).hover();
-    await expect(page.getByRole('tooltip')).toHaveText(label, {timeout: 700});
-    await tokenStyles(page.getByRole('tooltip'), feedbackSpacing);
+    const tip = await hoverForHelp(page, page.getByRole('button', {name: label, exact: true}), label);
+    await tokenStyles(tip, feedbackSpacing);
     await page.keyboard.press('Escape');
+    await expect(tip).toHaveCount(0);
   }
 });
 
 test("workspace icon controls expose prompt localized help", async ({page, api}) => {
   await dashboard(page);
-  // Check the browser's delay, independently of test-process scheduling under load.
-  await page.clock.install({time: new Date('2026-01-01T00:00:00Z')});
-  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
-  const tip = page.getByRole('tooltip');
-  const promptHelp = async (control, label) => {
-    await control.hover();
-    await page.clock.runFor(249);
-    await expect(tip).toHaveCount(0);
-    await page.clock.runFor(1);
-    await expect(tip).toHaveText(label);
-  };
+  await pauseHelpClock(page);
   for (const label of ["Search", "User menu", "Actions menu", "Collapse navigation", "Refresh workspace", "List view", "Grid view", "Collapse information"]) {
     const control = page.locator(`[aria-label="${label}"]`).first();
-    await promptHelp(control, label);
+    await hoverForHelp(page, control, label);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('tooltip')).toHaveCount(0);
   }
@@ -36,7 +45,7 @@ test("workspace icon controls expose prompt localized help", async ({page, api})
   await page.clock.resume();
   await action(page, 'Rename');
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-  await promptHelp(page.getByRole('button', {name: 'Close dialog', exact: true}), 'Close dialog');
+  await hoverForHelp(page, page.getByRole('button', {name: 'Close dialog', exact: true}), 'Close dialog');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeVisible();
 });
@@ -47,12 +56,13 @@ test("help appears promptly, stays hoverable, and Escape preserves selection", a
   const card = page.locator(".explorer-item").first();
   await card.click({ position: { x: 20, y: 90 } });
   const trigger = card.locator(".row-actions > button");
-  await trigger.hover();
-  const tip = page.getByRole("tooltip");
-  await expect(tip).toHaveText("Actions", { timeout: 700 });
+  await expect(trigger).toBeVisible();
+  await pauseHelpClock(page);
+  const tip = await hoverForHelp(page, trigger, "Actions");
   await expect(trigger).not.toHaveAttribute("title");
   await expect(trigger).toHaveAttribute("aria-describedby", await tip.getAttribute("id"));
   await tip.hover();
+  await page.clock.runFor(150);
   await expect(tip).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(tip).toHaveCount(0);
@@ -61,9 +71,11 @@ test("help appears promptly, stays hoverable, and Escape preserves selection", a
   await page.mouse.move(0, 0);
   await trigger.focus();
   // Exercise actual keyboard focus; programmatic focus after a pointer is not focus-visible in every engine.
+  // The clock stays paused, so appearance proves focus opens help immediately without waiting on a timer.
   await tabSequence(page, 1, "Shift+Tab");
   await tabSequence(page, 1);
-  await expect(tip).toBeVisible({ timeout: 300 });
+  await expect(tip).toBeVisible();
+  await page.clock.resume();
   await trigger.click();
   await expect(tip).toHaveCount(0);
   await expect(page.locator(".resource-menu")).toBeVisible();
@@ -72,18 +84,17 @@ test("help appears promptly, stays hoverable, and Escape preserves selection", a
 test("help closes when the pointer moves away unheard, and when the window loses focus", async ({ page, api }) => {
   await dashboard(page);
   const trigger = page.getByRole("button", { name: "Grid view", exact: true });
-  const tip = page.getByRole("tooltip");
-  await trigger.hover();
-  await expect(tip).toHaveText("Grid view", { timeout: 700 });
+  await pauseHelpClock(page);
+  const tip = await hoverForHelp(page, trigger, "Grid view");
   // As after the pointer leaves the window and comes back: it moves elsewhere, and the trigger
   // is sent no pointerleave.
   await page.evaluate(() =>
     document.body.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })),
   );
+  await page.clock.runFor(100);
   await expect(tip).toHaveCount(0);
   await page.mouse.move(0, 0);
-  await trigger.hover();
-  await expect(tip).toHaveText("Grid view", { timeout: 700 });
+  await hoverForHelp(page, trigger, "Grid view");
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await expect(tip).toHaveCount(0);
 });
@@ -91,22 +102,24 @@ test("help closes when the pointer moves away unheard, and when the window loses
 test("short hovers cancel and help also works outside the grid", async ({ page, api }) => {
   await dashboard(page);
   const sort = page.locator("cedar-sort-menu > button");
+  await pauseHelpClock(page);
   await sort.hover();
   await page.mouse.move(0, 0);
-  await afterHelpDelay(page);
+  await page.clock.runFor(300);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await sort.hover();
-  await expect(page.getByRole("tooltip")).toBeVisible({ timeout: 700 });
+  await hoverForHelp(page, sort);
   await page.setViewportSize({ width: 375, height: 800 });
   await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await page.clock.resume();
   await page.goto("/profile");
   const copy = page.locator(".profile-copy").first();
-  await copy.hover();
-  const tip = page.getByRole("tooltip");
-  await expect(tip).toBeVisible({ timeout: 700 });
+  await expect(copy).toBeVisible();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  const tip = await hoverForHelp(page, copy);
   const box = await tip.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(375);
+  await page.clock.resume();
   await page.goto("/dashboard");
   await expect(tip).toHaveCount(0);
 });
@@ -116,9 +129,9 @@ test("permission help is visible above the modal and Escape only dismisses help"
   await action(page, "Permissions…");
   const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
   const trigger = dialog.locator("[data-cedar-help]").first();
-  await trigger.hover();
-  const tip = page.getByRole("tooltip");
-  await expect(tip).toBeVisible({ timeout: 700 });
+  await expect(trigger).toBeVisible();
+  await pauseHelpClock(page);
+  const tip = await hoverForHelp(page, trigger);
   expect(await tip.evaluate(el => {
     const box = el.getBoundingClientRect();
     return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el;
@@ -139,12 +152,13 @@ for (const input of ["click", "tap"])
       const close = page.locator("dialog[open]").getByRole("button", { name: "Close dialog", exact: true });
       await expect(close).toBeFocused();
       const tip = page.getByRole("tooltip");
-      await afterHelpDelay(page);
+      await pauseHelpClock(page);
+      await page.clock.runFor(300);
       await expect(tip).toHaveCount(0);
       await tabSequence(page, 1);
       await tabSequence(page, 1, "Shift+Tab");
       await expect(close).toBeFocused();
-      await expect(tip).toHaveText("Close dialog", { timeout: 300 });
+      await expect(tip).toHaveText("Close dialog");
     });
   });
 

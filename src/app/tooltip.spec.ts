@@ -107,4 +107,54 @@ describe("Delegated tooltips & controller", () => {
     vi.advanceTimersByTime(150);
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Second hint");
   });
+
+  it("cancels pending hover on Escape and hides synchronously on suspend()", () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(TooltipHost);
+    fixture.detectChanges();
+    const controller = TestBed.inject(TooltipController);
+    const root = host(fixture);
+    const first = defined(root.querySelector<HTMLButtonElement>("#first"), "first button");
+
+    first.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    vi.advanceTimersByTime(100);
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    document.dispatchEvent(esc);
+    // Pending hover cancellation must not swallow Escape before a tooltip is visible.
+    expect(esc.defaultPrevented).toBe(false);
+    vi.advanceTimersByTime(300);
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+
+    // Open tooltip and verify suspend() dismisses it synchronously without CD.
+    first.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    vi.advanceTimersByTime(250);
+    expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+    controller.suspend();
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    controller.resume();
+  });
+
+  it("preserves tooltip across hover-to-focus handoff when pointer leaves", () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(TooltipHost);
+    fixture.detectChanges();
+    const root = host(fixture);
+    const first = defined(root.querySelector<HTMLButtonElement>("#first"), "first button");
+    const second = defined(root.querySelector<HTMLButtonElement>("#second"), "second button");
+
+    first.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    vi.advanceTimersByTime(250);
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Helpful hint");
+
+    // Keyboard focus takes over while hovered.
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    first.focus();
+    vi.spyOn(first, "matches").mockImplementation((sel) => sel === ":focus-visible");
+    first.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+
+    // Moving the pointer away must not dismiss the keyboard-focused tooltip.
+    second.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
+    vi.advanceTimersByTime(200);
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Helpful hint");
+  });
 });

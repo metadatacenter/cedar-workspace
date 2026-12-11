@@ -47,12 +47,14 @@ export class ResourceFilters {
   private readonly injector = inject(Injector);
   private readonly i18n = inject(I18n);
   private trigger?: HTMLElement;
-  private dateFormatter?: { locale: string; format: Intl.DateTimeFormat };
+  private dateFormatter?: { key: string; format: Intl.DateTimeFormat };
   private formatDate(value: string): string {
     const locale = this.i18n.locale("en-GB");
-    if (this.dateFormatter?.locale !== locale) {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    const key = `${locale}|${timeZone}`;
+    if (this.dateFormatter?.key !== key) {
       this.dateFormatter = {
-        locale,
+        key,
         format: new Intl.DateTimeFormat(locale, {
           day: "numeric",
           month: "short",
@@ -62,31 +64,45 @@ export class ResourceFilters {
     }
     return this.dateFormatter.format.format(parseDate(value)!);
   }
-  private readonly presetList = computed<{ value: DatePreset; label: string }[]>(
-    () => {
-      const year = new Date().getFullYear();
+  private presetsCache?: {
+    version: number;
+    year: number;
+    list: { value: DatePreset; label: string }[];
+  };
+  private presetList(): { value: DatePreset; label: string }[] {
+    const version = this.i18n.version();
+    const year = new Date().getFullYear();
+    if (this.presetsCache?.version !== version || this.presetsCache.year !== year) {
       const t = this.i18n.t.bind(this.i18n);
-      return [
-        { value: "today", label: t("Filters.Presets.Today") },
-        { value: "week", label: t("Filters.Presets.Week") },
-        { value: "month", label: t("Filters.Presets.Month") },
-        { value: "year", label: t("Filters.Presets.Year", { year }) },
-        {
-          value: "last-year",
-          label: t("Filters.Presets.LastYear", { year: year - 1 }),
-        },
-        { value: "custom", label: t("Filters.Presets.Custom") },
-      ];
-    },
-  );
-  private readonly typeLabelValue = computed<string>(
-    () =>
+      this.presetsCache = {
+        version,
+        year,
+        list: [
+          { value: "today", label: t("Filters.Presets.Today") },
+          { value: "week", label: t("Filters.Presets.Week") },
+          { value: "month", label: t("Filters.Presets.Month") },
+          { value: "year", label: t("Filters.Presets.Year", { year }) },
+          {
+            value: "last-year",
+            label: t("Filters.Presets.LastYear", { year: year - 1 }),
+          },
+          { value: "custom", label: t("Filters.Presets.Custom") },
+        ],
+      };
+    }
+    return this.presetsCache.list;
+  }
+  private readonly typeLabelValue = computed<string>(() => {
+    this.i18n.version();
+    return (
       this.types
         .filter((type) => this.value().types.includes(type.value))
         .map((type) => this.i18n.t(type.label))
-        .join(", ") || this.i18n.t("Common.Type"),
-  );
+        .join(", ") || this.i18n.t("Common.Type")
+    );
+  });
   private readonly dateLabelValue = computed<string>(() => {
+    this.i18n.version();
     const v = this.value();
     if (v.modified !== "custom")
       return (
@@ -105,6 +121,7 @@ export class ResourceFilters {
         : this.i18n.t("Common.LastModified");
   });
   private readonly rangeErrorValue = computed<string>(() => {
+    this.i18n.version();
     const d = this.draft();
     if ((d.after && !parseDate(d.after)) || (d.before && !parseDate(d.before)))
       return this.i18n.t("Filters.InvalidDate");

@@ -256,7 +256,11 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     const elements = this.elements();
     const order = elements.map((e) => e.dataset["resourceId"]!);
     let columns = 1;
-    if (this.gridView && elements.length > 1) {
+    if (
+      this.gridView &&
+      elements.length > 1 &&
+      (event.key === "ArrowUp" || event.key === "ArrowDown")
+    ) {
       const firstTop = elements[0]!.getBoundingClientRect().top;
       while (
         columns < elements.length &&

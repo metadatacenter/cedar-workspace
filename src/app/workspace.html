@@ -3,7 +3,7 @@
   cedarAppHeader
   [ready]="ready()"
   [brandQuery]="navigationQuery()"
-  [search]="search"
+  [(search)]="search"
   (searched)="submitSearch($event)"
 >
   <button

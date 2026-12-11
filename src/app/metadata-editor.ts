@@ -9,7 +9,7 @@ import { WorkspaceReturn } from "./workspace-return";
 import { Confirmation } from "./confirmation";
 import { Icon } from "./icon";
 import { Tooltip } from "./tooltip";
-import { PinBelow } from "./pin-below";
+import { RevealFocus } from "./reveal-focus";
 import {
   AfterViewInit,
   Component,
@@ -314,7 +314,7 @@ interface PendingMetadataCreation {
     WorkspaceReturn,
     Icon,
     Tooltip,
-    PinBelow,
+    RevealFocus,
     FormsModule,
     TranslatePipe,
     ServerLanguage,

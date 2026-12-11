@@ -211,14 +211,10 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       };
     });
   });
-  private readonly optionList = computed(() => {
+  private readonly sortedOptions = computed(() => {
     this.i18n.version();
-    const excluded = new Set(this.grantList().map((g) => g.node["@id"]));
-    const owner = this.permissions()?.owner["@id"];
-    if (owner !== undefined) excluded.add(owner);
     const collator = new Intl.Collator(this.i18n.locale(undefined));
     return this.people()
-      .filter((p) => !excluded.has(p["@id"]))
       .map((p) => ({
         id: p["@id"],
         label:
@@ -229,6 +225,12 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
             : this.principalName(p),
       }))
       .sort((a, b) => collator.compare(a.label, b.label));
+  });
+  private readonly optionList = computed(() => {
+    const excluded = new Set(this.grantList().map((g) => g.node["@id"]));
+    const owner = this.permissions()?.owner["@id"];
+    if (owner !== undefined) excluded.add(owner);
+    return this.sortedOptions().filter((option) => !excluded.has(option.id));
   });
   get grants(): Grant[] {
     return this.grantList();
@@ -322,7 +324,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       this.permissions.set(permissions.data);
       this.etag = permissions.etag;
       this.people.set(people);
-      if (!this.options.some((p) => p.id === this.personId))
+      if (this.personId && !this.options.some((p) => p.id === this.personId))
         this.selectPerson("");
       if (this.selectedPerson?.specialGroup) this.role = "viewer";
       operation.finish();

@@ -963,4 +963,39 @@ describe("Angular Workspace", () => {
       expect(f.componentInstance.notice()).toBe("");
     });
   });
+
+  describe("header search synchronization", () => {
+    it("clears typed header text on navigation and trims whitespace-padded re-submits", async () => {
+      const f = await render();
+      const navigate = vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true);
+      const el = host(f);
+      const input = instance(el.querySelector<HTMLInputElement>('input[name="search"]'), HTMLInputElement, "search input");
+
+      // Typing into the header syncs Workspace.search so clearing it back to "" propagates into the input.
+      input.value = "cancer";
+      input.dispatchEvent(new Event("input"));
+      f.detectChanges();
+      expect(f.componentInstance.search).toBe("cancer");
+
+      // Navigating to another folder clears Workspace.search and resets the header input.
+      f.componentInstance.search = "";
+      f.detectChanges();
+      await f.whenStable();
+      expect(input.value).toBe("");
+
+      // Submitting a whitespace-padded query updates Workspace.search and the input to the trimmed query.
+      input.value = "foo   ";
+      input.dispatchEvent(new Event("input"));
+      f.detectChanges();
+      f.componentInstance.submitSearch("foo   ");
+      f.detectChanges();
+      await f.whenStable();
+      expect(f.componentInstance.search).toBe("foo");
+      expect(input.value).toBe("foo");
+      expect(navigate).toHaveBeenCalledOnce();
+      const [commands, extras] = defined(navigate.mock.calls[0], "navigate call");
+      expect(commands).toEqual(["/dashboard"]);
+      expect(extras?.queryParams?.["search"]).toBe("foo");
+    });
+  });
 });

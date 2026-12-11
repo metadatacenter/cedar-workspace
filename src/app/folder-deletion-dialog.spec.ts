@@ -8,6 +8,7 @@ import hu from "../assets/i18n/hu.json";
 import { defined } from "../testing/defined";
 import { testConfig } from "../testing/config";
 import { dialogRef } from "../testing/dialog";
+import { host as hostEl } from "../testing/host";
 import type { Resource } from "./resource";
 
 const translations = { en, hu } as const;
@@ -468,5 +469,60 @@ describe("a selection's deletion stopped by one item", () => {
     request.mockResolvedValue({ data: plan });
     await host.load();
     expect(host.inventoryOpen()).toBe(false);
+  });
+
+  it("keeps DOM details collapsed and synchronized when a fast reload replaces the plan before CD flushes", async () => {
+    const request = vi.fn().mockResolvedValue({ data: { ...plan } });
+    TestBed.configureTestingModule({
+      providers: [
+        ...provideWorkspaceTranslations("en"),
+        {
+          provide: Backend,
+          useValue: { request, path: () => "/folders/folder" },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(FolderDeletionDialog);
+    fixture.componentInstance.resource = { "@id": "folder", resourceType: "folder" };
+    const root = hostEl(fixture);
+    // jsdom does not implement HTMLDialogElement.showModal/close natively
+    const dialogEl = defined(root.querySelector<HTMLDialogElement>("dialog"), "dialog");
+    dialogEl.showModal = vi.fn();
+    dialogEl.close = vi.fn();
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    const firstDetails = defined(
+      root.querySelector<HTMLDetailsElement>("details"),
+      "inventory details",
+    );
+    expect(firstDetails.open).toBe(false);
+
+    // Expand the inventory and verify rows render.
+    firstDetails.open = true;
+    firstDetails.dispatchEvent(new Event("toggle"));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.inventoryOpen()).toBe(true);
+    expect(root.querySelectorAll("tbody tr")).toHaveLength(plan.items.length);
+
+    // Reload with a new plan resolving in a microtask before CD flushes.
+    request.mockResolvedValueOnce({ data: { ...plan, token: "b".repeat(64) } });
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+
+    const reloadedDetails = defined(
+      root.querySelector<HTMLDetailsElement>("details"),
+      "reloaded inventory details",
+    );
+    expect(fixture.componentInstance.inventoryOpen()).toBe(false);
+    expect(reloadedDetails.open).toBe(false);
+
+    // Expanding again renders all rows cleanly.
+    reloadedDetails.open = true;
+    reloadedDetails.dispatchEvent(new Event("toggle"));
+    fixture.detectChanges();
+    expect(root.querySelectorAll("tbody tr")).toHaveLength(plan.items.length);
   });
 });

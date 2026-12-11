@@ -661,7 +661,7 @@ test("a problem whose field the form hides says so beside it", async ({ page, ap
   expect(api.requests.some((r) => r.method !== "GET")).toBe(false);
 });
 
-// At 390px the toolbar wraps onto a second line, and the summaries follow it down.
+// At 390px the toolbar wraps onto a second line, and the summaries follow it down above the scroll pane.
 for (const width of [1440, 390])
   test(`metadata summaries stay beneath the toolbar while a long form scrolls, ${width}px`, async ({ page, api }) => {
     await page.setViewportSize({ width, height: 700 });
@@ -680,13 +680,18 @@ for (const width of [1440, 390])
       };
       cee.dispatchEvent(new CustomEvent("change"));
     });
-    // This checks sticky geometry at a known scroll offset; wheel acceleration varies by engine.
-    await page.evaluate(() => scrollTo({ top: 1500, behavior: 'instant' }));
-    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(1000);
+    // Scroll the dedicated form pane at a known offset; wheel acceleration varies by engine.
+    await page.evaluate(() => {
+      document.querySelector(".metadata-scroll").scrollTo({ top: 1500, behavior: "instant" });
+    });
+    await expect.poll(() => page.evaluate(() => document.querySelector(".metadata-scroll").scrollTop)).toBeGreaterThan(1000);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
     const toolbar = await page.locator(".metadata-toolbar").boundingBox();
     const issues = await page.locator(".metadata-issues").boundingBox();
+    const pane = await page.locator(".metadata-scroll").boundingBox();
     expect(toolbar.y).toBe(0);
     expect(issues.y).toBeCloseTo(toolbar.height, 0);
+    expect(pane.y).toBeCloseTo(issues.y + issues.height, 0);
     await expect(page.getByLabel("Metadata errors").locator("summary")).toBeInViewport();
     await expect(page.getByLabel("Metadata warnings").locator("summary")).toBeInViewport();
     // A field scrolled into view, by Tab or by a listed problem, comes to rest below the summaries.
@@ -697,6 +702,53 @@ for (const width of [1440, 390])
     });
     expect(fieldTop).toBeGreaterThanOrEqual(Math.floor(issues.y + issues.height));
   });
+
+test("focusing a shadow-root input clipped by the metadata scroll pane reveals its full 36px field box", async ({
+  page,
+  api,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/instances/edit/instance");
+  await expect(page.getByLabel("Instance name")).toHaveValue("Study record");
+  await page.evaluate(() => {
+    const cee = document.querySelector("cedar-embeddable-editor");
+    cee.style.display = "block";
+    const root = cee.shadowRoot ?? cee.attachShadow({ mode: "open" });
+    root.innerHTML = `
+      <div style="height: 300px"></div>
+      <div class="mat-mdc-text-field-wrapper" style="display:flex;align-items:center;height:36px;padding:7.5px 0;box-sizing:border-box">
+        <span id="number-label" style="display:none">Number</span>
+        <input type="number" aria-labelledby="number-label" value="42.5" style="height:21px;line-height:21px;width:240px;border:0;padding:0" />
+        <button type="button" aria-label="Clear" style="width:36px;height:36px;padding:0;border:0">×</button>
+      </div>
+      <div style="height: 1200px"></div>
+    `;
+    cee.dataQualityReport = {
+      isValid: false,
+      problems: [{ path: ["Title"], code: "required", message: "A value is required." }],
+    };
+    cee.dispatchEvent(new CustomEvent("change"));
+  });
+  // Position the 36px field wrapper 17px past the top of the scroll pane, clipping the 21px input's top edge.
+  await page.evaluate(() => {
+    const pane = document.querySelector(".metadata-scroll");
+    const wrapper = document.querySelector("cedar-embeddable-editor").shadowRoot.querySelector(".mat-mdc-text-field-wrapper");
+    pane.scrollTop += wrapper.getBoundingClientRect().top - (pane.getBoundingClientRect().top - 17);
+  });
+  const spinbutton = page.locator("cedar-embeddable-editor").getByRole("spinbutton", { name: "Number", exact: true });
+  await spinbutton.focus();
+  const geometry = await page.evaluate(() => {
+    const pane = document.querySelector(".metadata-scroll").getBoundingClientRect();
+    const wrapper = document.querySelector("cedar-embeddable-editor").shadowRoot.querySelector(".mat-mdc-text-field-wrapper").getBoundingClientRect();
+    const input = document.querySelector("cedar-embeddable-editor").shadowRoot.querySelector("input");
+    const box = input.getBoundingClientRect();
+    const hit = document.querySelector("cedar-embeddable-editor").shadowRoot.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return { paneTop: pane.top, wrapperTop: wrapper.top, inputTop: box.top, receives: hit === input };
+  });
+  expect(geometry.wrapperTop).toBeGreaterThanOrEqual(geometry.paneTop);
+  expect(geometry.inputTop).toBeGreaterThanOrEqual(geometry.paneTop);
+  expect(geometry.receives).toBe(true);
+});
 
 test("returning from the metadata editor selects the instance it opened", async ({ page, api }) => {
   const instance = { ...resource, "@id": "instance", resourceType: "instance", "schema:name": "Study record" };

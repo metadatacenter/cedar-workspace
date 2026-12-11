@@ -157,6 +157,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
   private readonly _resources = signal<Resource[]>([]);
   @Input()
   set resource(value: Resource) {
+    if (this._resource() !== value) this.clearPlan();
     this._resource.set(value);
   }
   get resource(): Resource {
@@ -164,6 +165,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
   }
   @Input()
   set resources(value: Resource[]) {
+    if (this._resources() !== value) this.clearPlan();
     this._resources.set(value);
   }
   get resources(): Resource[] {
@@ -270,6 +272,10 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
   close() {
     if (!this.deleting()) this.closed.emit();
   }
+  private clearPlan() {
+    this.inventoryOpen.set(false);
+    this.plan.set(null);
+  }
   async load() {
     if (this.busy()) return;
     const operation = this.coordinator.read();
@@ -285,8 +291,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     const refocus = this.focusTaken();
     this.busy.set(true);
     this.error.set("");
-    this.inventoryOpen.set(false);
-    this.plan.set(null);
+    this.clearPlan();
     try {
       if (this.bulk) {
         this.prepared = null;
@@ -357,7 +362,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     )
       return;
     if (this.preparedContext && this.preparedContext !== this.context) {
-      this.plan.set(null);
+      this.clearPlan();
       this.error.set(
         this.selectionText(
           "SelectionDeletion.ItemsUnavailable",
@@ -371,7 +376,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       return;
     }
     if (!validDeletionPlan(plan, this.resource["@id"])) {
-      this.plan.set(null);
+      this.clearPlan();
       this.error.set(this.i18n.t("FolderDeletion.InventoryUnavailable"));
       return;
     }
@@ -398,7 +403,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         this.saved.emit([this.resource["@id"], ...itemIds(plan)]);
         return;
       }
-      this.plan.set(null);
+      this.clearPlan();
       const counts = { ...this.confirmedCounts() };
       for (const type of this.resourceTypes)
         counts[type.value] += response.data.deleted[type.value];
@@ -410,7 +415,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       operation.fail(e);
       // A timeout may have followed a successful delete. Never repeat the confirmed request;
       // refresh the listing and require a new inventory and an explicit new confirmation.
-      this.plan.set(null);
+      this.clearPlan();
       this.error.set(this.errorMessage(e, true));
       this.changed.emit([]);
     } finally {
@@ -443,7 +448,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
           counts[type.value] += result.deleted[type.value];
         this.confirmedCounts.set(counts);
         if (result.status !== "completed") {
-          this.plan.set(null);
+          this.clearPlan();
           this.outcome.set({ ...result, deleted: counts });
           operation.finish();
           this.changed.emit([...this.completedIds]);
@@ -458,7 +463,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     } catch (e) {
       if (operation.current()) {
         operation.fail(e);
-        this.plan.set(null);
+        this.clearPlan();
         // A refusal deleted nothing of the item it refused, so it says why that item was refused.
         // Only an unknown outcome may have deleted items that the counts do not show.
         const refused =
