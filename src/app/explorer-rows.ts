@@ -128,27 +128,43 @@ export class ExplorerRows {
   readonly menuKeyDown = output<KeyboardEvent>();
   readonly menuAction = output<{ action: string; resource: Resource }>();
 
+  private cachedNavBase?: Params;
+  private rowModelCache = new WeakMap<Resource, RowModel>();
+
   readonly rowModels = computed<RowModel[]>(() => {
     const base = this.navBase();
+    if (this.cachedNavBase !== base) {
+      this.cachedNavBase = base;
+      this.rowModelCache = new WeakMap();
+    }
     return this.rows().map((resource) => {
-      const id = resource["@id"];
-      return {
-        resource,
-        id,
-        offeredOpenView: offeredInOpenView(resource),
-        canPopulate: resource.resourceType === "template" && can(resource, "populate"),
-        canDragOwn: can(resource, "moveResource") || can(resource, "deleteResource"),
-        navQuery:
-          resource.resourceType === "folder" ? { ...base, folderId: id } : emptyRowQuery,
-      };
+      let model = this.rowModelCache.get(resource);
+      if (!model) {
+        const id = resource["@id"];
+        model = {
+          resource,
+          id,
+          offeredOpenView: offeredInOpenView(resource),
+          canPopulate: resource.resourceType === "template" && can(resource, "populate"),
+          canDragOwn: can(resource, "moveResource") || can(resource, "deleteResource"),
+          navQuery:
+            resource.resourceType === "folder" ? { ...base, folderId: id } : emptyRowQuery,
+        };
+        this.rowModelCache.set(resource, model);
+      }
+      return model;
     });
+  });
+
+  private readonly menuRow = computed(() => {
+    const id = this.menuId();
+    if (!id) return undefined;
+    return this.rows().find((r) => r["@id"] === id);
   });
 
   readonly menuActions = computed(() => {
     this.i18n.version();
-    const id = this.menuId();
-    if (!id) return emptyRowActions;
-    const match = this.rows().find((r) => r["@id"] === id);
+    const match = this.menuRow();
     return match ? actions(match, this.i18n) : emptyRowActions;
   });
 }

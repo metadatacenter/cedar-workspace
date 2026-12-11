@@ -101,6 +101,8 @@ const VIEW_PARAM = "view";
 /** The Info panel's tabs: the artifact's details, and its version and its history. */
 type InfoTab = "info" | "version";
 
+const emptyStringSet = new Set<string>();
+
 function sameStringSet(a: Set<string>, b: Set<string>): boolean {
   if (a.size !== b.size) return false;
   for (const value of a) if (!b.has(value)) return false;
@@ -284,15 +286,27 @@ export class Workspace {
   readonly deleteDrop = signal(false);
   readonly dropTarget = signal("");
   readonly dragging = signal<Resource[]>([]);
-  readonly validDropIds = computed(() => new Set(
-    [...this.rows(), ...this.path()].filter(target =>
-      this.dragging().every(r => can(r, "moveResource")) &&
-      target["@id"] !== this.folder &&
-      validMoveShape(this.dragging(), target) &&
-      (can(target, "moveIntoFolder") || this.path().some(p => p["@id"] === target["@id"]))
-    ).map(target => target["@id"]),
-  ));
+  readonly validDropIds = computed(
+    () => {
+      const dragging = this.dragging();
+      if (!dragging.length || !dragging.every((r) => can(r, "moveResource")))
+        return emptyStringSet;
+      const pathIds = new Set(this.path().map((p) => p["@id"]));
+      return new Set(
+        [...this.rows(), ...this.path()]
+          .filter(
+            (target) =>
+              target["@id"] !== this.folder &&
+              validMoveShape(dragging, target) &&
+              (can(target, "moveIntoFolder") || pathIds.has(target["@id"])),
+          )
+          .map((target) => target["@id"]),
+      );
+    },
+    { equal: sameStringSet },
+  );
   readonly dropName = computed(() => {
+    this.i18n.version();
     const target = [...this.rows(), ...this.path()].find(r => r["@id"] === this.dropTarget());
     return target ? this.title(target) : "";
   });
@@ -404,10 +418,12 @@ export class Workspace {
     this._folder.set(value);
   }
   private readonly _params = signal(new URLSearchParams());
+  private paramsKey = "";
   get params(): URLSearchParams {
     return this._params();
   }
   set params(value: URLSearchParams) {
+    this.paramsKey = value.toString();
     this._params.set(value);
   }
   private readonly routeVersion = signal(0);
@@ -455,6 +471,9 @@ export class Workspace {
     try {
       if (!(await this.api.init()) || !this.state.active) return;
       this.ready.set(true);
+      this.route.fragment
+        .pipe(takeUntilDestroyed(this.destroy))
+        .subscribe(() => this.routeVersion.update((v) => v + 1));
       this.route.queryParamMap
         .pipe(takeUntilDestroyed(this.destroy))
         .subscribe((map) => {
@@ -681,7 +700,7 @@ export class Workspace {
     });
   }
   private returnBase?: {
-    href: string;
+    key: string;
     originAndPath: string;
     hash: string;
     params: string[];
@@ -691,22 +710,20 @@ export class Workspace {
   private getReturnBase() {
     // The query is edited as text: URLSearchParams would re-encode every other
     // parameter, so the way back would no longer be the address the router wrote.
-    const href = location.href;
-    if (this.returnBase?.href !== href) {
-      const url = new URL(href);
-      this.returnBase = {
-        href,
-        originAndPath: url.origin + url.pathname,
-        hash: url.hash,
-        params: url.search
-          .slice(1)
-          .split("&")
-          .filter(
-            (param) =>
-              param &&
-              ![SELECTED_PARAM, TAB_PARAM].includes(param.split("=", 1)[0] ?? ""),
-          ),
-      };
+    const url = new URL(location.href);
+    const originAndPath = url.origin + url.pathname;
+    const hash = url.hash;
+    const params = url.search
+      .slice(1)
+      .split("&")
+      .filter(
+        (param) =>
+          param &&
+          ![SELECTED_PARAM, TAB_PARAM].includes(param.split("=", 1)[0] ?? ""),
+      );
+    const key = `${originAndPath}?${params.join("&")}${hash}`;
+    if (this.returnBase?.key !== key) {
+      this.returnBase = { key, originAndPath, hash, params };
     }
     return this.returnBase;
   }
@@ -1241,7 +1258,7 @@ export class Workspace {
   navigationQuery(destination: Record<string, string> = {}) {
     // The listing preferences go wherever a link inside the Workspace goes. Location, search and
     // paging do not.
-    const baseKey = `${this.params.toString()}\0${this.grid() ? "g" : "l"}`;
+    const baseKey = `${this.paramsKey}\0${this.grid() ? "g" : "l"}`;
     if (this.navQueryCache?.key !== baseKey) {
       this.navQueryCache = {
         key: baseKey,
@@ -1251,10 +1268,14 @@ export class Workspace {
     }
     const destKeys = Object.keys(destination);
     if (!destKeys.length) return this.navQueryCache.base;
-    const destKey = destKeys.map((k) => `${k}=${destination[k]}`).join("&");
+    const destKey = JSON.stringify(destKeys.map((k) => [k, destination[k]]));
     let cached = this.navQueryCache.entries.get(destKey);
     if (!cached) {
       cached = { ...this.navQueryCache.base, ...destination };
+      if (this.navQueryCache.entries.size >= 256) {
+        const oldest = this.navQueryCache.entries.keys().next().value;
+        if (oldest !== undefined) this.navQueryCache.entries.delete(oldest);
+      }
       this.navQueryCache.entries.set(destKey, cached);
     }
     return cached;
@@ -1281,8 +1302,8 @@ export class Workspace {
     });
   }
   submitSearch(query = this.search) {
-    this.search = query;
     const search = query.trim();
+    this.search = search;
     const sharing = this.params.get("sharing");
     void this.router.navigate(["/dashboard"], {
       queryParams: this.navigationQuery({
@@ -1293,7 +1314,7 @@ export class Workspace {
   }
   private cachedFilters?: { key: string; value: ListingFilters };
   get filters(): ListingFilters {
-    const key = this.params.toString();
+    const key = this.paramsKey;
     if (this.cachedFilters?.key !== key)
       this.cachedFilters = { key, value: filtersFromParams(this.params) };
     return this.cachedFilters.value;

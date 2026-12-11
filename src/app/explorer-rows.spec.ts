@@ -174,4 +174,29 @@ describe("Explorer rows & row isolation", () => {
     ).click();
     expect(previewSpy).toHaveBeenCalledOnce();
   });
+
+  it("memoizes RowModel and navQuery per unchanged Resource across rows array updates", () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideWorkspaceTranslations("en")],
+    });
+    const fixture = TestBed.createComponent(ListingHost);
+    fixture.componentInstance.menuId.set(template["@id"]);
+    fixture.detectChanges();
+    const rowsComp = fixture.debugElement.children[0]!.children[0]!.children[0]!.componentInstance as ExplorerRows;
+    const beforeModels = rowsComp.rowModels();
+    const beforeActions = rowsComp.menuActions();
+
+    // Update only `instance` in a fresh rows array; `folder` and `template` keep their references.
+    const updatedInstance: Resource = { ...instance, "schema:name": "Updated Sample" };
+    fixture.componentInstance.rows.set([folder, template, updatedInstance]);
+    fixture.detectChanges();
+
+    const afterModels = rowsComp.rowModels();
+    expect(afterModels[0]).toBe(beforeModels[0]);
+    expect(afterModels[0]!.navQuery).toBe(beforeModels[0]!.navQuery);
+    expect(afterModels[1]).toBe(beforeModels[1]);
+    expect(afterModels[2]).not.toBe(beforeModels[2]);
+    // Open menu is on unchanged `template`, so menuActions keeps the same array reference.
+    expect(rowsComp.menuActions()).toBe(beforeActions);
+  });
 });

@@ -149,26 +149,35 @@ export class Groups implements OnInit, OnDestroy {
       collator.compare(this.groupName(a), this.groupName(b)),
     );
   });
-  private readonly groupOptionList = computed(() =>
-    this.sortedGroups().map((g) => ({
+  private readonly groupOptionList = computed(() => {
+    this.i18n.version();
+    return this.sortedGroups().map((g) => ({
       id: g["@id"],
       label:
         this.groupName(g) +
         (g["schema:description"]?.trim()
           ? " - " + g["schema:description"]!.trim()
           : ""),
-    })),
-  );
+    }));
+  });
+  private readonly sortedUsers = computed(() => {
+    this.i18n.version();
+    const collator = new Intl.Collator(this.i18n.locale(undefined));
+    return [...this.users()].sort((a, b) =>
+      collator.compare(this.userName(a), this.userName(b)),
+    );
+  });
   private readonly availableUserList = computed(() => {
     const memberIds = new Set((this.members() ?? []).map((m) => m.user["@id"]));
-    return this.users().filter((u) => !memberIds.has(u["@id"]));
+    return this.sortedUsers().filter((u) => !memberIds.has(u["@id"]));
   });
-  private readonly memberOptionList = computed(() =>
-    this.availableUserList().map((u) => ({
+  private readonly memberOptionList = computed(() => {
+    this.i18n.version();
+    return this.availableUserList().map((u) => ({
       id: u["@id"],
       label: this.userName(u),
-    })),
-  );
+    }));
+  });
   private readonly adminCount = computed(
     () => (this.members() ?? []).filter((u) => u.administrator).length,
   );

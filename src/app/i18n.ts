@@ -106,6 +106,8 @@ export function provideWorkspaceTranslations(
  * reach: status messages, confirmation questions and errors raised by
  * Workspace itself. Errors received from the server are shown as they arrive.
  */
+const MAX_PLAIN_CACHE_ENTRIES = 512;
+
 @Injectable({ providedIn: "root" })
 export class I18n {
   private readonly translate = inject(TranslateService);
@@ -120,6 +122,7 @@ export class I18n {
     };
     this.translate.onLangChange.subscribe(invalidate);
     this.translate.onTranslationChange.subscribe(invalidate);
+    this.translate.onFallbackLangChange.subscribe(invalidate);
   }
 
   /** The text for `key`, or the key itself when neither language defines it. */
@@ -129,7 +132,15 @@ export class I18n {
       if (cached !== undefined) return cached;
       const value: unknown = this.translate.instant(key);
       const resolved = typeof value === "string" ? value : key;
-      this.plainCache.set(key, resolved);
+      // Do not cache unresolved keys (such as unknown server-supplied Status.*/Roles.* values)
+      // and cap total entries so dynamic lookups cannot grow the map without bound.
+      if (resolved !== key) {
+        if (this.plainCache.size >= MAX_PLAIN_CACHE_ENTRIES) {
+          const oldest = this.plainCache.keys().next().value;
+          if (oldest !== undefined) this.plainCache.delete(oldest);
+        }
+        this.plainCache.set(key, resolved);
+      }
       return resolved;
     }
     const value: unknown = this.translate.instant(key, params);

@@ -131,7 +131,8 @@
       inventory.instancesOutside}) }}
     </p>
     } @if(!simpleConfirmation) {
-    <details #inv (toggle)="inventoryOpen.set(inv.open)">
+    @for(currentPlan of [inventory]; track currentPlan) {
+    <details #inv [open]="inventoryOpen()" (toggle)="inventoryOpen.set(inv.open)">
       <summary tabindex="0">
         {{ 'FolderDeletion.Inventory' | translate }}
       </summary>
@@ -165,6 +166,7 @@
         </table>
       </div>
     </details>
+    }
     } }
   </section>
   <footer>

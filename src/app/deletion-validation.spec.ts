@@ -120,6 +120,17 @@ describe("Deletion plan validation", () => {
     expect(valid({ ...inside, templatesWithInstances: 0 })).toBe(false);
   });
 
+  it("refuses summed instancesOutside that overflow Number.MAX_SAFE_INTEGER", () => {
+    const t1 = item({ id: "t1", type: "template", instancesOutside: Number.MAX_SAFE_INTEGER });
+    const t2 = item({ id: "t2", type: "template", instancesOutside: 1 });
+    const t3 = item({ id: "t3", type: "template", instancesOutside: 1 });
+    const overflowed = plan([root, t1, t2, t3], {
+      instancesOutside: Number.MAX_SAFE_INTEGER + 1,
+      allowed: false,
+    });
+    expect(valid(overflowed)).toBe(false);
+  });
+
   it("refuses consent while instances outside the folder would lose their template", () => {
     const template = item({ id: "t", type: "template", instancesOutside: 2 });
     expect(valid(plan([root, template]))).toBe(true);

@@ -9,12 +9,29 @@ const units = {
   day: "FriendlyDate.DaysAgo",
 } as const;
 
+const MAX_FORMATTERS = 64;
 const formatters = new Map<string, Intl.DateTimeFormat>();
+let cachedClock: { ts: number; year: number; timeZone: string } | undefined;
 
-function dateFormatter(locale: string, includeYear: boolean): Intl.DateTimeFormat {
-  const key = `${locale}|${includeYear ? 1 : 0}`;
+function clockFor(now: number): { year: number; timeZone: string } {
+  if (cachedClock?.ts !== now) {
+    cachedClock = {
+      ts: now,
+      year: new Date(now).getFullYear(),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+    };
+  }
+  return cachedClock;
+}
+
+function dateFormatter(locale: string, includeYear: boolean, timeZone: string): Intl.DateTimeFormat {
+  const key = `${locale}|${includeYear ? 1 : 0}|${timeZone}`;
   let fmt = formatters.get(key);
   if (!fmt) {
+    if (formatters.size >= MAX_FORMATTERS) {
+      const oldest = formatters.keys().next().value;
+      if (oldest !== undefined) formatters.delete(oldest);
+    }
     fmt = new Intl.DateTimeFormat(locale, {
       day: "numeric",
       month: "short",
@@ -29,14 +46,8 @@ function dateFormatter(locale: string, includeYear: boolean): Intl.DateTimeForma
 @Pipe({ name: "friendlyDate" })
 export class FriendlyDatePipe implements PipeTransform {
   private readonly i18n = inject(I18n);
-  private cachedNow?: { ts: number; year: number };
-  private yearFor(now: number): number {
-    if (this.cachedNow?.ts !== now) {
-      this.cachedNow = { ts: now, year: new Date(now).getFullYear() };
-    }
-    return this.cachedNow.year;
-  }
-  transform(value: string | undefined, now: number): string {
+  transform(value: string | undefined, now: number, _version?: number): string {
+    this.i18n.version();
     if (!value) return "—";
     const time = Date.parse(value);
     if (!Number.isFinite(time)) return "—";
@@ -53,9 +64,11 @@ export class FriendlyDatePipe implements PipeTransform {
       return this.i18n.counted(units[unit], count);
     }
     const date = new Date(time);
+    const clock = clockFor(now);
     return dateFormatter(
       this.i18n.locale("en-GB"),
-      date.getFullYear() !== this.yearFor(now),
+      date.getFullYear() !== clock.year,
+      clock.timeZone,
     ).format(date);
   }
 }

@@ -19,7 +19,8 @@ export class TooltipController {
   private activeHost?: HTMLElement;
   private activeId?: string;
   private tip?: HTMLElement;
-  private tipCleanup?: () => void;
+  private dismissCleanup?: () => void;
+  private awayCleanup?: () => void;
 
   constructor() {
     effect(() => {
@@ -50,13 +51,15 @@ export class TooltipController {
       if (host === this.pendingHost) return;
       this.pendingHost = host;
       this.cancelShow();
+      this.attachDismissListeners();
       this.showTimer = setTimeout(() => this.show(host, true), 250);
     };
     const onPointerOut = (event: PointerEvent) => {
       const target = event.target;
       const related = event.relatedTarget as Node | null;
       if (this.tip && target instanceof Node && this.tip.contains(target)) {
-        if (related && (this.tip.contains(related) || this.activeHost?.contains(related))) return;
+        const nextHost = related instanceof Element ? related.closest<HTMLElement>("[data-cedar-help]") : null;
+        if ((related && this.tip.contains(related)) || nextHost === this.activeHost) return;
         this.scheduleHide();
         return;
       }
@@ -128,9 +131,47 @@ export class TooltipController {
 
   suspend() {
     this.suspended.set(true);
+    this.hide();
   }
   resume() {
     this.suspended.set(false);
+  }
+
+  private attachDismissListeners() {
+    if (this.dismissCleanup) return;
+    const dismiss = () => this.hide();
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (this.tip) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      this.hide();
+    };
+    this.zone.runOutsideAngular(() => {
+      this.document.addEventListener("keydown", escape, true);
+      this.document.addEventListener("scroll", dismiss, true);
+      window.addEventListener("resize", dismiss);
+      window.addEventListener("blur", dismiss);
+    });
+    this.dismissCleanup = () => {
+      this.document.removeEventListener("keydown", escape, true);
+      this.document.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("blur", dismiss);
+    };
+  }
+
+  private detachDismissIfIdle() {
+    if (!this.activeHost && !this.pendingHost) {
+      this.dismissCleanup?.();
+      this.dismissCleanup = undefined;
+    }
+  }
+
+  private detachAway() {
+    this.awayCleanup?.();
+    this.awayCleanup = undefined;
   }
 
   private cancelShow() {
@@ -147,6 +188,7 @@ export class TooltipController {
     if (host && this.pendingHost !== host) return;
     this.pendingHost = undefined;
     this.cancelShow();
+    this.detachDismissIfIdle();
   }
 
   private scheduleHide() {
@@ -158,7 +200,19 @@ export class TooltipController {
     this.cancelShow();
     this.pendingHost = undefined;
     const text = host.getAttribute("data-cedar-help");
-    if (!text || !host.isConnected || this.activeHost === host || this.suspended()) return;
+    if (!text || !host.isConnected || this.suspended()) {
+      this.detachDismissIfIdle();
+      return;
+    }
+    if (this.activeHost === host) {
+      if (!byPointer) {
+        // Focus took over an already hovered tooltip: cancel any pending pointer hide and
+        // detach the pointer-only away watcher so moving the cursor does not dismiss focus help.
+        this.cancelHide();
+        this.detachAway();
+      }
+      return;
+    }
     this.hideActive();
     const id = `workspace-help-${this.nextId++}`;
     this.activeHost = host;
@@ -188,34 +242,20 @@ export class TooltipController {
     tip.style.top = `${Math.max(gutter, below + bounds.height <= innerHeight - gutter ? below : anchor.top - bounds.height - 4)}px`;
     tip.style.visibility = "visible";
 
-    const dismiss = () => this.hide();
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      this.hide();
-    };
-    const away = (event: PointerEvent) => {
-      const target = event.target;
-      if (target instanceof Node && (host.contains(target) || tip.contains(target))) return;
-      if (this.hideTimer === undefined) this.hideTimer = setTimeout(() => this.hideActive(), 100);
-    };
-    this.zone.runOutsideAngular(() => {
-      this.document.addEventListener("keydown", escape, true);
-      this.document.addEventListener("scroll", dismiss, true);
-      this.document.addEventListener("pointerdown", dismiss, true);
-      if (byPointer) this.document.addEventListener("pointermove", away, true);
-      window.addEventListener("resize", dismiss);
-      window.addEventListener("blur", dismiss);
-    });
-    this.tipCleanup = () => {
-      this.document.removeEventListener("keydown", escape, true);
-      this.document.removeEventListener("scroll", dismiss, true);
-      this.document.removeEventListener("pointerdown", dismiss, true);
-      this.document.removeEventListener("pointermove", away, true);
-      window.removeEventListener("resize", dismiss);
-      window.removeEventListener("blur", dismiss);
-    };
+    this.attachDismissListeners();
+    if (byPointer) {
+      const away = (event: PointerEvent) => {
+        const target = event.target;
+        if (target instanceof Node && (host.contains(target) || tip.contains(target))) return;
+        if (this.hideTimer === undefined) this.hideTimer = setTimeout(() => this.hideActive(), 100);
+      };
+      this.zone.runOutsideAngular(() => {
+        this.document.addEventListener("pointermove", away, true);
+      });
+      this.awayCleanup = () => {
+        this.document.removeEventListener("pointermove", away, true);
+      };
+    }
   }
 
   /** Whether `text` says what the control's name says, whether its label or its own text gives it. */
@@ -238,8 +278,8 @@ export class TooltipController {
     this.activeId = undefined;
     this.tip?.remove();
     this.tip = undefined;
-    this.tipCleanup?.();
-    this.tipCleanup = undefined;
+    this.detachAway();
+    this.detachDismissIfIdle();
     if (active && id) {
       const descriptions = active
         .getAttribute("aria-describedby")
