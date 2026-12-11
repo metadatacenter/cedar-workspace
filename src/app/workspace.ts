@@ -13,7 +13,7 @@ import {
 import { ExplorerSelection } from "./explorer-selection";
 import { ResourceMoves, validMoveShape } from "./resource-moves";
 import { CopyButton } from "./copy-button";
-import { DescriptionEditor } from "./description-editor";
+import { DescriptionChange, DescriptionEditor } from "./description-editor";
 import { SortMenu } from "./sort-menu";
 import { CloseOnFocusOut, focusLeaves } from "./menu-focus";
 import { ResourceFilters } from "./resource-filters";
@@ -1394,10 +1394,10 @@ export class Workspace {
       },
     });
   }
-  descriptionSaved(resource: Resource) {
+  descriptionSaved(change: DescriptionChange) {
     if (!this.state.active) return;
-    this.reports.begin(resource["@id"]).published();
-    this.publishReport(resource, resource);
+    this.reports.begin(change["@id"]).published();
+    this.publishReports(new Map([[change["@id"], change]]));
     // The description editor says this outcome in its own status region.
     this.saidNotice.set(this.i18n.t("Dashboard.DescriptionSaved"));
     this.notify(this.saidNotice());
@@ -1408,7 +1408,7 @@ export class Workspace {
   private publishReport(resource: Resource, data: Resource) {
     this.publishReports(new Map([[resource["@id"], data]]));
   }
-  private publishReports(updates: Map<string, Resource>) {
+  private publishReports(updates: Map<string, Partial<Resource>>) {
     const currentSelected = this.selected();
     const selectedUpdate = currentSelected
       ? updates.get(currentSelected["@id"])
