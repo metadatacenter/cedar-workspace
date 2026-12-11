@@ -62,3 +62,40 @@ describe("ExplorerSelection grid navigation", () => {
     expect(measured).toBe(5);
   });
 });
+
+describe("ExplorerSelection presses on the list's own scrollbar", () => {
+  function scroller(clientLeft: number) {
+    const fixture = TestBed.createComponent(GridHost);
+    fixture.detectChanges();
+    const list = defined(host(fixture).querySelector<HTMLElement>("[cedarExplorerSelection]"), "list");
+    // The list is 1000 by 500 pixels, and a 15 pixel vertical scrollbar takes one side of it.
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 500));
+    Object.defineProperty(list, "clientLeft", { value: clientLeft });
+    Object.defineProperty(list, "clientTop", { value: 0 });
+    Object.defineProperty(list, "clientWidth", { value: 985 });
+    Object.defineProperty(list, "clientHeight", { value: 500 });
+    fixture.componentInstance.selection.set(["item-1", "item-2"]);
+    fixture.detectChanges();
+    const press = (clientX: number) => {
+      list.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX, clientY: 300 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX, clientY: 300 }));
+    };
+    return { selection: fixture.componentInstance.selection, press };
+  }
+
+  it("keeps the selection when the scrollbar on the right is pressed", () => {
+    const { selection, press } = scroller(0);
+    press(990);
+    expect(selection()).toEqual(["item-1", "item-2"]);
+    press(500);
+    expect(selection()).toEqual([]);
+  });
+
+  it("keeps the selection when a right-to-left list's scrollbar on the left is pressed", () => {
+    const { selection, press } = scroller(15);
+    press(5);
+    expect(selection()).toEqual(["item-1", "item-2"]);
+    press(500);
+    expect(selection()).toEqual([]);
+  });
+});
