@@ -109,6 +109,45 @@ function sameStringSet(a: Set<string>, b: Set<string>): boolean {
   return true;
 }
 
+/** One read of an artifact's report, and whether its answer may still be published. */
+interface ReportClaim {
+  /** Whether no report of the same artifact began after this one. */
+  latest(): boolean;
+  /** Whether no report of the same artifact that began after this one has been published. */
+  publishable(): boolean;
+  /** Records that this report's answer was published. */
+  published(): void;
+}
+
+/**
+ * Orders the reports that detail, menus, background enrichment and description saves publish into
+ * the same resource state. The decision is taken when an answer arrives, not when its read begins.
+ * An answer is published unless a report of the same artifact that began later was published
+ * first, so an older answer never replaces a newer one. A newer read that ends without an answer,
+ * as a selection the person moved past does, never holds back an older one.
+ */
+class ReportOrder {
+  private started = 0;
+  private readonly latestStarted = new Map<string, number>();
+  private readonly latestPublished = new Map<string, number>();
+  private disposed = false;
+  begin(id: string): ReportClaim {
+    const sequence = ++this.started;
+    this.latestStarted.set(id, sequence);
+    const publishable = () => !this.disposed && (this.latestPublished.get(id) ?? 0) < sequence;
+    return {
+      latest: () => !this.disposed && this.latestStarted.get(id) === sequence,
+      publishable,
+      published: () => {
+        if (publishable()) this.latestPublished.set(id, sequence);
+      },
+    };
+  }
+  dispose() {
+    this.disposed = true;
+  }
+}
+
 @Component({
   selector: "cedar-workspace-page",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -442,7 +481,7 @@ export class Workspace {
   private documentActive = true;
   private enrichmentAbort?: AbortController;
   // Detail, menus and background enrichment publish into the same resource state.
-  private reports = new OperationCoordinator<string>();
+  private reports = new ReportOrder();
   constructor() {
     effect(() => {
       document.body.classList.toggle("explorer-dragging", this.dragging().length > 0);
@@ -540,7 +579,7 @@ export class Workspace {
     this.listingGeneration++;
     this.stopTemplateActions();
     this.reports.dispose();
-    this.reports = new OperationCoordinator<string>();
+    this.reports = new ReportOrder();
     clearTimeout(this.movedTimer);
     this.movedTarget.set("");
     const operation = this.state.begin("listing", ["folder", "detail", "instances", "menu", "enrichment"]);
@@ -840,23 +879,24 @@ export class Workspace {
     this.enrichmentAbort = controller;
     const operation = this.state.begin("enrichment");
     const templates = resources.filter((r) => r.resourceType === "template");
-    // Claim the whole background batch now, before a user requests fresher details.
+    // Claim the whole background batch now, so a report the person asks for later is newer.
     const claims = templates.map((resource) => ({ resource, owner: this.reports.begin(resource["@id"]) }));
     for (let i = 0; i < claims.length; i += 4) {
       if (!operation.current()) return;
       const batch = claims.slice(i, i + 4);
       const reports = await Promise.allSettled(
         batch.map(({ resource, owner }) =>
-          owner.current() ? this.api.report(resource, controller.signal) : Promise.resolve(null)),
+          owner.publishable() ? this.api.report(resource, controller.signal) : Promise.resolve(null)),
       );
       if (!operation.current()) return;
       const updates = new Map<string, Resource>();
       for (const [index, report] of reports.entries()) {
         const claim = batch[index];
-        if (claim?.owner.current() && report.status === "fulfilled" && report.value) {
+        if (claim?.owner.publishable() && report.status === "fulfilled" && report.value) {
           try {
             this.checkReport(claim.resource, report.value.data);
             updates.set(claim.resource["@id"], report.value.data);
+            claim.owner.published();
           } catch (e) {
             if (updates.size) this.publishReports(updates);
             operation.fail(e);
@@ -982,16 +1022,17 @@ export class Workspace {
     try {
       const { data } = await this.api.report(r, operation.signal);
       if (operation.current()) {
-        if (owner.current()) {
+        if (owner.publishable()) {
           this.checkReport(r, data);
           this.publishReport(r, data);
+          owner.published();
         }
         if (r.resourceType === "template") void this.loadInstances(r);
       }
       operation.finish();
     } catch (e) {
       operation.fail(e);
-      if (operation.current() && owner.current() && !(keepError && this.error())) this.fail(e);
+      if (operation.current() && owner.latest() && !(keepError && this.error())) this.fail(e);
     }
   }
   setSelection(ids: string[]) {
@@ -1240,14 +1281,15 @@ export class Workspace {
     try {
       const { data } = await this.api.report(r, operation.signal);
       if (!operation.current()) return;
-      if (owner.current() && this.menu() === r["@id"]) {
+      if (owner.publishable() && this.menu() === r["@id"]) {
         this.checkReport(r, data);
         this.publishReport(r, data);
+        owner.published();
       }
       operation.finish();
     } catch (e) {
       operation.fail(e);
-      if (operation.current() && owner.current() && this.menu() === r["@id"]) this.fail(e);
+      if (operation.current() && owner.latest() && this.menu() === r["@id"]) this.fail(e);
     }
   }
   private navQueryCache?: {
@@ -1354,7 +1396,7 @@ export class Workspace {
   }
   descriptionSaved(resource: Resource) {
     if (!this.state.active) return;
-    this.reports.begin(resource["@id"]);
+    this.reports.begin(resource["@id"]).published();
     this.publishReport(resource, resource);
     // The description editor says this outcome in its own status region.
     this.saidNotice.set(this.i18n.t("Dashboard.DescriptionSaved"));
