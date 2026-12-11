@@ -9,7 +9,7 @@ import { defined } from "../testing/defined";
 @Component({
   imports: [Tooltip],
   template: `
-    <button id="first" type="button" [cedarTooltip]="firstHelp()">First</button>
+    <button id="first" type="button" [cedarTooltip]="firstHelp()"><span id="first-glyph"></span>First</button>
     <button id="second" type="button" [cedarTooltip]="secondHelp()">Second</button>
   `,
 })
@@ -156,5 +156,49 @@ describe("Delegated tooltips & controller", () => {
     second.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
     vi.advanceTimersByTime(200);
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Helpful hint");
+  });
+
+  it("keeps a dismissed tooltip away while the pointer moves within the same control", () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(TooltipHost);
+    fixture.detectChanges();
+    const root = host(fixture);
+    const first = defined(root.querySelector<HTMLButtonElement>("#first"), "first button");
+    const glyph = defined(root.querySelector<HTMLElement>("#first-glyph"), "first glyph");
+    const second = defined(root.querySelector<HTMLButtonElement>("#second"), "second button");
+    const tip = () => document.querySelector('[role="tooltip"]');
+    // Moving between a control's glyph and its padding crosses element boundaries inside one host.
+    const wander = () => {
+      for (const [from, to] of [
+        [first, glyph],
+        [glyph, first],
+        [first, glyph],
+      ] as const) {
+        from.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: to }));
+        to.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", relatedTarget: from }));
+      }
+      vi.advanceTimersByTime(300);
+    };
+
+    first.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    vi.advanceTimersByTime(250);
+    expect(tip()?.textContent).toBe("Helpful hint");
+    first.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+    expect(tip()).toBeNull();
+    wander();
+    expect(tip()).toBeNull();
+
+    // Entering the control from outside it shows the tooltip again.
+    glyph.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", relatedTarget: second }));
+    vi.advanceTimersByTime(250);
+    expect(tip()?.textContent).toBe("Helpful hint");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(tip()).toBeNull();
+    wander();
+    expect(tip()).toBeNull();
+
+    first.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", relatedTarget: null }));
+    vi.advanceTimersByTime(250);
+    expect(tip()?.textContent).toBe("Helpful hint");
   });
 });
