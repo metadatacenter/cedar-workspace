@@ -1,6 +1,7 @@
 @use "sass:meta";
 @use "./overlay-spacing";
 @use "./page-layout";
+@use "@org.metadatacenter/cedar-design-tokens/base";
 @use "@org.metadatacenter/cedar-design-tokens/patterns";
 @use "@org.metadatacenter/cedar-design-tokens/motion";
 @use "@org.metadatacenter/cedar-design-tokens/controls";
@@ -18,14 +19,7 @@ body {
   color: var(--cedar-text-primary);
   background: var(--cedar-surface-raised);
 }
-// CEDAR has no monospace face: code and preformatted text are set in the body font, not the
-// browser's monospace.
-code,
-pre,
-kbd,
-samp {
-  font-family: inherit;
-}
+@include base.document;
 
 button,
 input,
@@ -70,9 +64,6 @@ textarea {
   padding: var(--cedar-space-2);
   color: var(--cedar-text-primary);
   background: var(--cedar-surface-raised);
-}
-textarea {
-  resize: none;
 }
 :root {
   --workspace-topbar-height: #{page-layout.$topbar-height};
@@ -348,18 +339,9 @@ table {
   border-collapse: collapse;
   background: var(--cedar-surface-raised);
 }
-/* Shared regular/medium faces cover headings and emphasis without synthetic bold. */
-h1,
-h2,
-h3,
-h4,
-h5,
-h6,
-strong,
-b,
+/* Workspace navigation and account labels share the embedded medium weight. */
 .destinations .active,
-.account-card dt,
-th {
+.account-card dt {
   font-weight: var(--cedar-font-weight-medium);
 }
 
