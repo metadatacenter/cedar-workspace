@@ -1019,6 +1019,15 @@ cedar-metadata-page {
   }
   .metadata-content {
     padding: var(--cedar-space-3);
+    > .alert[role="alert"] {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: var(--cedar-space-2);
+      > span {
+        flex-basis: 100%;
+        overflow-wrap: anywhere;
+      }
+    }
   }
 }
 

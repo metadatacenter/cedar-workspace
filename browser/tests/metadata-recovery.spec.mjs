@@ -60,6 +60,39 @@ test('restored metadata access saves the refused draft without reload',async({pa
   expect(saves[1].body.Title).toEqual({'@value':'Refused title'});
 });
 
+test('phone permission warning keeps the message above all recovery actions',async({page,api})=>{
+  await page.setViewportSize({width:375,height:667});
+  await page.route('**/api/resource/template-instances/instance',route=>
+    route.request().method()==='PUT'?route.fulfill({status:403,json:{message:'Access refused'}}):route.fallback());
+  await page.goto('/instances/edit/instance');
+  const name=page.getByLabel('Instance name',{exact:true});
+  const alert=page.locator('.metadata-content > [role="alert"]');
+  await expect(name).toBeEditable();
+  await expect(alert).toHaveCount(0);
+  await name.fill('Retained edit');
+  await expect(alert).toHaveCount(0);
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.route('**/api/resource/template-instances/instance/report',route=>
+    route.fulfill({json:{currentUserPermissions:{capabilities:[]}}}));
+  await alert.getByRole('button',{name:'Recheck access'}).click();
+  await expect(alert).toContainText('You do not currently have permission to update this artifact');
+  const actions=alert.getByRole('button');
+  await expect(actions).toHaveText(['Recheck access','Sign in again','Reload metadata']);
+  for(const width of [1440,320,375]){
+    await page.setViewportSize({width,height:width===1440?1000:667});
+    const message=await alert.locator('span').first().boundingBox();
+    for(const action of await actions.all()){
+      const box=await action.boundingBox();
+      if(width===1440)expect(box.x).toBeGreaterThanOrEqual(message.x+message.width-1);
+      else expect(box.y).toBeGreaterThanOrEqual(message.y+message.height);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x+box.width).toBeLessThanOrEqual(width);
+      await action.click({trial:true});
+    }
+  }
+  await expect(name).toHaveValue('Retained edit');
+});
+
 test('confirmed metadata update without a revision recovers in place and keeps newer edits',async({page,api})=>{
   let stored={'@id':'instance','schema:name':'Study record','schema:isBasedOn':'template'};
   let writes=0,lastTag;
