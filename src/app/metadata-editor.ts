@@ -1304,6 +1304,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       return;
     const operation = this.state.begin("save");
     const submittedKey = this.draftKey();
+    const previousCreation = this.creation;
     this.saving.set(true);
     this.error.set("");
     this.notice.set("");
@@ -1382,14 +1383,23 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       // an uncertain create into an unguarded new one, or an update into an unguarded retry.
       try {
         const value = this.recoveryValue(pendingUpdate);
-        if (value)
-          this.draftStore?.write({
+        if (this.draftScope) {
+          if (!value || !this.draftStore) throw new Error();
+          this.draftStore.write({
             ...value,
             reloadRequired: true,
             uncertainCreation: !this.saved,
           });
+        }
       } catch {
         this.draftStorageError.set(true);
+        // An older draft could otherwise restore without the identity we are about to send.
+        // Keep any earlier attempt that may still commit, and let the user retry this edit.
+        if (!this.saved) {
+          this.creation = previousCreation;
+          this.error.set(this.i18n.t("Metadata.CreateJournalFailed"));
+          return;
+        }
       }
       attempted = true;
       // A create carries no revision. Its identity is new, and the server refuses a repeat.

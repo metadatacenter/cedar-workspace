@@ -477,6 +477,7 @@
     "AccessRestored": "Access is restored and the stored version is unchanged. Your edits have been kept; you can save again.",
     "AccessUnavailable": "Access could not be checked. Your edits have been kept. Sign in or check your connection, then try again.",
     "DraftStorageFailed": "The browser could not keep a recovery copy. Keep this page open to avoid losing your changes.",
+    "CreateJournalFailed": "The save was not sent because the browser could not record it for recovery. Keep this page open, free up browser storage and try again.",
     "DraftAvailable": "A recovery draft is available for this record. Restore it or explicitly discard it before saving.",
     "RestoreDraft": "Restore draft",
     "DiscardDraft": "Discard recovery draft",

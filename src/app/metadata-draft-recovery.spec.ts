@@ -526,6 +526,33 @@ const createScope = metadataDraftScope(
 const journal = () =>
   new MetadataDraftStore(createScope, sessionStorage).read();
 
+it("does not send an unjournaled create and recovers the retry after a lost reply", async () => {
+  const m = await metadataCreateRig();
+  m.edit();
+  const previous = journal();
+  const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+    throw new DOMException("Full", "QuotaExceededError");
+  });
+  await m.host.save();
+  expect(m.creates()).toHaveLength(0);
+  expect(m.host.error()).toContain("not sent");
+  expect(m.host.dirty()).toBe(true);
+  expect(m.host.state.uncertainCreation()).toBe(false);
+  expect(journal()).toEqual(previous);
+  storage.mockRestore();
+  await m.host.save();
+  expect(m.creates()).toHaveLength(1);
+  const next = await m.recreate();
+  await next.restoreRecovery();
+  await next.save();
+  expect(m.creates()).toHaveLength(1);
+  expect(next.canCheckSave()).toBe(true);
+  expect(journal()?.creation?.id).toBe([...m.identities()][0]);
+  await next.checkSaveStatus();
+  expect(next.state.uncertainCreation()).toBe(false);
+  next.ngOnDestroy();
+});
+
 it("journals a create's identity before dispatch and adopts the created instance after recreation", async () => {
   const m = await metadataCreateRig();
   m.edit();
