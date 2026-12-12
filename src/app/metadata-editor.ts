@@ -691,12 +691,12 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       await this.load();
     }
   }
-  private draftKey() {
-    return metadataKey([
-      this.cee.currentMetadata,
-      this.name,
-      draftFingerprint(this.cee.captureDraft?.()),
-    ]);
+  private draftKey(
+    metadata = this.cee.currentMetadata,
+    name = this.name,
+    draft: StoredCeeDraft | null | undefined = this.cee.captureDraft?.(),
+  ) {
+    return metadataKey([metadata, name, draftFingerprint(draft)]);
   }
   private attachEditorListeners(element: CedarEmbeddableEditorElement) {
     element.addEventListener("metadataChange", this.metadataChanged);
@@ -715,9 +715,9 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     this.editor?.nativeElement.removeEventListener("change", this.changed);
     this.changed();
   };
-  private refreshQuality() {
+  private refreshQuality(key = () => this.draftKey()) {
     try {
-      this.state.observe(this.cee.dataQualityReport, this.draftKey());
+      this.state.observe(this.cee.dataQualityReport, key);
     } catch {
       this.state.observe(null, "unavailable");
     }
@@ -729,18 +729,33 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   };
   readonly changed = () => {
     if (this.loading() || !this.alive) return;
-    this.refreshQuality();
-    if (this.saveWaiting() && this.draftKey() !== this.saveWaitingKey) {
+    const metadata = this.cee.currentMetadata;
+    const name = this.name;
+    let draft: StoredCeeDraft | null;
+    try {
+      draft = this.cee.captureDraft?.() ?? null;
+    } catch {
+      this.dirty.set(true);
+      this.draftStorageError.set(true);
+      this.state.observe(null, "unavailable");
+      this.saveWaiting.set(false);
+      this.saveWaitingKey = "";
+      return;
+    }
+    let key: string | undefined;
+    const currentKey = () => (key ??= this.draftKey(metadata, name, draft));
+    this.refreshQuality(currentKey);
+    if (this.saveWaiting() && currentKey() !== this.saveWaitingKey) {
       this.saveWaiting.set(false);
       this.saveWaitingKey = "";
     }
     this.dirty.set(
-      metadataKey(this.cee.currentMetadata) !== this.baseline ||
-        this.name.trim() !== this.baselineName ||
-        draftUnfinished(this.cee.captureDraft?.()),
+      metadataKey(metadata) !== this.baseline ||
+        name.trim() !== this.baselineName ||
+        draftUnfinished(draft),
     );
     this.notice.set("");
-    this.keepRecovery();
+    this.keepRecovery(false, draft);
     this.resumeSave();
   };
   /** Run the save that waited for CEE's validation, once the report says it has finished. */
@@ -751,15 +766,33 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     void this.save();
   }
 
-  private recoveryValue(pending = this.pendingUpdate): MetadataDraft | null {
-    const draft = this.editor?.nativeElement.captureDraft?.();
+  private templatePrefix?: { template: CeeJsonObject; prefix: string };
+  private includesTemplate(draft: StoredCeeDraft): boolean {
+    // CEE v2 currently embeds the entire template first. Keep its opaque bytes intact.
+    // Other encodings still get the separate fallback that recovery needs.
+    if (draft.version !== 2 || !this.template) return false;
+    if (this.templatePrefix?.template !== this.template) {
+      this.templatePrefix = {
+        template: this.template,
+        prefix: '{"template":' + JsonSourcePolicy.stringify(this.template) + ",",
+      };
+    }
+    return draft.state.startsWith(this.templatePrefix.prefix);
+  }
+  private recoveryValue(
+    pending = this.pendingUpdate,
+    draft: StoredCeeDraft | null | undefined =
+      this.editor?.nativeElement.captureDraft?.(),
+  ): MetadataDraft | null {
     if (!draft || !this.draftScope) return null;
     return {
       format: "cedar-workspace-draft",
       version: 1,
       scope: this.draftScope,
       draft,
-      ...(this.template ? { template: this.template } : {}),
+      ...(this.template && !this.includesTemplate(draft)
+        ? { template: this.template }
+        : {}),
       name: this.name,
       baseline: this.baseline,
       baselineName: this.baselineName,
@@ -800,7 +833,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         : {}),
     };
   }
-  private keepRecovery(force = false) {
+  private keepRecovery(force = false, draft?: StoredCeeDraft | null) {
     if (
       this.loading() ||
       this.saving() ||
@@ -819,7 +852,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         this.saving() ||
         !!this.creation?.attempt
       ) {
-        const value = this.recoveryValue();
+        const value = this.recoveryValue(this.pendingUpdate, draft);
         if (!value) throw new Error();
         this.draftStore.write(value);
       } else this.draftStore.clear();

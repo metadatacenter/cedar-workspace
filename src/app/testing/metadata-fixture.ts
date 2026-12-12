@@ -105,6 +105,7 @@ export async function metadataRig(mode = "edit", recovery = false) {
   vi.spyOn(loader, "load").mockResolvedValue();
   const mount = loader.mountEditor.bind(loader);
   const editors: CedarEmbeddableEditorElement[] = [];
+  const captures = vi.fn();
   const setValues = new WeakMap<
     CedarEmbeddableEditorElement,
     (value: string | null) => void
@@ -130,16 +131,19 @@ export async function metadataRig(mode = "edit", recovery = false) {
         },
       },
       captureDraft: {
-        value: () => ({
-          format: "cedar-cee-draft",
-          version: 2,
-          state: JSON.stringify({
-            template: structuredClone(template),
-            metadata: structuredClone(current),
-            drafts: structuredClone(drafts),
-          }),
-          hasUnfinishedDrafts: drafts.length > 0,
-        }),
+        value: () => {
+          captures();
+          return {
+            format: "cedar-cee-draft",
+            version: 2,
+            state: JSON.stringify({
+              template: structuredClone(template),
+              metadata: structuredClone(current),
+              drafts: structuredClone(drafts),
+            }),
+            hasUnfinishedDrafts: drafts.length > 0,
+          };
+        },
       },
       restoreDraft: {
         value: (value: unknown) => {
@@ -222,6 +226,7 @@ export async function metadataRig(mode = "edit", recovery = false) {
     host,
     signIn,
     editors,
+    captures,
     request,
     loader,
     confirm,
