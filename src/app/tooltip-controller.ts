@@ -48,6 +48,10 @@ export class TooltipController {
         this.cancelHide();
         return;
       }
+      // Only entering a control arms its tooltip. A move between the control's own parts must not
+      // bring back a tooltip that a press or Escape dismissed.
+      const from = event.relatedTarget;
+      if (from instanceof Node && host.contains(from)) return;
       if (host === this.pendingHost) return;
       this.pendingHost = host;
       this.cancelShow();

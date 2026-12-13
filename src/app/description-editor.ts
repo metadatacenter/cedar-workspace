@@ -20,6 +20,14 @@ import { Resource, can } from "./resource";
 import { ServerLanguage } from "./server-text";
 import { returnFocus } from "./focus-return";
 import { statusRegionDelay } from "./status-region";
+import { record } from "./access-validation";
+
+/** What a description save changed: the artifact's description, and when and by whom it was modified. */
+export type DescriptionChange = Pick<
+  Resource,
+  "@id" | "schema:description" | "pav:lastUpdatedOn" | "oslc:modifiedBy" | "lastUpdatedByUserName"
+>;
+const modification = ["pav:lastUpdatedOn", "oslc:modifiedBy", "lastUpdatedByUserName"] as const;
 
 @Component({
   selector: "cedar-description-editor",
@@ -79,7 +87,7 @@ import { statusRegionDelay } from "./status-region";
 })
 export class DescriptionEditor {
   readonly resource = input.required<Resource>();
-  readonly saved = output<Resource>();
+  readonly saved = output<DescriptionChange>();
   readonly draft = signal("");
   readonly snapshot = signal<Reply<Resource> | null>(null);
   readonly busy = signal(false);
@@ -215,19 +223,28 @@ export class DescriptionEditor {
     this.busy.set(true);
     this.error.set("");
     const announcementGeneration = this.clearAnnouncement();
-    const updated = { ...snapshot.data, "schema:description": this.draft() };
+    const description = this.draft();
+    const updated = { ...snapshot.data, "schema:description": description };
+    const change: DescriptionChange = { "@id": this.resource()["@id"], "schema:description": description };
     try {
-      const reply = await this.api.request<Resource>(
+      const reply = await this.api.request<unknown>(
         this.api.path(updated),
         "PATCH",
         // The description alone. The name stays as stored, and a resource without one keeps none.
-        { "schema:description": this.draft() },
+        { "schema:description": description },
         snapshot.etag,
       );
       if (!operation.current()) return;
       this.snapshot.set({ data: updated, etag: reply.etag });
       operation.finish();
-      this.saved.emit(updated);
+      // The snapshot is the stored document, whose keys include an instance's fields, so the listing
+      // is given only the description and the modification the reply records.
+      if (record(reply.data))
+        for (const key of modification) {
+          const value = reply.data[key];
+          if (typeof value === "string") change[key] = value;
+        }
+      this.saved.emit(change);
       this.saySaved(state, announcementGeneration);
       // Re-read the revision before another edit; the command may not return an ETag.
       await this.load();

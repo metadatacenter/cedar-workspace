@@ -477,6 +477,7 @@
     "AccessRestored": "A hozzáférés helyreállt, és a tárolt változat nem változott. A szerkesztések megmaradtak; újra menthet.",
     "AccessUnavailable": "Nem sikerült ellenőrizni a hozzáférést. A szerkesztések megmaradtak. Jelentkezzen be, vagy ellenőrizze a kapcsolatot, majd próbálja újra.",
     "DraftStorageFailed": "A böngésző nem tudta megőrizni a helyreállítási másolatot. A módosítások megőrzéséhez tartsa nyitva ezt az oldalt.",
+    "CreateJournalFailed": "A mentési kérés nem lett elküldve, mert a böngésző nem tudta rögzíteni a helyreállításhoz szükséges adatokat. Tartsa nyitva ezt az oldalt, szabadítson fel helyet a böngésző tárhelyén, és próbálja újra.",
     "DraftAvailable": "Ehhez a rekordhoz helyreállítási piszkozat érhető el. Mentés előtt állítsa helyre vagy vesse el.",
     "RestoreDraft": "Piszkozat helyreállítása",
     "DiscardDraft": "Helyreállítási piszkozat elvetése",

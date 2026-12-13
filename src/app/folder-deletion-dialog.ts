@@ -409,7 +409,9 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         counts[type.value] += response.data.deleted[type.value];
       this.confirmedCounts.set(counts);
       this.outcome.set({ ...response.data, deleted: counts });
-      this.changed.emit([]);
+      // Some of the plan's items may be gone. Un-cutting one that survived is harmless, and a cut
+      // item that was deleted must not stay cut.
+      this.changed.emit([this.resource["@id"], ...itemIds(plan)]);
     } catch (e) {
       if (!operation.current()) return;
       operation.fail(e);
@@ -417,7 +419,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       // refresh the listing and require a new inventory and an explicit new confirmation.
       this.clearPlan();
       this.error.set(this.errorMessage(e, true));
-      this.changed.emit([]);
+      this.changed.emit([this.resource["@id"], ...itemIds(plan)]);
     } finally {
       if (operation.current()) {
         this.busy.set(false);

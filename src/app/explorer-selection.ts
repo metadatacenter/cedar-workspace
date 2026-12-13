@@ -87,7 +87,8 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
       event.button === 1 ||
       event.button === 2 ||
       this.selectionDisabled ||
-      (event.target as Element).closest(".explorer-item,button,a,input,thead")
+      (event.target as Element).closest(".explorer-item,button,a,input,thead") ||
+      this.onScrollbar(event)
     )
       return;
     const additive = event.metaKey || event.ctrlKey || event.shiftKey;
@@ -116,6 +117,25 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
       this.anchor = "";
       this.selectionChange.emit([]);
     }
+  }
+  /**
+   * Whether a press fell on the list's own scrollbar. The browser targets the scrolling element
+   * itself, and the press lies inside its border box but outside its client box. A vertical
+   * scrollbar sits on the left in a right-to-left list, where `clientLeft` includes its width.
+   */
+  private onScrollbar(event: PointerEvent) {
+    const list = this.host.nativeElement;
+    if (event.target !== list) return false;
+    const box = list.getBoundingClientRect();
+    const x = event.clientX - box.left,
+      y = event.clientY - box.top;
+    if (x < 0 || y < 0 || x >= box.width || y >= box.height) return false;
+    return (
+      x < list.clientLeft ||
+      y < list.clientTop ||
+      x >= list.clientLeft + list.clientWidth ||
+      y >= list.clientTop + list.clientHeight
+    );
   }
   // A drag would otherwise select the text it crosses.
   @HostListener("selectstart", ["$event"]) keepText(event: Event) {

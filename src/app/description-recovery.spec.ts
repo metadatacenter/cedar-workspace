@@ -1,8 +1,11 @@
 import { TestBed } from "@angular/core/testing";
+import { provideRouter } from "@angular/router";
 import { expect, it, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { DescriptionEditor } from "./description-editor";
 import { Resource } from "./resource";
+import { Workspace } from "./workspace";
+import { testConfig } from "../testing/config";
 import { defined } from "../testing/defined";
 import { host } from "../testing/host";
 import { instance } from "../testing/instance";
@@ -85,5 +88,99 @@ it("saves the description alone, so a resource without a name keeps none", async
     { "schema:description": "Edited" },
     '"old"',
   );
+  fixture.destroy();
+});
+
+it("puts only the new description and its modification into the row an instance's save changed", async () => {
+  const listed: Resource = {
+    "@id": "i1",
+    resourceType: "instance",
+    "schema:name": "Record",
+    "schema:description": "old",
+    "pav:lastUpdatedOn": "2026-12-01T10:00:00Z",
+    "oslc:modifiedBy": "someone-else",
+    lastUpdatedByUserName: "Someone Else",
+    currentUserPermissions: { capabilities: ["readResource", "updateResource"] },
+  };
+  const folder: Resource = {
+    "@id": "home",
+    resourceType: "folder",
+    "schema:name": "Home",
+    currentUserPermissions: { capabilities: ["readResource", "createInFolder"] },
+  };
+  // The stored instance, as GET /template-instances/{id} returns it. Its fields are keyed by name.
+  const stored = {
+    "@context": { doi: "https://schema.example/doi" },
+    "@id": "i1",
+    "schema:isBasedOn": "t1",
+    "schema:name": "Record",
+    "schema:description": "old",
+    "pav:lastUpdatedOn": "2026-12-01T10:00:00Z",
+    "oslc:modifiedBy": "someone-else",
+    doi: { "@value": "10.1234/abc" },
+  };
+  // The PATCH answers with the artifact's record, which says when and by whom it was modified.
+  const record = {
+    "@id": "i1",
+    resourceType: "instance",
+    "schema:name": "Record",
+    "schema:description": "new description",
+    "pav:lastUpdatedOn": "2026-12-11T09:00:00Z",
+    "oslc:modifiedBy": "me",
+  };
+  const api = {
+    init: vi.fn().mockResolvedValue(true),
+    profile: { homeFolderId: "home", "@id": "me" },
+    config: testConfig({
+      templateDesignerFrontend: "https://designer.example",
+      workspaceFrontend: "https://workspace.example",
+      openViewBase: "https://openview.example",
+    }),
+    path: Backend.prototype.path,
+    report: vi.fn(async (r: Resource) => ({ data: r })),
+    snapshot: vi.fn(async () => ({ data: stored, etag: '"e1"' })),
+    request: vi.fn(async (path: string, method?: string) => ({
+      data:
+        method === "PATCH"
+          ? record
+          : path.includes("/contents")
+            ? { resources: [listed], totalCount: 1, pathInfo: [folder] }
+            : path.startsWith("/search")
+              ? { resources: [], totalCount: 0, pathInfo: [] }
+              : folder,
+      etag: '"e2"',
+    })),
+  };
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), { provide: Backend, useValue: api }],
+  });
+  const fixture = TestBed.createComponent(Workspace);
+  fixture.detectChanges();
+  const workspace = fixture.componentInstance;
+  await vi.waitFor(() => expect(workspace.rows()).toHaveLength(1));
+  await workspace.select(defined(workspace.rows()[0], "row"));
+  fixture.detectChanges();
+  const editor = defined(
+    fixture.debugElement.query((node) => node.componentInstance instanceof DescriptionEditor),
+    "description editor",
+  ).componentInstance as DescriptionEditor;
+  await vi.waitFor(() => expect(editor.snapshot()).not.toBeNull());
+  editor.draft.set("new description");
+  await editor.save();
+  expect(api.request).toHaveBeenCalledWith(
+    expect.any(String),
+    "PATCH",
+    { "schema:description": "new description" },
+    '"e1"',
+  );
+  for (const resource of [workspace.rows()[0], workspace.selected()]) {
+    const shown = defined(resource, "saved resource") as unknown as Record<string, unknown>;
+    expect(shown["schema:description"]).toBe("new description");
+    expect(shown["pav:lastUpdatedOn"]).toBe("2026-12-11T09:00:00Z");
+    expect(shown["oslc:modifiedBy"]).toBe("me");
+    for (const key of ["@context", "schema:isBasedOn", "doi"]) expect(shown).not.toHaveProperty(key);
+  }
+  // The editor still holds the stored document and its revision for the next edit.
+  await vi.waitFor(() => expect(editor.snapshot()?.etag).toBe('"e1"'));
   fixture.destroy();
 });

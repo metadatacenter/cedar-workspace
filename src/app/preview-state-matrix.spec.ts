@@ -29,7 +29,12 @@ const ready = (viewer: Viewer) => defined(viewer.eventHandler?.ready, "ready han
 const failure = (viewer: Viewer, message: string) =>
   defined(viewer.eventHandler?.error, "error handler")(message, null);
 
-afterEach(() => vi.unstubAllGlobals());
+// jsdom has no showModal. Each test stubs it, and the stub must not outlive the file, because a
+// read-only stub stops later specs that run in the same worker from assigning their own.
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+});
 for (const type of ["template", "element", "field", "instance"]) {
   for (const staleEvent of ["ready", "error"] as const) {
     it(`${type}: a removed viewer's ${staleEvent} cannot settle or destroy its replacement`, async () => {

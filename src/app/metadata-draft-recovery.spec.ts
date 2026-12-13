@@ -6,6 +6,7 @@ import { Router } from "@angular/router";
 import { HttpError } from "./backend.service";
 import {
   metadataDraftScope,
+  draftTemplate,
   readMetadataDraft,
   MetadataDraftStore,
 } from "./metadata-draft";
@@ -525,6 +526,50 @@ const createScope = metadataDraftScope(
 );
 const journal = () =>
   new MetadataDraftStore(createScope, sessionStorage).read();
+
+it("captures each edit once and journals one immediately restorable template", async () => {
+  const m = await metadataRig("create", true);
+  m.captures.mockClear();
+  m.editContent("First");
+  m.host.validated();
+  expect(m.captures).toHaveBeenCalledTimes(1);
+  const record = defined(journal(), "draft after input");
+  expect(record.template).toBeUndefined();
+  expect(draftTemplate(record)?.["@id"]).toBe("template");
+  m.editContent("Second");
+  expect(m.captures).toHaveBeenCalledTimes(2);
+  const next = await m.recreate();
+  await next.restoreRecovery();
+  expect(next.editor.nativeElement.currentMetadata).toMatchObject({ Value: { "@value": "Second" } });
+  next.ngOnDestroy();
+});
+
+it("does not send an unjournaled create and recovers the retry after a lost reply", async () => {
+  const m = await metadataCreateRig();
+  m.edit();
+  const previous = journal();
+  const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+    throw new DOMException("Full", "QuotaExceededError");
+  });
+  await m.host.save();
+  expect(m.creates()).toHaveLength(0);
+  expect(m.host.error()).toContain("not sent");
+  expect(m.host.dirty()).toBe(true);
+  expect(m.host.state.uncertainCreation()).toBe(false);
+  expect(journal()).toEqual(previous);
+  storage.mockRestore();
+  await m.host.save();
+  expect(m.creates()).toHaveLength(1);
+  const next = await m.recreate();
+  await next.restoreRecovery();
+  await next.save();
+  expect(m.creates()).toHaveLength(1);
+  expect(next.canCheckSave()).toBe(true);
+  expect(journal()?.creation?.id).toBe([...m.identities()][0]);
+  await next.checkSaveStatus();
+  expect(next.state.uncertainCreation()).toBe(false);
+  next.ngOnDestroy();
+});
 
 it("journals a create's identity before dispatch and adopts the created instance after recreation", async () => {
   const m = await metadataCreateRig();

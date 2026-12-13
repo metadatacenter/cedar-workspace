@@ -1,7 +1,10 @@
 import { TestBed } from "@angular/core/testing";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FriendlyDatePipe } from "./friendly-date";
+import { FolderList } from "./folder-list";
 import { provideWorkspaceTranslations } from "./i18n";
+import { resource, workspaceRig } from "./testing/workspace-fixture";
+import { host } from "../testing/host";
 
 describe("Workspace friendly dates", () => {
   let pipe: FriendlyDatePipe;
@@ -83,5 +86,42 @@ describe("Workspace friendly dates in Hungarian", () => {
     expect(pipe.transform(new Date(2021, 5, 4).toISOString(), now)).toBe(
       "2021. jún. 4.",
     );
+  });
+});
+
+describe("Listing dates of items that just changed", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("reads Just now in the Workspace for an item stamped after the clock last ticked", async () => {
+    const m = await workspaceRig();
+    // The server stamps the item five seconds after the page's clock last ticked, and the listing
+    // arrives ten seconds after that tick.
+    const stamp = new Date(m.host.now() + 5_000).toISOString();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(m.host.now() + 10_000);
+    m.api.request.mockImplementation(async (path) => ({
+      data: path.includes("/contents")
+        ? { resources: [{ ...resource("item", "template"), "pav:lastUpdatedOn": stamp }], totalCount: 1, pathInfo: [] }
+        : path.startsWith("/search")
+          ? { resources: [], totalCount: 0, pathInfo: [] }
+          : resource("home", "folder"),
+    }));
+    await m.host.load(true);
+    m.fixture.detectChanges();
+    expect(host(m.fixture).querySelector("tbody time")?.textContent?.trim()).toBe("Just now");
+    m.fixture.destroy();
+  });
+
+  it("reads Just now in a folder list for a folder stamped after the list was created", () => {
+    const fixture = TestBed.createComponent(FolderList);
+    fixture.componentRef.setInput("label", "Folders");
+    fixture.componentRef.setInput("folders", []);
+    fixture.detectChanges();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 10_000);
+    const stamp = new Date(Date.now() - 5_000).toISOString();
+    fixture.componentRef.setInput("folders", [{ "@id": "f1", resourceType: "folder", "pav:lastUpdatedOn": stamp }]);
+    fixture.detectChanges();
+    expect(host(fixture).querySelector("tbody time")?.textContent?.trim()).toBe("Just now");
   });
 });

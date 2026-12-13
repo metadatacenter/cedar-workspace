@@ -1,5 +1,6 @@
 import { TestBed } from "@angular/core/testing";
-import { describe, it, expect, vi } from "vitest";
+import { By } from "@angular/platform-browser";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { FolderDeletionDialog, DeletionPlan } from "./folder-deletion-dialog";
 import { provideWorkspaceTranslations } from "./i18n";
@@ -10,6 +11,7 @@ import { testConfig } from "../testing/config";
 import { dialogRef } from "../testing/dialog";
 import { host as hostEl } from "../testing/host";
 import type { Resource } from "./resource";
+import { resource, workspaceRig } from "./testing/workspace-fixture";
 
 const translations = { en, hu } as const;
 
@@ -525,4 +527,37 @@ describe("a selection's deletion stopped by one item", () => {
     fixture.detectChanges();
     expect(root.querySelectorAll("tbody tr")).toHaveLength(plan.items.length);
   });
+});
+
+describe("a folder deletion that ends without completing", () => {
+  afterEach(() => {
+    for (const method of ["showModal", "close"]) Reflect.deleteProperty(HTMLDialogElement.prototype, method);
+  });
+  for (const [ending, words] of [
+    ["stopped", "stops"],
+    ["unanswered", "loses its reply"],
+  ] as const)
+    it(`no longer cuts the folder's items when the deletion ${words}`, async () => {
+      // jsdom has no showModal and no close.
+      for (const method of ["showModal", "close"])
+        Object.defineProperty(HTMLDialogElement.prototype, method, { configurable: true, writable: true, value: vi.fn() });
+      const m = await workspaceRig();
+      Object.assign(m.api, { path: Backend.prototype.path });
+      const listing = m.api.request.getMockImplementation();
+      m.api.request.mockImplementation(async (path, method, ...rest) => {
+        if (!path.endsWith("/deletion")) return defined(listing, "listing")(path, method, ...rest);
+        if (method !== "POST") return { data: plan };
+        if (ending === "unanswered") throw new HttpError(0, "Unreachable");
+        return { data: { status: "stopped", deleted: { ...counts, instance: 2 }, remaining: 3 } };
+      });
+      m.host.cutItems.set([resource("instance-3", "instance"), resource("elsewhere", "instance")]);
+      m.host.dialog.set({ action: "delete", resource: resource("folder", "folder"), folder: "home" });
+      m.fixture.detectChanges();
+      const dialog = m.fixture.debugElement.query(By.directive(FolderDeletionDialog))
+        .componentInstance as FolderDeletionDialog;
+      await vi.waitFor(() => expect(dialog.plan()).toBe(plan));
+      await dialog.confirm();
+      expect(m.host.cutItems().map((r) => r["@id"])).toEqual(["elsewhere"]);
+      m.fixture.destroy();
+    });
 });

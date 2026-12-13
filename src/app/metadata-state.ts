@@ -176,13 +176,21 @@ export class MetadataState extends OperationCoordinator<
   readonly reloadRequired = signal(false);
   readonly loadFailed = signal(false);
   readonly uncertainCreation = signal(false);
-  private currentKey = "";
+  private currentKey: string | (() => string) = "";
   private local: MetadataReport | null = null;
   private server: { key: string; problems: ClassifiedProblem[] } | undefined;
 
-  observe(value: unknown, key: string) {
+  // A validation notification alone needs no serialization. Compare the draft only
+  // when there is a server report to attach or retire.
+  private observedKey() {
+    return typeof this.currentKey === "function"
+      ? this.currentKey()
+      : this.currentKey;
+  }
+  observe(value: unknown, key: string | (() => string)) {
     this.currentKey = key;
-    if (this.server?.key !== key) this.server = undefined;
+    if (this.server && this.server.key !== this.observedKey())
+      this.server = undefined;
     this.local = readReport(value) ?? {
       valid: false,
       isValid: false,
@@ -203,7 +211,7 @@ export class MetadataState extends OperationCoordinator<
     this.publish();
   }
   reject(value: unknown, key: string, template: CeeJsonObject) {
-    if (key !== this.currentKey || !object(value)) return;
+    if (!object(value) || key !== this.observedKey()) return;
     const problems: ClassifiedProblem[] = [];
     const findings = value["findings"];
     if (Array.isArray(findings)) {
