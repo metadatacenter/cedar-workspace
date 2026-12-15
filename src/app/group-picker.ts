@@ -29,6 +29,9 @@ import { StatusRegion } from "./status-region";
     }
     <input
       spellcheck="false"
+      autocorrect="off"
+      autocapitalize="off"
+      writingsuggestions="false"
       [id]="id + '-input'"
       type="text"
       role="combobox"
