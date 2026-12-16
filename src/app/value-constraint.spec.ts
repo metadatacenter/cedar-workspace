@@ -213,7 +213,7 @@ describe("Value constraint Workspace display support", () => {
 
   it("treats value-constraint as versioned, non-openable, non-OpenView, with a registered icon", () => {
     expect(versioned(specimenConstraint)).toBe(true);
-    expect(resourceIcon("value-constraint")).toBe("tuning");
+    expect(resourceIcon("value-constraint")).toBe("field-multi-list");
     expect(
       resourceLink(
         specimenConstraint,
@@ -255,7 +255,7 @@ describe("Value constraint Workspace display support", () => {
       "value-constraint",
     );
     expect(vcGridRow.querySelector(".resource-icon svg")?.getAttribute("data-cedar-icon")).toBe(
-      "tuning",
+      "field-multi-list",
     );
     expect(vcGridRow.querySelector(".explorer-name")?.textContent?.trim()).toBe(
       "Specimen identifier",
@@ -335,7 +335,7 @@ describe("Value constraint Workspace display support", () => {
     const tabs = instances(el.querySelectorAll('[role="tab"]'), HTMLElement, "info tab");
     expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(["Details", "Version"]);
     expect(el.querySelector(".information h2 svg")?.getAttribute("data-cedar-icon")).toBe(
-      "tuning",
+      "field-multi-list",
     );
     expect(el.querySelector(".information")?.textContent).toContain("Value constraint");
     expect(el.querySelector(".information")?.textContent).toContain("Lab Owner");
@@ -533,6 +533,6 @@ describe("Value constraint Workspace display support", () => {
       labels.find((label) => label.textContent?.trim() === "Value constraint"),
       "Value constraint filter option",
     );
-    expect(vcOption.querySelector("svg")?.getAttribute("data-cedar-icon")).toBe("tuning");
+    expect(vcOption.querySelector("svg")?.getAttribute("data-cedar-icon")).toBe("field-multi-list");
   });
 });

@@ -103,7 +103,8 @@ export const resourceIcons: Record<ResourceType, string> = {
   element: "artifact-element",
   field: "artifact-field",
   instance: "artifact-instance",
-  "value-constraint": "tuning",
+  // The shared registry names Lucide’s list-checks icon after its field use.
+  "value-constraint": "field-multi-list",
 };
 export const resourceIcon = (type: ResourceType): string => resourceIcons[type];
 // A resource's name, or the word the screen shows for one that has none, in the page's language.
