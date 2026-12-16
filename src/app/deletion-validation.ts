@@ -8,12 +8,12 @@ const count = (value: unknown): value is number =>
 const counts = (value: unknown): value is Record<ResourceType, number> =>
   record(value) &&
   Object.keys(value).length === types.length &&
-  types.every((type) => count(value[type]));
+  types.every((type) => Object.hasOwn(value, type) && count(value[type]));
 const total = (value: Record<ResourceType, number>) =>
   types.reduce((sum, type) => sum + value[type], 0);
 
 /** Validate the server's complete, potentially redacted inventory before asking for consent. */
-export function validDeletionPlan(
+function completePlan(
   value: unknown,
   root: string,
 ): value is DeletionPlan {
@@ -36,6 +36,7 @@ export function validDeletionPlan(
     element: 0,
     field: 0,
     instance: 0,
+    "value-constraint": 0,
   };
   let restrictedItems = 0;
   let protectedFolders = 0;
@@ -111,7 +112,7 @@ export function validDeletionPlan(
   );
 }
 
-export function validDeletionOutcome(
+function completeOutcome(
   value: unknown,
   plan: DeletionPlan,
 ): value is DeletionOutcome {
@@ -133,4 +134,42 @@ export function validDeletionOutcome(
     total(value.deleted) + value.remaining === total(plan.counts) &&
     (value.status !== "completed" || value.remaining === 0)
   );
+}
+
+/** Older servers omitted the new count. Keep current responses intact and validate
+ * the normalized inventory against every item before accepting a legacy plan. */
+function withLegacyCount(value: unknown, key: "counts" | "deleted"): unknown {
+  if (!record(value)) return value;
+  const inventory = value[key];
+  if (!record(inventory) || Object.hasOwn(inventory, "value-constraint"))
+    return value;
+  return { ...value, [key]: { ...inventory, "value-constraint": 0 } };
+}
+
+export function parseDeletionPlan(
+  value: unknown,
+  root: string,
+): DeletionPlan | null {
+  const candidate = withLegacyCount(value, "counts");
+  return completePlan(candidate, root) ? candidate : null;
+}
+
+export function parseDeletionOutcome(
+  value: unknown,
+  plan: DeletionPlan,
+): DeletionOutcome | null {
+  // A server unable to report value constraints cannot confirm their deletion.
+  if (!counts(plan.counts)) return null;
+  const candidate = plan.counts["value-constraint"] > 0
+    ? value
+    : withLegacyCount(value, "deleted");
+  return completeOutcome(candidate, plan) ? candidate : null;
+}
+
+export function validDeletionPlan(value: unknown, root: string): boolean {
+  return parseDeletionPlan(value, root) !== null;
+}
+
+export function validDeletionOutcome(value: unknown, plan: DeletionPlan): boolean {
+  return parseDeletionOutcome(value, plan) !== null;
 }

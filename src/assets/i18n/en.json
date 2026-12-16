@@ -38,14 +38,16 @@
     "element": "Element",
     "template": "Template",
     "field": "Field",
-    "instance": "Instance"
+    "instance": "Instance",
+    "value-constraint": "Value constraint"
   },
   "ResourceKinds": {
     "folder": "folder",
     "element": "element",
     "template": "template",
     "field": "field",
-    "instance": "instance"
+    "instance": "instance",
+    "value-constraint": "value constraint"
   },
   "Roles": {
     "viewer": "Viewer",
@@ -279,7 +281,8 @@
       "element": "Are you sure you want to delete the selected element?",
       "template": "Are you sure you want to delete the selected template?",
       "field": "Are you sure you want to delete the selected field?",
-      "instance": "Are you sure you want to delete the selected instance?"
+      "instance": "Are you sure you want to delete the selected instance?",
+      "value-constraint": "Are you sure you want to delete the selected value constraint?"
     },
     "WillBeOpen": "This item will be available through OpenView.",
     "WillNotBeOpen": "This item will no longer be available through OpenView.",
@@ -636,6 +639,7 @@
       "element": "Elements",
       "field": "Fields",
       "instance": "Instances",
+      "value-constraint": "Value constraints",
       "referenced": "Templates with instances"
     }
   },

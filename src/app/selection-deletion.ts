@@ -1,8 +1,9 @@
-import { validDeletionPlan, validDeletionOutcome } from "./deletion-validation";
+import { parseDeletionOutcome, parseDeletionPlan } from "./deletion-validation";
 import { validAccessReport } from "./access-validation";
 import { I18n } from "./i18n";
 import { Injectable, inject } from "@angular/core";
 import { Backend } from "./backend.service";
+import { resourceTypes } from "./listing-filters";
 import { Resource, ResourceType, can, title } from "./resource";
 import type {
   DeletionItem,
@@ -16,6 +17,7 @@ export const emptyCounts = (): Record<ResourceType, number> => ({
   element: 0,
   field: 0,
   instance: 0,
+  "value-constraint": 0,
 });
 export interface DeletionRoot {
   resource: Resource;
@@ -51,18 +53,19 @@ export class SelectionDeletion {
     const folders = resources.filter((r) => r.resourceType === "folder");
     const replies = await Promise.allSettled(
       folders.map(async (resource) => {
-        const response = await this.api.request<DeletionPlan>(
+        const response = await this.api.request<unknown>(
           this.api.path(resource) + "/deletion",
           "GET",
           undefined,
           undefined,
           signal,
         );
-        if (!validDeletionPlan(response.data, resource["@id"]))
+        const parsed = parseDeletionPlan(response.data, resource["@id"]);
+        if (!parsed)
           throw new Error(
             this.i18n.t("SelectionDeletion.InventoryUnavailable"),
           );
-        return { resource, plan: response.data };
+        return { resource, plan: parsed };
       }),
     );
     const plans = replies.flatMap((reply) =>
@@ -95,8 +98,8 @@ export class SelectionDeletion {
       const inventoryCounts = emptyCounts();
       for (const item of p.items) inventoryCounts[item.type]++;
       if (
-        Object.entries(inventoryCounts).some(
-          ([type, count]) => count !== p.counts[type as ResourceType],
+        resourceTypes.some(
+          ({ value: type }) => inventoryCounts[type] !== p.counts[type],
         )
       )
         throw new Error(this.i18n.t("SelectionDeletion.InventoryUnavailable"));
@@ -176,19 +179,18 @@ export class SelectionDeletion {
   }
   async execute(root: DeletionRoot): Promise<DeletionOutcome> {
     if (root.plan) {
-      if (
-        !validDeletionPlan(root.plan, root.resource["@id"]) ||
-        !root.plan.allowed
-      )
+      const parsed = parseDeletionPlan(root.plan, root.resource["@id"]);
+      if (!parsed || !parsed.allowed)
         throw new Error(this.i18n.t("SelectionDeletion.InventoryUnavailable"));
-      const response = await this.api.request<DeletionOutcome>(
+      const response = await this.api.request<unknown>(
         this.api.path(root.resource) + "/deletion",
         "POST",
-        { token: root.plan.token },
+        { token: parsed.token },
       );
-      if (!validDeletionOutcome(response.data, root.plan))
+      const outcome = parseDeletionOutcome(response.data, parsed);
+      if (!outcome)
         throw new Error(this.i18n.t("SelectionDeletion.Uncertain"));
-      return response.data;
+      return outcome;
     }
     if (!root.etag?.trim())
       throw new Error(this.i18n.t("SelectionDeletion.InventoryUnavailable"));

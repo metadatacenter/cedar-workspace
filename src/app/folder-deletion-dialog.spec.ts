@@ -15,7 +15,14 @@ import { resource, workspaceRig } from "./testing/workspace-fixture";
 
 const translations = { en, hu } as const;
 
-const counts = { folder: 0, template: 0, element: 0, field: 0, instance: 0 };
+const counts = {
+  folder: 0,
+  template: 0,
+  element: 0,
+  field: 0,
+  instance: 0,
+  "value-constraint": 0,
+};
 const plan: DeletionPlan = {
   token: "a".repeat(64),
   allowed: true,
@@ -555,9 +562,87 @@ describe("a folder deletion that ends without completing", () => {
       m.fixture.detectChanges();
       const dialog = m.fixture.debugElement.query(By.directive(FolderDeletionDialog))
         .componentInstance as FolderDeletionDialog;
-      await vi.waitFor(() => expect(dialog.plan()).toBe(plan));
+      await vi.waitFor(() => expect(dialog.plan()).toEqual(plan));
       await dialog.confirm();
       expect(m.host.cutItems().map((r) => r["@id"])).toEqual(["elsewhere"]);
       m.fixture.destroy();
     });
+});
+
+describe("folder deletion compatibility with legacy 5-count and current 6-count replies", () => {
+  it("normalizes legacy 5-count plans and stopped outcomes without mutating server replies", async () => {
+    const { host, request } = setup("en");
+    host.dialog = dialogRef();
+    const legacyPlanCounts = { folder: 1, template: 0, element: 0, field: 0, instance: 4 };
+    const legacyPlan = { ...plan, counts: legacyPlanCounts };
+    const legacyDeleted = { folder: 0, template: 0, element: 0, field: 0, instance: 2 };
+    request
+      .mockResolvedValueOnce({ data: legacyPlan })
+      .mockResolvedValueOnce({
+        data: { status: "stopped", deleted: legacyDeleted, remaining: 3 },
+      });
+
+    await host.load();
+    expect(host.plan()?.counts).toEqual({ ...counts, folder: 1, instance: 4 });
+    expect(Object.hasOwn(legacyPlanCounts, "value-constraint")).toBe(false);
+
+    await host.confirm();
+    expect(host.outcome()?.deleted).toEqual({ ...counts, instance: 2 });
+    expect(host.confirmedCounts()).toEqual({ ...counts, instance: 2 });
+    expect(Object.hasOwn(legacyDeleted, "value-constraint")).toBe(false);
+  });
+
+  it("handles 6-count plans with value constraints and fails closed on a legacy 5-count outcome", async () => {
+    const { host, request } = setup("en");
+    host.dialog = dialogRef();
+    const vcPlan: DeletionPlan = {
+      token: "c".repeat(64),
+      allowed: true,
+      counts: { ...counts, folder: 1, "value-constraint": 1 },
+      items: [
+        {
+          id: "folder",
+          name: "Folder",
+          type: "folder",
+          parentId: null,
+          depth: 0,
+          deletable: true,
+          protectedFolder: false,
+          instancesInside: 0,
+          instancesOutside: 0,
+        },
+        {
+          id: "vc-1",
+          name: "Specimen identifier",
+          type: "value-constraint",
+          parentId: "folder",
+          depth: 1,
+          deletable: true,
+          protectedFolder: false,
+          instancesInside: 0,
+          instancesOutside: 0,
+        },
+      ],
+      restrictedItems: 0,
+      protectedFolders: 0,
+      templatesWithInstances: 0,
+      templatesWithOutsideInstances: 0,
+      instancesOutside: 0,
+    };
+    request
+      .mockResolvedValueOnce({ data: vcPlan })
+      .mockResolvedValueOnce({
+        data: {
+          status: "stopped",
+          deleted: { folder: 0, template: 0, element: 0, field: 0, instance: 0 },
+          remaining: 2,
+        },
+      });
+
+    await host.load();
+    expect(host.plan()?.counts["value-constraint"]).toBe(1);
+    await host.confirm();
+    expect(host.error()).toBe(en.FolderDeletion.Uncertain);
+    expect(host.outcome()).toBeNull();
+  });
 });

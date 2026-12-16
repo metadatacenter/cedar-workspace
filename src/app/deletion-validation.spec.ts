@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { validDeletionOutcome, validDeletionPlan } from "./deletion-validation";
+import {
+  parseDeletionOutcome,
+  parseDeletionPlan,
+  validDeletionOutcome,
+  validDeletionPlan,
+} from "./deletion-validation";
 import type { DeletionItem, DeletionPlan } from "./folder-deletion-dialog";
 import { emptyCounts } from "./selection-deletion";
 import type { ResourceType } from "./resource";
@@ -323,5 +328,191 @@ describe("Deletion outcome validation", () => {
     expect(
       valid(plan([root, hiddenFolder, { ...visibleChild, depth: 3 }])),
     ).toBe(false);
+  });
+});
+
+describe("Legacy 5-count and current 6-count deletion compatibility", () => {
+  const legacyCounts = (
+    overrides: Partial<Record<"folder" | "template" | "element" | "field" | "instance", number>> = {},
+  ) => ({
+    folder: 0,
+    template: 0,
+    element: 0,
+    field: 0,
+    instance: 0,
+    ...overrides,
+  });
+
+  it("accepts and normalizes a legacy 5-count plan without mutating the incoming object", () => {
+    const rawCounts = legacyCounts({ folder: 1, element: 1 });
+    const rawPlan = {
+      ...plan([root, item({ id: "e", type: "element" })]),
+      counts: rawCounts,
+    };
+    const parsed = parseDeletionPlan(rawPlan, "root");
+    expect(parsed).not.toBeNull();
+    expect(parsed?.counts).toEqual({ ...emptyCounts(), folder: 1, element: 1 });
+    expect(Object.hasOwn(rawCounts, "value-constraint")).toBe(false);
+    expect(parsed).not.toBe(rawPlan);
+    expect(parsed?.counts).not.toBe(rawCounts);
+  });
+
+  it("accepts a current 6-count plan containing value-constraint items", () => {
+    const vc = item({ id: "vc-1", type: "value-constraint" });
+    const rawPlan = plan([root, vc]);
+    const parsed = parseDeletionPlan(rawPlan, "root");
+    expect(parsed).not.toBeNull();
+    expect(parsed?.counts).toEqual({
+      ...emptyCounts(),
+      folder: 1,
+      "value-constraint": 1,
+    });
+  });
+
+  it("rejects a legacy 5-count plan that returns a value-constraint item", () => {
+    const vc = item({ id: "vc-1", type: "value-constraint" });
+    const rawPlan = {
+      ...plan([root, vc]),
+      counts: legacyCounts({ folder: 1 }),
+    };
+    expect(parseDeletionPlan(rawPlan, "root")).toBeNull();
+    expect(validDeletionPlan(rawPlan, "root")).toBe(false);
+  });
+
+  it("rejects unknown keys, missing ordinary counts and malformed value-constraint counts in plans", () => {
+    const base = plan([root, item({ id: "e", type: "element" })]);
+    expect(
+      parseDeletionPlan(
+        { ...base, counts: { ...legacyCounts({ folder: 1, element: 1 }), extra: 0 } },
+        "root",
+      ),
+    ).toBeNull();
+    expect(
+      parseDeletionPlan(
+        {
+          ...base,
+          counts: { ...legacyCounts({ folder: 1, element: 1 }), "value-domain": 0 },
+        },
+        "root",
+      ),
+    ).toBeNull();
+    expect(
+      parseDeletionPlan(
+        {
+          ...base,
+          counts: { folder: 1, template: 0, element: 1, field: 0 },
+        },
+        "root",
+      ),
+    ).toBeNull();
+    for (const bad of [undefined, null, -1, 1.5, "0"]) {
+      expect(
+        parseDeletionPlan(
+          {
+            ...base,
+            counts: {
+              ...legacyCounts({ folder: 1, element: 1 }),
+              "value-constraint": bad,
+            },
+          },
+          "root",
+        ),
+      ).toBeNull();
+    }
+  });
+
+  it("accepts and normalizes legacy 5-count outcomes when the plan has no value constraints", () => {
+    const legacyPlan = plan([
+      root,
+      item({ id: "a", type: "template" }),
+      item({ id: "b", type: "template" }),
+    ]);
+    const rawDeleted = legacyCounts({ template: 2 });
+    const rawOutcome = { status: "stopped", deleted: rawDeleted, remaining: 1 };
+    const parsed = parseDeletionOutcome(rawOutcome, legacyPlan);
+    expect(parsed).toEqual({
+      status: "stopped",
+      deleted: { ...emptyCounts(), template: 2 },
+      remaining: 1,
+    });
+    expect(Object.hasOwn(rawDeleted, "value-constraint")).toBe(false);
+    expect(parsed?.deleted).not.toBe(rawDeleted);
+  });
+
+  it("accepts 6-count outcomes for plans with value constraints and rejects legacy 5-count outcomes", () => {
+    const vcPlan = plan([
+      root,
+      item({ id: "vc-1", type: "value-constraint" }),
+      item({ id: "a", type: "template" }),
+    ]);
+    const completed = parseDeletionOutcome(
+      {
+        status: "completed",
+        deleted: { ...emptyCounts(), folder: 1, template: 1, "value-constraint": 1 },
+        remaining: 0,
+      },
+      vcPlan,
+    );
+    expect(completed).toEqual({
+      status: "completed",
+      deleted: { ...emptyCounts(), folder: 1, template: 1, "value-constraint": 1 },
+      remaining: 0,
+    });
+    const stopped = parseDeletionOutcome(
+      {
+        status: "stopped",
+        deleted: { ...emptyCounts(), "value-constraint": 1 },
+        remaining: 2,
+      },
+      vcPlan,
+    );
+    expect(stopped?.deleted["value-constraint"]).toBe(1);
+
+    // Legacy 5-count outcomes cannot account for a plan containing value constraints.
+    for (const rawOutcome of [
+      { status: "completed", deleted: legacyCounts({ folder: 1, template: 1 }), remaining: 0 },
+      { status: "stopped", deleted: legacyCounts({ template: 1 }), remaining: 2 },
+      { status: "changed", deleted: legacyCounts(), remaining: 3 },
+      { status: "blocked", deleted: legacyCounts(), remaining: 3 },
+    ]) {
+      expect(parseDeletionOutcome(rawOutcome, vcPlan)).toBeNull();
+      expect(validDeletionOutcome(rawOutcome, vcPlan)).toBe(false);
+    }
+  });
+
+  it("rejects unknown keys, missing ordinary counts and malformed value-constraint counts in outcomes", () => {
+    const basePlan = plan([root, item({ id: "a", type: "template" })]);
+    expect(
+      parseDeletionOutcome(
+        {
+          status: "stopped",
+          deleted: { ...legacyCounts({ template: 1 }), extra: 0 },
+          remaining: 1,
+        },
+        basePlan,
+      ),
+    ).toBeNull();
+    expect(
+      parseDeletionOutcome(
+        {
+          status: "stopped",
+          deleted: { folder: 0, template: 1, element: 0, field: 0 },
+          remaining: 1,
+        },
+        basePlan,
+      ),
+    ).toBeNull();
+    for (const bad of [undefined, null, -1, 1.5, "0"]) {
+      expect(
+        parseDeletionOutcome(
+          {
+            status: "stopped",
+            deleted: { ...legacyCounts({ template: 1 }), "value-constraint": bad },
+            remaining: 1,
+          },
+          basePlan,
+        ),
+      ).toBeNull();
+    }
   });
 });

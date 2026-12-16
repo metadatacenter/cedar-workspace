@@ -18,6 +18,7 @@ import {
   can,
   collections,
   offeredInOpenView,
+  resourceIcon,
   resourceLink,
   statusLanguage,
   statusText,
@@ -108,11 +109,19 @@ export function actions(r: Resource, i18n: Pick<I18n, "t">): Action[] {
     switch (action.id) {
       case "populate":
         return r.resourceType === "template";
+      case "open":
+        return r.resourceType !== "value-constraint";
       case "copy":
-        return r.resourceType !== "folder";
+        return (
+          r.resourceType !== "folder" && r.resourceType !== "value-constraint"
+        );
       case "publish":
       case "draft":
         return ["template", "element", "field"].includes(r.resourceType);
+      case "make-open":
+      case "make-not-open":
+      case "openview":
+        return r.resourceType !== "value-constraint";
       default:
         return true;
     }
@@ -165,6 +174,7 @@ function getRowLabels(i18n: I18n): ExplorerRowLabels {
           element: i18n.t("ResourceTypes.element"),
           field: i18n.t("ResourceTypes.field"),
           instance: i18n.t("ResourceTypes.instance"),
+          "value-constraint": i18n.t("ResourceTypes.value-constraint"),
         },
       },
     };
@@ -194,7 +204,7 @@ export const emptyRowActions: Action[] = [];
     "[class.explorer-cut]": "cut()",
     "[class.explorer-has-action-link]": "offeredOpenView() || canPopulate()",
     "[class.explorer-has-two-action-links]": "offeredOpenView() && canPopulate()",
-    "[class.explorer-has-preview]": "grid() && !isFolder()",
+    "[class.explorer-has-preview]": "grid() && canPreview()",
     "[class.explorer-menu-open]": "menuOpen()",
     "[attr.tabindex]": "isTabStop() ? 0 : -1",
   },
@@ -205,7 +215,7 @@ export const emptyRowActions: Action[] = [];
           [attr.data-type]="resource().resourceType"
           [cedarTooltip]="typeLabel()"
           aria-hidden="true"
-          ><cedar-icon [name]="resource().resourceType"
+          ><cedar-icon [name]="iconName()"
         /></span>
         @if(grid() && isSchema()){
         <span class="explorer-release">
@@ -240,7 +250,7 @@ export const emptyRowActions: Action[] = [];
         (click)="$event.stopPropagation()"
         >{{rowTitle()}}</a
       >
-      } @else {
+      } @else if(itemLink()) {
       <a
         [id]="'resource-name-' + rowIndex()"
         [cedarTooltip]="rowTitle()"
@@ -249,10 +259,17 @@ export const emptyRowActions: Action[] = [];
         (click)="$event.stopPropagation()"
         >{{rowTitle()}}</a
       >
+      } @else {
+      <span
+        class="explorer-name"
+        [id]="'resource-name-' + rowIndex()"
+        [cedarTooltip]="rowTitle()"
+        >{{rowTitle()}}</span
+      >
       } @if(cut()){<span class="sr-only">&ngsp;({{labels().cut}})</span>}
     </td>
     <td role="gridcell">
-      @if(grid() && !isFolder()){
+      @if(grid() && canPreview()){
       <button
         class="explorer-preview"
         type="button"
@@ -315,7 +332,7 @@ export const emptyRowActions: Action[] = [];
         [attr.tabindex]="controlTabindex()"
         [cedarTooltip]="labels().populateTemplate"
         ><cedar-icon name="populate" /></a
-      >} @if(!grid() && !isFolder()){
+      >} @if(!grid() && canPreview()){
       <button
         type="button"
         [attr.tabindex]="controlTabindex()"
@@ -390,6 +407,12 @@ export class ExplorerRow {
   readonly menuAction = output<string>();
 
   readonly isFolder = computed(() => this.resource().resourceType === "folder");
+  readonly canPreview = computed(
+    () =>
+      this.resource().resourceType !== "folder" &&
+      this.resource().resourceType !== "value-constraint",
+  );
+  readonly iconName = computed(() => resourceIcon(this.resource().resourceType));
   readonly isSchema = computed(() => versioned(this.resource()));
   readonly typeLabel = computed(
     () => this.labels().resourceTypes[this.resource().resourceType],
@@ -408,9 +431,9 @@ export class ExplorerRow {
   );
   readonly previewAria = computed(() => {
     this.i18n.version();
-    return this.isFolder()
-      ? ""
-      : this.i18n.t("Preview.For", { name: this.rowTitle() });
+    return this.canPreview()
+      ? this.i18n.t("Preview.For", { name: this.rowTitle() })
+      : "";
   });
   readonly actionsAria = computed(() => {
     this.i18n.version();
@@ -426,7 +449,8 @@ export class ExplorerRow {
   });
   readonly itemLink = computed(() => {
     const r = this.resource();
-    if (this.grid() || r.resourceType === "folder") return "";
+    if (this.grid() || r.resourceType === "folder" || r.resourceType === "value-constraint")
+      return "";
     return resourceLink(r, this.config(), this.folder(), this.returnTo(), false);
   });
   readonly populateLink = computed(() => {

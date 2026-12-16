@@ -27,9 +27,31 @@ describe("Workspace filters", () => {
   it("keeps multiple types, removes duplicates and invalid URL types", () => {
     expect(
       filtersFromParams(
-        new URLSearchParams({ resource_types: "field,folder,field,invalid" }),
+        new URLSearchParams({ resource_types: "field,folder,field,invalid,value-domain" }),
       ).types,
     ).toEqual(["folder", "field"]);
+  });
+  it("preserves explicit narrow legacy filters without adding value-constraint", () => {
+    const query = new URLSearchParams();
+    applyListingFilters(query, new URLSearchParams({ resource_types: "field,element" }));
+    expect(query.get("resource_types")).toBe("element,field");
+    const legacyFive = new URLSearchParams();
+    applyListingFilters(
+      legacyFive,
+      new URLSearchParams({ resource_types: "folder,template,element,field,instance" }),
+    );
+    expect(legacyFive.get("resource_types")).toBe("folder,template,element,field,instance");
+  });
+  it("accepts value-constraint in explicit and mixed type filters", () => {
+    expect(
+      filtersFromParams(new URLSearchParams({ resource_types: "value-constraint" })).types,
+    ).toEqual(["value-constraint"]);
+    const query = new URLSearchParams();
+    applyListingFilters(
+      query,
+      new URLSearchParams({ resource_types: "value-constraint,field" }),
+    );
+    expect(query.get("resource_types")).toBe("field,value-constraint");
   });
   it("serializes inclusive calendar dates to an exclusive next local midnight", () => {
     const params = new URLSearchParams({

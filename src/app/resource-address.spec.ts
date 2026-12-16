@@ -107,6 +107,20 @@ describe("compact resource addresses", () => {
       `https://repo.metadatacenter.org/templates/${UUID}`,
     );
   });
+
+  it("shortens and expands value-constraints identities on the deployment base only", () => {
+    const vcUuid = "10000000-0000-4000-8000-000000000001";
+    const ownId = `https://repo.metadatacenter.org/value-constraints/${vcUuid}`;
+    const otherId = `https://repo.metadatacenter.net/value-constraints/${vcUuid}`;
+    const home = `https://repo.metadatacenter.org/folders/${UUID}`;
+    useDeploymentApi("https://resource.metadatacenter.org");
+    expect(resourceSelector(ownId)).toBe(`value-constraints/${vcUuid}`);
+    expect(resourcePathId(ownId)).toBe(vcUuid);
+    expect(resourceIri(`value-constraints/${vcUuid}`, home)).toBe(ownId);
+    expect(resourceSelector(otherId)).toBe(otherId);
+    expect(resourcePathId(otherId)).toBe(otherId);
+    expect(resourceIri(otherId, home)).toBe(otherId);
+  });
 });
 
 // A create sent under an identity the client chose can be looked up by that identity.

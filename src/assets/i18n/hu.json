@@ -38,14 +38,16 @@
     "element": "Elem",
     "template": "Sablon",
     "field": "Mező",
-    "instance": "Példány"
+    "instance": "Példány",
+    "value-constraint": "Értékkorlát"
   },
   "ResourceKinds": {
     "folder": "mappa",
     "element": "elem",
     "template": "sablon",
     "field": "mező",
-    "instance": "példány"
+    "instance": "példány",
+    "value-constraint": "értékkorlát"
   },
   "Roles": {
     "viewer": "Megtekintő",
@@ -279,7 +281,8 @@
       "element": "Biztosan törölni szeretné a kiválasztott elemet?",
       "template": "Biztosan törölni szeretné a kiválasztott sablont?",
       "field": "Biztosan törölni szeretné a kiválasztott mezőt?",
-      "instance": "Biztosan törölni szeretné a kiválasztott példányt?"
+      "instance": "Biztosan törölni szeretné a kiválasztott példányt?",
+      "value-constraint": "Biztosan törölni szeretné a kiválasztott értékkorlátot?"
     },
     "WillBeOpen": "Ez az elem elérhető lesz az OpenView-ban.",
     "WillNotBeOpen": "Ez az elem többé nem lesz elérhető az OpenView-ban.",
@@ -636,6 +639,7 @@
       "element": "Elemek",
       "field": "Mezők",
       "instance": "Példányok",
+      "value-constraint": "Értékkorlátok",
       "referenced": "Példányokkal rendelkező sablonok"
     }
   },

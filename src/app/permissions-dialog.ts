@@ -31,7 +31,7 @@ import { NoticeRepeater } from "./notice-repeater";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError } from "./backend.service";
-import { Resource, title, can } from "./resource";
+import { Resource, resourceIcon, title, can } from "./resource";
 import { GroupPicker } from "./group-picker";
 import { Icon } from "./icon";
 import { I18n } from "./i18n";
@@ -127,6 +127,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   readonly permissions = signal<Permissions | null>(null);
   readonly people = signal<(Principal & { kind: "user" | "group" })[]>([]);
   readonly title = (r: Resource) => title(r, this.i18n.t("Common.Untitled"));
+  readonly resourceIcon = resourceIcon;
   readonly principalName = (p: Principal) => principalName(p, this.i18n);
   private roleName(role: string) {
     return this.i18n.known("Roles." + role, role);

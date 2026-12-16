@@ -32,6 +32,30 @@ describe("Metadata editor route", () => {
     [["instances", "edit"]],
     [["templates", "edit", "x"]],
     [["instances", "view", "x"]],
+    [["value-constraints", "edit", "10000000-0000-4000-8000-000000000001"]],
+    [["value-constraints", "create"]],
+    [["instances", "edit", "value-constraints", "10000000-0000-4000-8000-000000000001"]],
+    [["instances", "create", "value-constraints", "10000000-0000-4000-8000-000000000001"]],
+    [
+      [
+        "instances",
+        "create",
+        "https:",
+        "",
+        "repo.metadatacenter.org",
+        "value-constraints",
+        "10000000-0000-4000-8000-000000000001",
+      ],
+    ],
+    [
+      [
+        "instances",
+        "edit",
+        encodeURIComponent(
+          "https://repo.metadatacenter.org/value-constraints/10000000-0000-4000-8000-000000000001",
+        ),
+      ],
+    ],
   ])("does not match %j", (paths) => {
     expect(match(...paths)).toBeNull();
   });

@@ -1,6 +1,6 @@
 import { RevisionCoordinator } from "./revision-coordinator";
 import { record } from "./access-validation";
-import { validDeletionPlan, validDeletionOutcome } from "./deletion-validation";
+import { parseDeletionOutcome, parseDeletionPlan } from "./deletion-validation";
 import {
   DeletionRoot,
   SelectionInventoryError,
@@ -32,7 +32,7 @@ import { Backend, HttpError } from "./backend.service";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { Icon } from "./icon";
 import { I18n } from "./i18n";
-import { Resource, ResourceType, title } from "./resource";
+import { Resource, ResourceType, resourceIcon, title } from "./resource";
 import { ServerLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
 export interface DeletionItem {
@@ -150,6 +150,7 @@ export interface DeletionOutcome {
 })
 export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
   readonly resourceTypes = resourceTypes;
+  readonly resourceIcon = resourceIcon;
   readonly artifactTypes = resourceTypes.filter(
     (type) => type.value !== "folder",
   );
@@ -307,7 +308,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         }
         return;
       }
-      const response = await this.api.request<DeletionPlan>(
+      const response = await this.api.request<unknown>(
         this.path,
         "GET",
         undefined,
@@ -315,10 +316,11 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         operation.signal,
       );
       if (!operation.current() || context !== this.context) return;
-      if (!validDeletionPlan(response.data, this.resource["@id"]))
+      const parsed = parseDeletionPlan(response.data, this.resource["@id"]);
+      if (!parsed)
         throw new Error(this.i18n.t("FolderDeletion.InventoryUnavailable"));
       this.preparedContext = context;
-      this.plan.set(response.data);
+      this.plan.set(parsed);
       operation.finish();
     } catch (e) {
       if (operation.current() && context === this.context) {
@@ -375,7 +377,8 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       await this.confirmSelection();
       return;
     }
-    if (!validDeletionPlan(plan, this.resource["@id"])) {
+    const checked = parseDeletionPlan(plan, this.resource["@id"]);
+    if (!checked) {
       this.clearPlan();
       this.error.set(this.i18n.t("FolderDeletion.InventoryUnavailable"));
       return;
@@ -388,30 +391,31 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     this.deleting.set(true);
     this.error.set("");
     try {
-      const response = await this.api.request<DeletionOutcome>(
+      const response = await this.api.request<unknown>(
         this.path,
         "POST",
-        { token: plan.token },
+        { token: checked.token },
       );
       if (!operation.current()) return;
-      if (!validDeletionOutcome(response.data, plan))
+      const outcome = parseDeletionOutcome(response.data, checked);
+      if (!outcome)
         throw new Error(this.i18n.t("FolderDeletion.Uncertain"));
       operation.finish();
-      if (response.data.status === "completed") {
+      if (outcome.status === "completed") {
         // Close before notifying the parent: success must never render the stopped outcome.
         this.dialog.nativeElement.close();
-        this.saved.emit([this.resource["@id"], ...itemIds(plan)]);
+        this.saved.emit([this.resource["@id"], ...itemIds(checked)]);
         return;
       }
       this.clearPlan();
       const counts = { ...this.confirmedCounts() };
       for (const type of this.resourceTypes)
-        counts[type.value] += response.data.deleted[type.value];
+        counts[type.value] += outcome.deleted[type.value];
       this.confirmedCounts.set(counts);
-      this.outcome.set({ ...response.data, deleted: counts });
+      this.outcome.set({ ...outcome, deleted: counts });
       // Some of the plan's items may be gone. Un-cutting one that survived is harmless, and a cut
       // item that was deleted must not stay cut.
-      this.changed.emit([this.resource["@id"], ...itemIds(plan)]);
+      this.changed.emit([this.resource["@id"], ...itemIds(checked)]);
     } catch (e) {
       if (!operation.current()) return;
       operation.fail(e);

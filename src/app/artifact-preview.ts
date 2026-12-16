@@ -33,6 +33,7 @@ import { Icon } from "./icon";
 import {
   Resource,
   collections,
+  resourceIcon,
   statusLanguage,
   statusText,
   title,
@@ -101,7 +102,7 @@ export function previewElement(element: CeeJsonObject): CeeJsonObject {
             [cedarTooltip]="
               'ResourceTypes.' + resource.resourceType | translate
             "
-            ><cedar-icon [name]="resource.resourceType"
+            ><cedar-icon [name]="resourceIcon(resource.resourceType)"
           /></span>
           <!-- Each hidden space keeps two facts apart when the dot between them is not read. -->
           <span class="preview-release"
@@ -204,6 +205,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
   get statusLanguage() {
     return statusLanguage(this.resource, this.i18n);
   }
+  readonly resourceIcon = resourceIcon;
   /** When the preview opened; the heading gives its date relative to this, as the tile does. */
   readonly now = Date.now();
   private fail = (message = "Preview.Unavailable") => {
@@ -231,7 +233,11 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     this.timer = setTimeout(this.fail, 30000);
     const loadOperation = this.state.begin("load");
     try {
-      if (this.resource.resourceType === "folder") throw new Error();
+      if (
+        this.resource.resourceType === "folder" ||
+        this.resource.resourceType === "value-constraint"
+      )
+        throw new Error();
       const [reply, config] = await Promise.all([
         this.api.request<CeeJsonObject>(
           "/" +

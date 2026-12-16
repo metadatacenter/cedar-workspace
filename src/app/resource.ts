@@ -4,7 +4,7 @@ import { applyListingFilters } from "./listing-filters";
 import type { I18n } from "./i18n";
 import { serverLanguage } from "./server-text";
 export type ResourceType =
-  "folder" | "template" | "element" | "field" | "instance";
+  "folder" | "template" | "element" | "field" | "instance" | "value-constraint";
 export interface Resource {
   "@id": string;
   resourceType: ResourceType;
@@ -95,13 +95,26 @@ export const collections: Record<ResourceType, string> = {
   element: "template-elements",
   field: "template-fields",
   instance: "template-instances",
+  "value-constraint": "value-constraints",
 };
+export const resourceIcons: Record<ResourceType, string> = {
+  folder: "artifact-folder",
+  template: "artifact-template",
+  element: "artifact-element",
+  field: "artifact-field",
+  instance: "artifact-instance",
+  "value-constraint": "tuning",
+};
+export const resourceIcon = (type: ResourceType): string => resourceIcons[type];
 // A resource's name, or the word the screen shows for one that has none, in the page's language.
 export const title = (r: Resource, untitled: string) =>
   r["schema:name"] || r.name || untitled;
-// Templates, elements and fields have versions; instances and folders do not.
+// Templates, elements, fields and value constraints have versions; instances and folders do not.
 export const versioned = (r: Resource) =>
-  r.resourceType === "template" || r.resourceType === "element" || r.resourceType === "field";
+  r.resourceType === "template" ||
+  r.resourceType === "element" ||
+  r.resourceType === "field" ||
+  r.resourceType === "value-constraint";
 const titleCase = new TitleCasePipe();
 // A version's publication status, translated when Workspace knows it.
 export function statusText(r: Resource, i18n: Pick<I18n, "known">): string {
@@ -123,7 +136,9 @@ export const inOpenView = (r: Resource) => !!r.isOpen || openThroughAFolder(r);
 // Whether a link to OpenView is offered: the deployment runs OpenView and serves the
 // resource there. The row, the menu and the Info panel all ask this one question.
 export const offeredInOpenView = (r: Resource) =>
-  window.makeOpenEnabled !== false && inOpenView(r);
+  r.resourceType !== "value-constraint" &&
+  window.makeOpenEnabled !== false &&
+  inOpenView(r);
 // The open folders above a resource, outermost first, once its path is known. It
 // stays in OpenView, whatever its own flag says, until each of them is made not open.
 export const openFoldersAbove = (r: Resource): Resource[] | undefined =>
@@ -197,6 +212,7 @@ export function resourceLink(
   returnTo: string,
   populate = false,
 ): string {
+  if (r.resourceType === "value-constraint") return "";
   if (r.resourceType === "folder")
     return "/dashboard?folderId=" + encodeURIComponent(resourceSelector(r["@id"]));
   const instance = r.resourceType === "instance" || populate;

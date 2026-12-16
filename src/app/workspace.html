@@ -357,7 +357,7 @@
     @if(right()){ @if(selected();as r){
     <!-- The panel's icon links have the same names for every artifact, so the name here describes each. -->
     <h2>
-      <cedar-icon [name]="r.resourceType" /><span id="information-name"
+      <cedar-icon [name]="resourceIcon(r.resourceType)" /><span id="information-name"
         >{{title(r)}}</span
       >
     </h2>
@@ -464,7 +464,11 @@
       </div>
       <div class="detail-with-copy">
         @if(derived.activeUserCanRead !== false){
-        <a [href]="link(derived)">{{title(derived)}}</a>
+        @if(link(derived); as href){
+        <a [href]="href">{{title(derived)}}</a>
+        } @else {
+        <span>{{title(derived)}}</span>
+        }
         } @else {
         <span>{{'Dashboard.UnreadableSource' | translate}}</span>
         } @if(previewable(derived)){
@@ -503,7 +507,11 @@
       <div class="detail-with-copy">
         <!-- The server names only a template the user may read; it reduces any other to its identifier. -->
         @if(based.activeUserCanRead !== false){
-        <a [href]="link(based)">{{title(based)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: based }" /></a>
+        @if(link(based); as href){
+        <a [href]="href">{{title(based)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: based }" /></a>
+        } @else {
+        <span>{{title(based)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: based }" /></span>
+        }
         } @else {
         <span>{{'Dashboard.UnreadableTemplate' | translate}}</span>
         } @if(previewable(based)){
@@ -580,7 +588,11 @@
         {{'Dashboard.Identifier' | translate}}
       </div>
       <div class="detail-with-copy">
-        <a [href]="link(r)">{{r['@id']}}</a>
+        @if(link(r); as href){
+        <a [href]="href">{{r['@id']}}</a>
+        } @else {
+        <span>{{r['@id']}}</span>
+        }
         @if(r.resourceType === 'folder'){
         <a
           class="detail-action"
@@ -669,7 +681,11 @@
         </div>
         <div class="detail-with-copy">
           @if(latest.activeUserCanRead !== false){
-          <a [href]="link(latest)">{{title(latest)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: latest }" /></a>
+          @if(link(latest); as href){
+          <a [href]="href">{{title(latest)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: latest }" /></a>
+          } @else {
+          <span>{{title(latest)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: latest }" /></span>
+          }
           } @else {
           <span
             >{{'Dashboard.UnreadableVersion' | translate}}<ng-container *ngTemplateOutlet="release; context: { $implicit: latest }" /></span
@@ -699,7 +715,11 @@
         </div>
         <div class="detail-with-copy">
           @if(next.activeUserCanRead !== false){
-          <a [href]="link(next)">{{title(next)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: next }" /></a>
+          @if(link(next); as href){
+          <a [href]="href">{{title(next)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: next }" /></a>
+          } @else {
+          <span>{{title(next)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: next }" /></span>
+          }
           } @else {
           <span
             >{{'Dashboard.UnreadableVersion' | translate}}<ng-container *ngTemplateOutlet="release; context: { $implicit: next }" /></span
@@ -731,7 +751,11 @@
           @for(v of previous;track v['@id']){
           <div class="detail-with-copy">
             @if(v.activeUserCanRead !== false){
-            <a [href]="link(v)">{{title(v)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: v }" /></a>
+            @if(link(v); as href){
+            <a [href]="href">{{title(v)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: v }" /></a>
+            } @else {
+            <span>{{title(v)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: v }" /></span>
+            }
             } @else {
             <span
               >{{'Dashboard.UnreadableVersion' | translate}}<ng-container *ngTemplateOutlet="release; context: { $implicit: v }" /></span

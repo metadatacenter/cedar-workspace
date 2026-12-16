@@ -57,7 +57,7 @@
   <div class="type-options">
     @for(type of types; track type.value) {
     <label>
-      <cedar-icon [name]="type.value === 'folder' ? 'folder' : 'artifact-' + type.value" />
+      <cedar-icon [name]="resourceIcon(type.value)" />
       <span>{{type.label | translate}}</span>
       <input type="checkbox" spellcheck="false"
         [checked]="draft().types.includes(type.value)"

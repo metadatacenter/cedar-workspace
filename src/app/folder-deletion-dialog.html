@@ -41,7 +41,7 @@
     >
       @for(item of selectedNames; track item.resource['@id']) {
       <li class="resource-dialog-resource">
-        <cedar-icon [name]="item.resource.resourceType" />{{ item.name }}
+        <cedar-icon [name]="resourceIcon(item.resource.resourceType)" />{{ item.name }}
       </li>
       }
     </ul>
@@ -61,7 +61,7 @@
     @if(simpleConfirmation) {
     <p>
       {{ result.deleted.template + result.deleted.element + result.deleted.field
-      + result.deleted.instance }}
+      + result.deleted.instance + result.deleted['value-constraint'] }}
     </p>
     } @else {
     <ul class="deletion-counts">
@@ -152,7 +152,7 @@
             <tr>
               <td>
                 <span class="inventory-name">
-                  <cedar-icon [name]="row.item.type" size="small" />
+                  <cedar-icon [name]="resourceIcon(row.item.type)" size="small" />
                   <span>{{ row.name }}</span>
                 </span>
               </td>

@@ -70,6 +70,7 @@ import {
   offeredInOpenView,
   versioned,
   listingPath,
+  resourceIcon,
   resourceLink,
   collections,
   statusText,
@@ -191,6 +192,7 @@ export class Workspace {
   private titles = inject(PageTitles);
   readonly title = (r: Resource) => title(r, this.i18n.t("Common.Untitled"));
   readonly can = can;
+  readonly resourceIcon = resourceIcon;
   readonly offeredInOpenView = offeredInOpenView;
   readonly versioned = versioned;
   readonly actions = (r: Resource) => actions(r, this.i18n);
@@ -1516,6 +1518,7 @@ export class Workspace {
     return (
       r.activeUserCanRead !== false &&
       r.resourceType !== "folder" &&
+      r.resourceType !== "value-constraint" &&
       Object.hasOwn(collections, r.resourceType)
     );
   }
@@ -1565,6 +1568,7 @@ export class Workspace {
     if (!this.actions(r).find((a) => a.id === id)?.enabled) return;
     try {
       if (id === "open" || id === "populate") {
+        if (r.resourceType === "value-constraint") return;
         if (r.resourceType === "folder")
           void this.router.navigate(["/dashboard"], {
             queryParams: this.navigationQuery({ folderId: resourceSelector(r["@id"]) }),
@@ -1573,6 +1577,7 @@ export class Workspace {
         return;
       }
       if (id === "openview") {
+        if (r.resourceType === "value-constraint") return;
         window.open(this.openView(r), "_blank", "noopener,noreferrer");
         return;
       }

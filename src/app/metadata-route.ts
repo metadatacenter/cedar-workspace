@@ -10,17 +10,20 @@ export const metadataRoute: UrlMatcher = (segments) => {
     segments.length < 3
   )
     return null;
+  const rawId = segments
+    .slice(2)
+    .map((s) => s.path)
+    .join("/");
+  let decodedId = rawId;
+  try {
+    decodedId = decodeURIComponent(rawId);
+  } catch {}
+  if (/(?:^|\/)value-constraints\//i.test(decodedId)) return null;
   return {
     consumed: segments,
     posParams: {
       mode,
-      id: new UrlSegment(
-        segments
-          .slice(2)
-          .map((s) => s.path)
-          .join("/"),
-        {},
-      ),
+      id: new UrlSegment(rawId, {}),
     },
   };
 };

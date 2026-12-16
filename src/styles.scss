@@ -877,7 +877,8 @@ th:last-child {
 td:first-child {
   white-space: nowrap;
 }
-td:first-child a {
+td:first-child a,
+.table-scroll:not(.explorer-grid) td:first-child .explorer-name {
   display: inline-block;
   max-width: calc(100% - 28px);
   white-space: nowrap;
