@@ -66,11 +66,13 @@
     } @else {
     <ul class="deletion-counts">
       @for(type of resourceTypes; track type.value) {
+      @if(type.value !== 'value-constraint' || result.deleted[type.value] > 0) {
       <li>
         <strong
           >{{ 'FolderDeletion.CountLabels.' + type.value | translate }}</strong
         >: {{ result.deleted[type.value] }}
       </li>
+      }
       }
     </ul>
     } } @if(plan(); as inventory) { @if(!simpleConfirmation) {
@@ -89,11 +91,13 @@
       [attr.aria-label]="'FolderDeletion.Counts' | translate"
     >
       @for(type of artifactTypes; track type.value) {
+      @if(type.value !== 'value-constraint' || inventory.counts[type.value] > 0) {
       <li>
         <strong
           >{{ 'FolderDeletion.CountLabels.' + type.value | translate }}</strong
         >: {{ inventory.counts[type.value] }}
       </li>
+      }
       }
       <li>
         <strong

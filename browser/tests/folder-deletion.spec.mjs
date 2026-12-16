@@ -28,6 +28,15 @@ test('recursive delete inventories every type and sends only the confirmed token
   await expect(dialog).not.toBeVisible();
   expect(submitted).toEqual({token: deletionPlan.token});
 });
+test('the delete inventory reports value constraints when present', async ({page, api}) => {
+  const plan = structuredClone(deletionPlan);
+  plan.counts['value-constraint'] = 1;
+  plan.items.push({...plan.items.find(item => item.type === 'field'), id: 'vc', name: 'Specimen identifier', type: 'value-constraint'});
+  const dialog = await openFolderDeletion(page, plan);
+  await expect(dialog.locator('.deletion-counts li').filter({hasText: 'Value constraints'})).toHaveText('Value constraints: 1');
+  await dialog.getByText('View complete inventory', {exact: true}).click();
+  await expect(dialog.getByText('Specimen identifier', {exact: true})).toBeVisible();
+});
 test('an empty folder has zero subfolders and no inventory explanation', async ({page, api}) => {
   const plan = structuredClone(deletionPlan);
   plan.counts = {folder: 1, template: 0, element: 0, field: 0, instance: 0};

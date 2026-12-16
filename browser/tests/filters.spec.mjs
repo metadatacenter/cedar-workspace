@@ -27,13 +27,14 @@ test("Type applies multiple selections, cancels drafts, clears independently and
   await expect(type).toHaveAccessibleName("Type");
   await type.click();
   const popup = page.getByRole("dialog", { name: "Filter by type" });
-  await expect(popup.getByRole("checkbox")).toHaveCount(5);
+  await expect(popup.getByRole("checkbox")).toHaveCount(6);
   for (const [index, name] of [
     "Folder",
     "Template",
     "Element",
     "Field",
     "Instance",
+    "Value constraint",
   ].entries()) {
     await expect(popup.getByRole("checkbox").nth(index)).toHaveAccessibleName(
       name,
