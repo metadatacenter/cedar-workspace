@@ -446,12 +446,6 @@ describe("Modern metadata host", () => {
         return { data: structuredClone(stored), etag: '"saved"' };
       return original(path, method, body);
     });
-    Object.assign(cee, {
-      captureDraft: () => ({
-        format: "cedar-cee-draft", version: 1, template,
-        metadata: structuredClone(cee.currentMetadata), drafts: [],
-      }),
-    });
     cee.currentMetadata["schema:description"] = "";
     await host.ngAfterViewInit();
     await host.save();
@@ -489,12 +483,6 @@ describe("Modern metadata host", () => {
         return reply;
       });
       cee.currentMetadata["schema:description"] = "";
-      Object.assign(cee, {
-        captureDraft: () => ({
-          format: "cedar-cee-draft", version: 1, template,
-          metadata: structuredClone(cee.currentMetadata), drafts: [],
-        }),
-      });
       await edit();
       await host.save();
       const submitted = jsonObject(defined(api.request.mock.lastCall, "save")[2], "submitted instance");

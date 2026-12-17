@@ -109,15 +109,13 @@ describe("Logout", () => {
           }),
     );
   }
-  it("keeps the drafts and dialog actions the tab kept, for the account that made them", async () => {
+  it("keeps the dialog actions the tab kept, for the account that made them", async () => {
     const { api } = setup();
-    sessionStorage.setItem("cedar.metadata.draft:[\"a\"]", "{}");
     sessionStorage.setItem("cedar.action.journal:[\"b\"]", "{}");
     try {
       await api.logout();
       expect(Object.keys(sessionStorage).sort()).toEqual([
         "cedar.action.journal:[\"b\"]",
-        "cedar.metadata.draft:[\"a\"]",
       ]);
     } finally {
       sessionStorage.clear();

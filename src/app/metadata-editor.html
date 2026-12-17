@@ -118,31 +118,8 @@
   }
   <div class="metadata-scroll" cedarRevealFocus>
     <div class="metadata-content">
-  <cedar-status [text]="recoveryDraft() ? ('Metadata.DraftAvailable' | translate) : ''" />
   <cedar-status [text]="revealNotice()" />
-  @if(draftStorageError()) {
-  <p role="alert" class="alert">
-    {{'Metadata.DraftStorageFailed' | translate}}
-  </p>
-  } @if(recoveryDraft()) {
-  <p class="alert">
-    {{'Metadata.DraftAvailable' | translate}}
-    <button
-      type="button"
-      (click)="restoreRecovery()"
-      [disabled]="saving() || checkingSave() || !recoveryReady"
-    >
-      {{'Metadata.RestoreDraft' | translate}}
-    </button>
-    <button
-      type="button"
-      (click)="discardRecovery()"
-      [disabled]="saving() || checkingSave()"
-    >
-      {{'Metadata.DiscardDraft' | translate}}
-    </button>
-  </p>
-  } @if(error()){
+  @if(error()){
   <p role="alert" class="alert">
     <span [attr.lang]="error() | serverLanguage">{{error()}}</span> @if(canRecheckOpeningAccess) {
     <button
