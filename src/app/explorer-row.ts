@@ -401,11 +401,7 @@ export class ExplorerRow {
   readonly menuAction = output<string>();
 
   readonly isFolder = computed(() => this.resource().resourceType === "folder");
-  readonly canPreview = computed(
-    () =>
-      this.resource().resourceType !== "folder" &&
-      this.resource().resourceType !== "value-constraint",
-  );
+  readonly canPreview = computed(() => this.resource().resourceType !== "folder");
   readonly iconName = computed(() => resourceIcon(this.resource().resourceType));
   readonly isSchema = computed(() => versioned(this.resource()));
   readonly typeLabel = computed(

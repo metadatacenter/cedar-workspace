@@ -464,7 +464,7 @@
       @if(r.resourceType==='value-constraint' && vcDetails(); as vc){
       <dt>{{'Dashboard.Datatype' | translate}}</dt>
       <dd>
-        <code>{{vc.datatype}}</code>@if(vc.ruleSummary){ · {{vc.ruleSummary}}}
+        {{vc.datatype}}@if(vc.ruleSummary){ · {{vc.ruleSummary}}}
       </dd>
       }
     </dl>

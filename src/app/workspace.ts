@@ -1290,37 +1290,61 @@ export class Workspace {
     const vc = doc["_valueConstraints"];
     if (!vc || typeof vc !== "object" || Array.isArray(vc)) return null;
     const rules = vc as Record<string, unknown>;
-    const datatype = typeof rules["datatype"] === "string" ? rules["datatype"] : "";
-    if (!datatype) return null;
+    const rawDatatype = typeof rules["datatype"] === "string" ? rules["datatype"] : "";
+    if (!rawDatatype) return null;
+    const familyKey =
+      rawDatatype === "iri"
+        ? "iri"
+        : rawDatatype === "xsd:string"
+          ? "text"
+          : rawDatatype === "xsd:date" || rawDatatype === "xsd:time" || rawDatatype === "xsd:dateTime"
+            ? "temporal"
+            : rawDatatype === "xsd:duration"
+              ? "duration"
+              : rawDatatype === "xsd:boolean"
+                ? "boolean"
+                : "numeric";
+    const datatype = this.i18n.t(`Dashboard.ValueConstraintType.${familyKey}`);
     const parts: string[] = [];
-    if (datatype === "iri") {
-      const count =
-        (Array.isArray(rules["ontologies"]) ? rules["ontologies"].length : 0) +
-        (Array.isArray(rules["branches"]) ? rules["branches"].length : 0) +
-        (Array.isArray(rules["classes"]) ? rules["classes"].length : 0) +
-        (Array.isArray(rules["valueSets"]) ? rules["valueSets"].length : 0);
+    if (rawDatatype === "iri") {
+      const count = Array.isArray(rules["values"])
+        ? rules["values"].length
+        : (Array.isArray(rules["ontologies"]) ? rules["ontologies"].length : 0) +
+          (Array.isArray(rules["branches"]) ? rules["branches"].length : 0) +
+          (Array.isArray(rules["classes"]) ? rules["classes"].length : 0) +
+          (Array.isArray(rules["valueSets"]) ? rules["valueSets"].length : 0);
       if (count > 0) parts.push(this.i18n.counted("Dashboard.ControlledTermSources", count));
-    } else if (datatype === "xsd:string") {
+    } else if (rawDatatype === "xsd:string") {
       if (rules["minLength"] != null || rules["maxLength"] != null) {
         parts.push(`${rules["minLength"] ?? 0}–${rules["maxLength"] ?? "∞"}`);
       }
       if (typeof rules["regex"] === "string" && rules["regex"]) {
         parts.push(this.i18n.t("Dashboard.RulePattern"));
       }
-    } else if (datatype === "xsd:date" || datatype === "xsd:time" || datatype === "xsd:dateTime") {
-      if (typeof rules["temporalGranularity"] === "string") parts.push(rules["temporalGranularity"]);
+    } else if (rawDatatype === "xsd:date" || rawDatatype === "xsd:time" || rawDatatype === "xsd:dateTime") {
+      const gran =
+        typeof rules["granularity"] === "string"
+          ? rules["granularity"]
+          : typeof rules["temporalGranularity"] === "string"
+            ? rules["temporalGranularity"]
+            : "";
+      if (gran) parts.push(gran);
       if (rules["timezoneEnabled"] === true) parts.push(this.i18n.t("Dashboard.RuleTimezone"));
-    } else if (datatype === "xsd:duration") {
+    } else if (rawDatatype === "xsd:duration") {
       if (rules["minValue"] != null || rules["maxValue"] != null) {
         parts.push(`${rules["minValue"] ?? "…"}–${rules["maxValue"] ?? "…"}`);
       }
-    } else if (datatype !== "xsd:boolean") {
+    } else if (rawDatatype !== "xsd:boolean") {
       if (rules["minValue"] != null || rules["maxValue"] != null) {
         parts.push(`${rules["minValue"] ?? "−∞"}–${rules["maxValue"] ?? "∞"}`);
       }
-      if (typeof rules["unitOfMeasure"] === "string" && rules["unitOfMeasure"]) {
-        parts.push(rules["unitOfMeasure"]);
-      }
+      const unit =
+        typeof rules["unit"] === "string" && rules["unit"]
+          ? rules["unit"]
+          : typeof rules["unitOfMeasure"] === "string" && rules["unitOfMeasure"]
+            ? rules["unitOfMeasure"]
+            : "";
+      if (unit) parts.push(unit);
     }
     return { datatype, ruleSummary: parts.join(" · ") };
   }
@@ -1617,7 +1641,6 @@ export class Workspace {
     return (
       r.activeUserCanRead !== false &&
       r.resourceType !== "folder" &&
-      r.resourceType !== "value-constraint" &&
       Object.hasOwn(collections, r.resourceType)
     );
   }

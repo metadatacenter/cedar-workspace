@@ -1,6 +1,8 @@
 import { TestBed } from "@angular/core/testing";
 import { provideRouter, Router } from "@angular/router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CedarReaders } from "cedar-model-typescript-library";
+import { previewValueConstraint } from "./artifact-preview";
 import { Backend, HttpError } from "./backend.service";
 import { writeRequiresRecovery } from "./write-failure";
 import { I18n, provideWorkspaceTranslations } from "./i18n";
@@ -268,8 +270,8 @@ describe("Value constraint Workspace display support", () => {
     expect(vcGridRow.querySelector(".explorer-release")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
       "1.2.2 · Published",
     );
-    // No preview or populate controls on value-constraint rows; open value-constraint carries OpenView link.
-    expect(vcGridRow.querySelector(".explorer-preview")).toBeNull();
+    // Value-constraint rows offer preview (eyeball) but no populate; open value-constraint carries OpenView link.
+    expect(vcGridRow.querySelector(".explorer-preview")).not.toBeNull();
     expect(vcGridRow.querySelector('a[href^="https://openview.example/"]')).toBeNull();
     expect(vcGridRow.querySelector(".explorer-populate")).toBeNull();
 
@@ -299,7 +301,7 @@ describe("Value constraint Workspace display support", () => {
     expect(vcListRow.querySelectorAll("td")[2]?.textContent?.replace(/\s+/g, " ").trim()).toBe(
       "1.2.2 · Published",
     );
-    expect(vcListRow.querySelector("[data-preview-id]")).toBeNull();
+    expect(vcListRow.querySelector("[data-preview-id]")).not.toBeNull();
 
     const templateListRow = defined(
       listRows.find((row) => row.dataset["resourceId"] === sampleTemplate["@id"]),
@@ -356,7 +358,7 @@ describe("Value constraint Workspace display support", () => {
     );
     expect(identifierSection.textContent).toContain(specimenConstraint["@id"]);
     expect(identifierSection.querySelector('[aria-label="Copy identifier"]')).not.toBeNull();
-    expect(identifierSection.querySelector('[aria-label^="Preview "]')).toBeNull();
+    expect(identifierSection.querySelector('[aria-label^="Preview "]')).not.toBeNull();
     expect(
       el.querySelector('.open-view a[href^="https://openview.example/value-constraints/"]'),
     ).not.toBeNull();
@@ -371,7 +373,7 @@ describe("Value constraint Workspace display support", () => {
     expect(prevSection.querySelector("a")?.getAttribute("href")).toContain(
       "https://designer.example/value-constraints/edit/",
     );
-    expect(prevSection.querySelector('[aria-label^="Preview "]')).toBeNull();
+    expect(prevSection.querySelector('[aria-label^="Preview "]')).not.toBeNull();
     expect(prevSection.textContent).toContain("Specimen identifier");
     expect(prevSection.textContent).toContain("1.0.0");
 
@@ -454,7 +456,7 @@ describe("Value constraint Workspace display support", () => {
     await vi.waitFor(() => expect(fixture.componentInstance.vcReferences()).not.toBeNull());
     fixture.detectChanges();
     const infoText = el.querySelector(".information")?.textContent ?? "";
-    expect(infoText).toContain("xsd:string");
+    expect(infoText).toContain("Text");
     expect(infoText).toContain("3–16");
     expect(infoText).toContain("Used by 3 schemas");
     expect(infoText).toContain("+ 1 restricted schema");
@@ -553,5 +555,105 @@ describe("Value constraint Workspace display support", () => {
       ),
     ).toBe(false);
     expect(writeRequiresRecovery(new HttpError(403, "Forbidden", "noWriteAccess"))).toBe(true);
+  });
+
+  it("projects all six ValueConstraint families into strict-readable TemplateField previews", () => {
+    const reader = CedarReaders.json().getStrict().getTemplateFieldReader();
+    const cases: Record<string, unknown>[] = [
+      {
+        "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+        "schema:name": "CT1",
+        "schema:description": "",
+        "pav:createdOn": "2026-12-17T13:34:07-08:00",
+        "pav:createdBy": "https://metadatacenter.org/users/u1",
+        "pav:lastUpdatedOn": "2026-12-17T13:34:07-08:00",
+        "oslc:modifiedBy": "https://metadatacenter.org/users/u1",
+        "pav:version": "0.0.1",
+        "bibo:status": "bibo:draft",
+        "schema:schemaVersion": "1.7.0",
+        _valueConstraints: {
+          datatype: "iri",
+          values: [
+            {
+              type: "class",
+              sourceSystem: "bioportal",
+              sourceAcronym: "MESH",
+              sourceIri: "http://purl.bioontology.org/ontology/MESH",
+              termIri: "http://purl.bioontology.org/ontology/MESH/D004194",
+              termType: "class",
+              termLabel: "Disease",
+              links: {
+                landingPage: "https://bioportal.bioontology.org/ontologies/MESH?p=classes&conceptid=http%3A%2F%2Fpurl.bioontology.org%2Fontology%2FMESH%2FD004194",
+                icon: "https://terminology.metadatacenter.orgx/resources/icons/bioportal.png",
+              },
+            },
+            {
+              type: "branch",
+              sourceSystem: "bioportal",
+              sourceAcronym: "DOID",
+              sourceName: "Human Disease Ontology",
+              termBaseIri: "http://purl.obolibrary.org/obo/DOID_4",
+              termBaseLabel: "disease",
+              termMaxDepth: 0,
+            },
+            {
+              type: "ontology",
+              sourceSystem: "bioportal",
+              sourceAcronym: "DOID",
+              sourceName: "Human Disease Ontology",
+              sourceUri: "https://data.bioontology.org/ontologies/DOID",
+              exclusions: ["http://purl.obolibrary.org/obo/DOID_4"],
+            },
+          ],
+        },
+      },
+      {
+        "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+        "schema:name": "Text VC",
+        "schema:description": "desc",
+        _valueConstraints: { datatype: "xsd:string", minLength: 2, maxLength: 10, regex: "^[A-Z]+$" },
+      },
+      {
+        "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+        "schema:name": "Num VC",
+        "schema:description": "",
+        _valueConstraints: { datatype: "xsd:decimal", minValue: 0, maxValue: 100, decimalPlaces: 2, unit: "mg" },
+      },
+      {
+        "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+        "schema:name": "Date VC",
+        "schema:description": "",
+        _valueConstraints: { datatype: "xsd:date" },
+      },
+      {
+        "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+        "schema:name": "DateTime VC",
+        "schema:description": "",
+        _valueConstraints: { datatype: "xsd:dateTime", granularity: "minute", timezoneEnabled: true },
+      },
+      {
+        "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+        "schema:name": "Dur VC",
+        "schema:description": "",
+        _valueConstraints: {
+          datatype: "xsd:duration",
+          coarsestGranularity: "year",
+          finestGranularity: "day",
+          minValue: "P1D",
+          maxValue: "P1Y",
+        },
+      },
+      {
+        "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+        "schema:name": "Bool VC",
+        "schema:description": "",
+        _valueConstraints: { datatype: "xsd:boolean" },
+      },
+    ];
+    for (const vc of cases) {
+      const projected = previewValueConstraint(vc as never);
+      const parsed = reader.readFromObject(projected as never);
+      expect(parsed.field.schema_name).toBe(vc["schema:name"]);
+    }
   });
 });

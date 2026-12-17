@@ -232,6 +232,14 @@
     "EveryoneCanView": "Everyone can view",
     "EveryoneCanEdit": "Everyone can edit",
     "Datatype": "Value constraint type",
+    "ValueConstraintType": {
+      "iri": "Controlled term",
+      "text": "Text",
+      "numeric": "Numeric",
+      "temporal": "Temporal",
+      "duration": "Duration",
+      "boolean": "Boolean"
+    },
     "UsedBy": "Used by",
     "UsedByCount": "Used by {{count}} schemas",
     "UsedByCountOne": "Used by {{count}} schema",

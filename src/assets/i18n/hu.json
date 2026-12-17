@@ -232,6 +232,14 @@
     "EveryoneCanView": "Mindenki megtekintheti",
     "EveryoneCanEdit": "Mindenki szerkesztheti",
     "Datatype": "Értékmegkötés típusa",
+    "ValueConstraintType": {
+      "iri": "Ellenőrzött fogalom",
+      "text": "Szöveg",
+      "numeric": "Szám",
+      "temporal": "Időadat",
+      "duration": "Időtartam",
+      "boolean": "Logikai"
+    },
     "UsedBy": "Felhasználva",
     "UsedByCount": "{{count}} sémában használva",
     "UsedByCountOne": "{{count}} sémában használva",
