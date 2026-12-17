@@ -405,6 +405,8 @@ describe("selection deletion rules", () => {
         protectedFolder: false,
         instancesInside: 0,
         instancesOutside: 0,
+        instancesOutsideRestricted: 0,
+        accessibleOutsideInstances: [],
       },
     ]);
     // The inventory combines separate plans; only each folder's own plan carries a token.
@@ -529,5 +531,43 @@ describe("selection deletion rules", () => {
     await expect(
       service.execute(defined(prepared.roots[0], "folder root")),
     ).rejects.toThrow(TestBed.inject(I18n).t("SelectionDeletion.Uncertain"));
+  });
+
+  it("enriches blocked selected templates with permission-scoped references when available", async () => {
+    const tpl = { ...resource("t", "template"), numberOfInstances: 3 };
+    const { service, request } = setup();
+    request.mockImplementation(async (path: string) => {
+      if (path === "/t/references") {
+        return {
+          data: {
+            totalCount: 3,
+            restrictedCount: 1,
+            instances: [
+              {
+                id: "inst-1",
+                name: "Visible record",
+                parentId: "folder-other",
+                parentName: "Other folder",
+              },
+              {
+                id: "inst-2",
+                name: "Shared record",
+                parentId: null,
+                parentName: null,
+              },
+            ],
+          },
+        };
+      }
+      return { data: undefined };
+    });
+    const prepared = await service.prepare([tpl]);
+    expect(prepared.inventory.allowed).toBe(false);
+    expect(prepared.inventory.instancesOutside).toBe(3);
+    expect(prepared.inventory.instancesOutsideRestricted).toBe(1);
+    const tplItem = defined(prepared.inventory.items[0], "template item");
+    expect(tplItem.instancesOutsideRestricted).toBe(1);
+    expect(tplItem.accessibleOutsideInstances).toHaveLength(2);
+    expect(tplItem.accessibleOutsideInstances?.[0]?.name).toBe("Visible record");
   });
 });

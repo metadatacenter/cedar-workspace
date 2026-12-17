@@ -1,5 +1,10 @@
 import { nonempty, record } from "./access-validation";
-import type { DeletionItem, DeletionPlan, DeletionOutcome } from "./folder-deletion-dialog";
+import type {
+  DeletionItem,
+  DeletionPlan,
+  DeletionOutcome,
+  OutsideInstance,
+} from "./folder-deletion-dialog";
 import { collections, ResourceType } from "./resource";
 
 const types = Object.keys(collections) as ResourceType[];
@@ -11,6 +16,26 @@ const counts = (value: unknown): value is Record<ResourceType, number> =>
   types.every((type) => Object.hasOwn(value, type) && count(value[type]));
 const total = (value: Record<ResourceType, number>) =>
   types.reduce((sum, type) => sum + value[type], 0);
+
+export function validOutsideInstance(value: unknown): value is OutsideInstance {
+  if (!record(value) || !nonempty(value.id) || typeof value.name !== "string")
+    return false;
+  if (value.parentId === null) return value.parentName === null;
+  return nonempty(value.parentId) && typeof value.parentName === "string";
+}
+
+function validOutsideInstances(
+  value: unknown,
+  maxAccessible: number,
+): value is OutsideInstance[] {
+  if (!Array.isArray(value) || value.length > maxAccessible) return false;
+  const seen = new Set<string>();
+  for (const entry of value) {
+    if (!validOutsideInstance(entry) || seen.has(entry.id)) return false;
+    seen.add(entry.id);
+  }
+  return true;
+}
 
 /** Validate the server's complete, potentially redacted inventory before asking for consent. */
 function completePlan(
@@ -43,6 +68,7 @@ function completePlan(
   let templatesWithInstances = 0;
   let templatesWithOutsideInstances = 0;
   let instancesOutside = 0;
+  let instancesOutsideRestricted = 0;
   for (const item of items) {
     if (
       !record(item) ||
@@ -56,8 +82,18 @@ function completePlan(
       typeof item.protectedFolder !== "boolean" ||
       !count(item.instancesInside) ||
       !count(item.instancesOutside) ||
+      !count(item.instancesOutsideRestricted) ||
+      item.instancesOutsideRestricted > item.instancesOutside ||
+      !validOutsideInstances(
+        item.accessibleOutsideInstances,
+        item.instancesOutside - item.instancesOutsideRestricted,
+      ) ||
       (item.type !== "template" &&
-        (item.instancesInside !== 0 || item.instancesOutside !== 0))
+        (item.instancesInside !== 0 ||
+          item.instancesOutside !== 0 ||
+          item.instancesOutsideRestricted !== 0 ||
+          item.accessibleOutsideInstances.length !== 0)) ||
+      (item.id === null && item.accessibleOutsideInstances.length !== 0)
     )
       return false;
     const itemType = item.type as ResourceType;
@@ -74,7 +110,12 @@ function completePlan(
     if (item.instancesInside + item.instancesOutside > 0) templatesWithInstances++;
     if (item.instancesOutside > 0) templatesWithOutsideInstances++;
     instancesOutside += item.instancesOutside;
-    if (!Number.isSafeInteger(instancesOutside)) return false;
+    instancesOutsideRestricted += item.instancesOutsideRestricted;
+    if (
+      !Number.isSafeInteger(instancesOutside) ||
+      !Number.isSafeInteger(instancesOutsideRestricted)
+    )
+      return false;
   }
   const start = ids.get(root);
   if (!start || start.type !== "folder" || start.parentId !== null)
@@ -105,6 +146,8 @@ function completePlan(
     value.templatesWithOutsideInstances === templatesWithOutsideInstances &&
     count(value.instancesOutside) &&
     value.instancesOutside === instancesOutside &&
+    count(value.instancesOutsideRestricted) &&
+    value.instancesOutsideRestricted === instancesOutsideRestricted &&
     value.allowed ===
       (restrictedItems === 0 &&
         protectedFolders === 0 &&
@@ -146,11 +189,46 @@ function withLegacyCount(value: unknown, key: "counts" | "deleted"): unknown {
   return { ...value, [key]: { ...inventory, "value-constraint": 0 } };
 }
 
+/** Older servers omitted outside-instance visibility fields. Fill defaults only when the
+ * entire response omits them, never masking a partial or malformed visibility report. */
+function withLegacyOutsideVisibility(value: unknown): unknown {
+  if (
+    !record(value) ||
+    Object.hasOwn(value, "instancesOutsideRestricted") ||
+    !Array.isArray(value.items)
+  )
+    return value;
+  if (
+    value.items.some(
+      (item) =>
+        record(item) &&
+        (Object.hasOwn(item, "instancesOutsideRestricted") ||
+          Object.hasOwn(item, "accessibleOutsideInstances")),
+    )
+  )
+    return value;
+  return {
+    ...value,
+    instancesOutsideRestricted: 0,
+    items: value.items.map((item) =>
+      record(item)
+        ? {
+            ...item,
+            instancesOutsideRestricted: 0,
+            accessibleOutsideInstances: [],
+          }
+        : item,
+    ),
+  };
+}
+
 export function parseDeletionPlan(
   value: unknown,
   root: string,
 ): DeletionPlan | null {
-  const candidate = withLegacyCount(value, "counts");
+  const candidate = withLegacyOutsideVisibility(
+    withLegacyCount(value, "counts"),
+  );
   return completePlan(candidate, root) ? candidate : null;
 }
 

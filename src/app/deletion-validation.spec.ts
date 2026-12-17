@@ -20,12 +20,14 @@ const item = (
   protectedFolder: false,
   instancesInside: 0,
   instancesOutside: 0,
+  instancesOutsideRestricted: 0,
+  accessibleOutsideInstances: [],
   ...overrides,
 });
 const root = item({ id: "root", parentId: null, depth: 0 });
 
 /** An item as the server sends it, before validation, when any field can hold a value of the wrong type. */
-type SentItem = Record<keyof DeletionItem, unknown>;
+type SentItem = { [K in keyof DeletionItem]: unknown };
 const counted = (
   type: unknown,
   counts: Record<ResourceType, number>,
@@ -40,6 +42,10 @@ function plan<Item extends SentItem>(
   const counts = emptyCounts();
   for (const i of items) if (counted(i.type, counts)) counts[i.type]++;
   const instancesOutside = items.reduce((n, i) => n + number(i.instancesOutside), 0);
+  const instancesOutsideRestricted = items.reduce(
+    (n, i) => n + number(i.instancesOutsideRestricted),
+    0,
+  );
   const restrictedItems = items.filter((i) => !i.deletable).length;
   const protectedFolders = items.filter((i) => i.protectedFolder).length;
   return {
@@ -56,6 +62,7 @@ function plan<Item extends SentItem>(
     templatesWithOutsideInstances: items.filter((i) => number(i.instancesOutside) > 0)
       .length,
     instancesOutside,
+    instancesOutsideRestricted,
     ...overrides,
   };
 }
@@ -514,5 +521,106 @@ describe("Legacy 5-count and current 6-count deletion compatibility", () => {
         ),
       ).toBeNull();
     }
+  });
+
+  it("validates outside-instance visibility fields and normalizes legacy plans", () => {
+    const visible = {
+      id: "inst-1",
+      name: "Visible metadata",
+      parentId: "other-folder",
+      parentName: "Other folder",
+    };
+    const shared = {
+      id: "inst-2",
+      name: "Shared metadata",
+      parentId: null,
+      parentName: null,
+    };
+    const tpl = item({
+      id: "t",
+      type: "template",
+      instancesOutside: 3,
+      instancesOutsideRestricted: 1,
+      accessibleOutsideInstances: [visible, shared],
+    });
+    expect(valid(plan([root, tpl]))).toBe(true);
+
+    // Rejects mismatched summary, restricted > total, too many accessible entries, or duplicates.
+    expect(valid(plan([root, tpl], { instancesOutsideRestricted: 0 }))).toBe(false);
+    expect(
+      valid(plan([root, item({ id: "t", type: "template", instancesOutside: 1, instancesOutsideRestricted: 2 })])),
+    ).toBe(false);
+    expect(
+      valid(
+        plan([
+          root,
+          item({
+            id: "t",
+            type: "template",
+            instancesOutside: 2,
+            instancesOutsideRestricted: 1,
+            accessibleOutsideInstances: [visible, shared],
+          }),
+        ]),
+      ),
+    ).toBe(false);
+    expect(
+      valid(
+        plan([
+          root,
+          item({
+            id: "t",
+            type: "template",
+            instancesOutside: 2,
+            instancesOutsideRestricted: 0,
+            accessibleOutsideInstances: [visible, visible],
+          }),
+        ]),
+      ),
+    ).toBe(false);
+    // Rejects parentName without parentId, or accessibleOutsideInstances on unreadable/non-templates.
+    expect(
+      valid(
+        plan([
+          root,
+          item({
+            id: "t",
+            type: "template",
+            instancesOutside: 1,
+            instancesOutsideRestricted: 0,
+            accessibleOutsideInstances: [{ ...shared, parentName: "Leaked" }],
+          }),
+        ]),
+      ),
+    ).toBe(false);
+    expect(
+      valid(
+        plan([
+          root,
+          item({
+            id: null,
+            name: null,
+            type: "template",
+            deletable: false,
+            instancesOutside: 1,
+            instancesOutsideRestricted: 0,
+            accessibleOutsideInstances: [visible],
+          }),
+        ]),
+      ),
+    ).toBe(false);
+
+    // Legacy plan omitting visibility fields everywhere normalizes cleanly.
+    const legacyRaw = {
+      ...plan([root, item({ id: "t", type: "template", instancesOutside: 2 })]),
+      items: [root, item({ id: "t", type: "template", instancesOutside: 2 })].map(
+        ({ instancesOutsideRestricted: _r, accessibleOutsideInstances: _a, ...rest }) => rest,
+      ),
+    };
+    delete (legacyRaw as Record<string, unknown>)["instancesOutsideRestricted"];
+    const parsed = parseDeletionPlan(legacyRaw, "root");
+    expect(parsed).not.toBeNull();
+    expect(parsed?.instancesOutsideRestricted).toBe(0);
+    expect(parsed?.items[1]?.accessibleOutsideInstances).toEqual([]);
   });
 });

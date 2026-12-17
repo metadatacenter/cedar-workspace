@@ -19,6 +19,8 @@ function inventory(depth = 1): DeletionPlan {
     protectedFolder: false,
     instancesInside: 0,
     instancesOutside: 0,
+    instancesOutsideRestricted: 0,
+    accessibleOutsideInstances: [],
   }));
   return {
     token: "confirmed-token",
@@ -30,6 +32,7 @@ function inventory(depth = 1): DeletionPlan {
     templatesWithInstances: 0,
     templatesWithOutsideInstances: 0,
     instancesOutside: 0,
+    instancesOutsideRestricted: 0,
   };
 }
 function setup(bulk = false) {

@@ -1,5 +1,9 @@
-import { parseDeletionOutcome, parseDeletionPlan } from "./deletion-validation";
-import { validAccessReport } from "./access-validation";
+import {
+  parseDeletionOutcome,
+  parseDeletionPlan,
+  validOutsideInstance,
+} from "./deletion-validation";
+import { record, validAccessReport } from "./access-validation";
 import { I18n } from "./i18n";
 import { Injectable, inject } from "@angular/core";
 import { Backend } from "./backend.service";
@@ -9,6 +13,7 @@ import type {
   DeletionItem,
   DeletionPlan,
   DeletionOutcome,
+  OutsideInstance,
 } from "./folder-deletion-dialog";
 
 export const emptyCounts = (): Record<ResourceType, number> => ({
@@ -135,6 +140,17 @@ export class SelectionDeletion {
         throw new Error(this.i18n.t("SelectionDeletion.InventoryUnavailable"));
       const deletable = can(report, "deleteResource");
       allowed &&= deletable && references === 0;
+      let restrictedReferences = 0;
+      let accessibleReferences: OutsideInstance[] = [];
+      if (resource.resourceType === "template" && references > 0) {
+        const inspected = await this.inspectTemplateReferences(
+          resource,
+          references,
+          signal,
+        );
+        restrictedReferences = inspected.restricted;
+        accessibleReferences = inspected.accessible;
+      }
       roots.push({
         resource: {
           ...resource,
@@ -154,6 +170,8 @@ export class SelectionDeletion {
         protectedFolder: false,
         instancesInside: 0,
         instancesOutside: references,
+        instancesOutsideRestricted: restrictedReferences,
+        accessibleOutsideInstances: accessibleReferences,
       });
     }
     const counts = emptyCounts();
@@ -174,8 +192,53 @@ export class SelectionDeletion {
           (i) => i.instancesOutside > 0,
         ).length,
         instancesOutside: items.reduce((n, i) => n + i.instancesOutside, 0),
+        instancesOutsideRestricted: items.reduce(
+          (n, i) => n + (i.instancesOutsideRestricted ?? 0),
+          0,
+        ),
       },
     };
+  }
+  /** Best-effort permission-scoped instance lookup for individually selected templates. */
+  private async inspectTemplateReferences(
+    resource: Resource,
+    expectedTotal: number,
+    signal?: AbortSignal,
+  ): Promise<{ restricted: number; accessible: OutsideInstance[] }> {
+    try {
+      const reply = await this.api.request<unknown>(
+        this.api.path(resource) + "/references",
+        "GET",
+        undefined,
+        undefined,
+        signal,
+      );
+      const data = reply?.data;
+      if (
+        !record(data) ||
+        !Number.isSafeInteger(data.totalCount) ||
+        !Number.isSafeInteger(data.restrictedCount) ||
+        (data.restrictedCount as number) < 0 ||
+        (data.restrictedCount as number) > (data.totalCount as number) ||
+        !Array.isArray(data.instances) ||
+        data.totalCount !== expectedTotal
+      )
+        return { restricted: 0, accessible: [] };
+      const restricted = data.restrictedCount as number;
+      const accessible: OutsideInstance[] = [];
+      const seen = new Set<string>();
+      for (const entry of data.instances) {
+        if (!validOutsideInstance(entry) || seen.has(entry.id))
+          return { restricted: 0, accessible: [] };
+        seen.add(entry.id);
+        accessible.push(entry);
+      }
+      if (accessible.length > expectedTotal - restricted)
+        return { restricted: 0, accessible: [] };
+      return { restricted, accessible };
+    } catch {
+      return { restricted: 0, accessible: [] };
+    }
   }
   async execute(root: DeletionRoot): Promise<DeletionOutcome> {
     if (root.plan) {

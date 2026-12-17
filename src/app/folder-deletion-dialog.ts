@@ -36,9 +36,21 @@ import { Backend, HttpError } from "./backend.service";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { Icon } from "./icon";
 import { I18n } from "./i18n";
-import { Resource, ResourceType, resourceIcon, title } from "./resource";
+import {
+  Resource,
+  ResourceType,
+  resourceIcon,
+  resourceLink,
+  title,
+} from "./resource";
 import { ServerLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
+export interface OutsideInstance {
+  id: string;
+  name: string;
+  parentId: string | null;
+  parentName: string | null;
+}
 export interface DeletionItem {
   id: string | null;
   name: string | null;
@@ -49,6 +61,8 @@ export interface DeletionItem {
   protectedFolder: boolean;
   instancesInside: number;
   instancesOutside: number;
+  instancesOutsideRestricted?: number;
+  accessibleOutsideInstances?: OutsideInstance[];
 }
 export interface DeletionPlan {
   token: string;
@@ -60,6 +74,7 @@ export interface DeletionPlan {
   templatesWithInstances: number;
   templatesWithOutsideInstances: number;
   instancesOutside: number;
+  instancesOutsideRestricted?: number;
 }
 /** The identifiers of the items a deletion plan deletes. */
 function itemIds(plan: DeletionPlan) {
@@ -149,6 +164,49 @@ export interface DeletionOutcome {
         cursor: pointer;
         color: var(--cedar-color-primary);
       }
+      .outside-instances-details {
+        border: 1px solid var(--cedar-color-border, #d8dee4);
+        border-radius: var(--cedar-radius-2, 6px);
+        padding: var(--cedar-space-2) var(--cedar-space-3);
+      }
+      .outside-instances-list {
+        max-height: 30vh;
+        overflow: auto;
+        margin-top: var(--cedar-space-2);
+        display: grid;
+        gap: var(--cedar-space-2);
+      }
+      .outside-instance-group-title {
+        display: flex;
+        align-items: center;
+        gap: var(--cedar-space-2);
+        font-weight: 600;
+        margin: 0 0 var(--cedar-space-1) 0;
+      }
+      .outside-instance-group-title cedar-icon,
+      .outside-instance-entry cedar-icon {
+        flex: none;
+        color: var(--cedar-color-primary);
+      }
+      .outside-instance-items {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: var(--cedar-space-1);
+      }
+      .outside-instance-entry {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: var(--cedar-space-1);
+      }
+      .outside-instance-folder,
+      .outside-instances-note {
+        color: var(--cedar-color-text-muted, #57606a);
+        font-size: 0.9em;
+        margin: var(--cedar-space-1) 0 0 0;
+      }
     `,
   ],
 })
@@ -203,6 +261,46 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       check: this.check(item),
     }));
   });
+  readonly outsideInstanceGroups = computed(() => {
+    this.i18n.version();
+    const plan = this.plan();
+    if (!plan) return [];
+    const untitled = this.i18n.t("Common.Untitled");
+    const rootLabel = this.i18n.t("Common.All");
+    return plan.items
+      .filter((item) => item.instancesOutside > 0)
+      .map((item) => {
+        const restricted = item.instancesOutsideRestricted ?? 0;
+        const accessibleTotal = Math.max(0, item.instancesOutside - restricted);
+        const instances = (item.accessibleOutsideInstances ?? []).map((inst) => ({
+          id: inst.id,
+          name: inst.name || untitled,
+          href: this.outsideInstanceHref(inst.id),
+          parentName:
+            inst.parentId === null
+              ? null
+              : inst.parentName === "/"
+                ? rootLabel
+                : inst.parentName || untitled,
+          folderHref: inst.parentId ? this.outsideFolderHref(inst.parentId) : null,
+        }));
+        return {
+          key: item.id ?? `${item.type}-${item.depth}-${item.instancesOutside}`,
+          templateName: this.itemName(item),
+          total: item.instancesOutside,
+          restricted,
+          accessibleTotal,
+          instances,
+          truncated: accessibleTotal > instances.length,
+        };
+      });
+  });
+  readonly accessibleOutsideCount = computed(() =>
+    this.outsideInstanceGroups().reduce((sum, g) => sum + g.accessibleTotal, 0),
+  );
+  readonly hasAccessibleOutsideInstances = computed(() =>
+    this.outsideInstanceGroups().some((g) => g.instances.length > 0),
+  );
   get bulk() {
     return this._resources().length > 0;
   }
@@ -589,6 +687,41 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       } as Record<number, string>
     )[error.status];
   }
+  outsideBlockerMessage(inventory: DeletionPlan) {
+    const total = inventory.instancesOutside;
+    const restricted = inventory.instancesOutsideRestricted ?? 0;
+    const prefix = this.simpleConfirmation
+      ? "SelectionDeletion.ItemReferences"
+      : this.bulk
+        ? "SelectionDeletion.References"
+        : "FolderDeletion.Outside";
+    const params = {
+      templates: inventory.templatesWithOutsideInstances,
+      instances: total,
+      restricted,
+    };
+    if (restricted <= 0) return this.i18n.counted(prefix, total, params);
+    if (restricted >= total)
+      return this.i18n.counted(prefix + "AllRestricted", total, params);
+    return this.i18n.counted(prefix + "Mixed", total, params);
+  }
+  private outsideInstanceHref(id: string) {
+    if (!this.api.config?.workspaceFrontend) return "";
+    return resourceLink(
+      { "@id": id, resourceType: "instance" },
+      this.api.config,
+      "",
+      location.href,
+    );
+  }
+  private outsideFolderHref(folderId: string) {
+    return resourceLink(
+      { "@id": folderId, resourceType: "folder" },
+      this.api.config,
+      "",
+      "",
+    );
+  }
   check(item: DeletionItem) {
     const key = !item.deletable
       ? "NoPermission"
@@ -599,9 +732,20 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
           : "Eligible";
     // Only the check of outside instances states a number. The other checks state one fact,
     // whatever the count beside them.
-    return key === "ExternalCount"
-      ? this.i18n.counted("FolderDeletion.ExternalCount", item.instancesOutside)
-      : this.i18n.t("FolderDeletion." + key);
+    if (key !== "ExternalCount") return this.i18n.t("FolderDeletion." + key);
+    const restricted = item.instancesOutsideRestricted ?? 0;
+    if (restricted <= 0)
+      return this.i18n.counted("FolderDeletion.ExternalCount", item.instancesOutside);
+    if (restricted >= item.instancesOutside)
+      return this.i18n.counted(
+        "FolderDeletion.ExternalCountAllRestricted",
+        item.instancesOutside,
+      );
+    return this.i18n.counted(
+      "FolderDeletion.ExternalCountMixed",
+      item.instancesOutside,
+      { count: item.instancesOutside, restricted },
+    );
   }
   parent(item: DeletionItem) {
     const parent = this.itemsById().get(item.parentId);

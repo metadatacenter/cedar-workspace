@@ -619,6 +619,12 @@
       } @else if(instancesLoaded()){
       <p class="no-instances">{{'Dashboard.NoAccessibleInstances' | translate}}</p>
       }
+      @if(instancesLoaded() && (r.numberOfInstances ?? 0) > instanceTotal()){
+      <p class="restricted-instances-count">
+        {{i18n.counted(instances().length ? 'Dashboard.RestrictedInstancesAdditional' :
+        'Dashboard.RestrictedInstances', (r.numberOfInstances ?? 0) - instanceTotal())}}
+      </p>
+      }
     </section>
     }
     <section class="identifiers info-section">

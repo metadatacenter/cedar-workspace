@@ -128,12 +128,57 @@
     </p>
     } @if(inventory.templatesWithOutsideInstances) {
     <p class="alert" role="alert">
-      {{ i18n.counted(simpleConfirmation ? 'SelectionDeletion.ItemReferences' :
-      bulk ? 'SelectionDeletion.References' : 'FolderDeletion.Outside',
-      inventory.instancesOutside, {templates:
-      inventory.templatesWithOutsideInstances, instances:
-      inventory.instancesOutside}) }}
+      {{ outsideBlockerMessage(inventory) }}
     </p>
+    @if(hasAccessibleOutsideInstances()) {
+    <details class="outside-instances-details" open>
+      <summary tabindex="0">
+        {{ i18n.counted('FolderDeletion.AccessibleOutsideSummary', accessibleOutsideCount()) }}
+      </summary>
+      <div class="outside-instances-list">
+        @for(group of outsideInstanceGroups(); track group.key) {
+        @if(group.instances.length || group.restricted) {
+        <div class="outside-instance-group">
+          <p class="outside-instance-group-title">
+            <cedar-icon [name]="resourceIcon('template')" size="small" />
+            <span>{{ group.templateName }}</span>
+          </p>
+          @if(group.instances.length) {
+          <ul class="outside-instance-items">
+            @for(inst of group.instances; track inst.id) {
+            <li class="outside-instance-entry">
+              <cedar-icon [name]="resourceIcon('instance')" size="small" />
+              @if(inst.href) {
+              <a [href]="inst.href" target="_blank" rel="noopener noreferrer">{{ inst.name }}</a>
+              } @else {
+              <span>{{ inst.name }}</span>
+              }
+              @if(inst.folderHref && inst.parentName) {
+              <span class="outside-instance-folder"
+                >({{ 'FolderDeletion.InFolderPrefix' | translate }}
+                <a [href]="inst.folderHref" target="_blank" rel="noopener noreferrer">{{ inst.parentName }}</a>)</span
+              >
+              }
+            </li>
+            }
+          </ul>
+          }
+          @if(group.truncated) {
+          <p class="outside-instances-note">
+            {{ 'FolderDeletion.OutsideShownCount' | translate: {shown: group.instances.length, total: group.accessibleTotal} }}
+          </p>
+          }
+          @if(group.restricted) {
+          <p class="outside-instances-note">
+            {{ i18n.counted('FolderDeletion.OutsideGroupRestricted', group.restricted) }}
+          </p>
+          }
+        </div>
+        }
+        }
+      </div>
+    </details>
+    }
     } @if(!simpleConfirmation) {
     @for(currentPlan of [inventory]; track currentPlan) {
     <details #inv [open]="inventoryOpen()" (toggle)="inventoryOpen.set(inv.open)">
