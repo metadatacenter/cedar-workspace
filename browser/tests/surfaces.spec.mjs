@@ -130,7 +130,7 @@ for (const [key, label] of Object.entries({
   draft: "Create Draft",
   delete: "Delete",
   "make-open": "Enable Openview",
-  permissions: "Permissions…",
+  permissions: "Permissions",
 })) {
   scenarios[key] = async (page) => {
     await dashboard(page);

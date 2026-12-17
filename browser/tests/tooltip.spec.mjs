@@ -126,7 +126,7 @@ test("short hovers cancel and help also works outside the grid", async ({ page, 
 
 test("permission help is visible above the modal and Escape only dismisses help", async ({ page, api }) => {
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
   const trigger = dialog.locator("[data-cedar-help]").first();
   await expect(trigger).toBeVisible();

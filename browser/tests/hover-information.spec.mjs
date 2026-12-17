@@ -129,7 +129,7 @@ test("help on a wrapper stays closed when an enabled control inside it takes foc
   api,
 }) => {
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const owner = page.getByRole("checkbox", { name: "Make Sam Curator the owner", exact: true });
   await owner.focus();
   // A modifier alone does not enter keyboard navigation mode in Firefox.
@@ -148,7 +148,7 @@ test("the Permissions dialog's owner checkboxes explain themselves to focus and 
     { group: { "@id": "team", "schema:name": "Research team" }, role: "viewer" },
   ];
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const dialog = page.getByRole("dialog", { name: "Permissions" });
   const tip = page.getByRole("tooltip");
   const owner = dialog.getByRole("checkbox", { name: "Alex Researcher is the owner", exact: true });

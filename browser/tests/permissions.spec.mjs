@@ -12,7 +12,7 @@ test("principal picker keeps pointer and keyboard selection readable and synchro
     json: { owner, userPermissions: [], groupPermissions: [] }, headers: { ETag: '"acl"' },
   }));
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const input = page.getByRole("combobox", { name: "User or group" });
   await input.fill("r");
   const team = page.getByRole("option", { name: "Research team (Group)", exact: true });
@@ -57,7 +57,7 @@ for (const kind of ["user", "group"]) {
       await route.fulfill({ json: permissions, headers: { ETag: '"acl"' } });
     });
     await dashboard(page);
-    await action(page, "Permissions…");
+    await action(page, "Permissions");
     const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
     const input = dialog.getByRole("combobox", { name: "User or group" });
     await expect(input).toBeEnabled();
@@ -102,7 +102,7 @@ for (const kind of ["user", "group"]) {
 
 test("removing a direct role asks first, and a refusal keeps the role and returns focus to its Remove button", async ({ page, api }) => {
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
   const role = dialog.getByRole("combobox", { name: "Role for Sam Curator", exact: true });
   const remove = dialog.getByRole("button", { name: "Remove direct role for Sam Curator", exact: true });
@@ -139,7 +139,7 @@ test("removing a direct role asks first, and a refusal keeps the role and return
 // Removing a role removes the row whose Remove button had focus.
 test("removing a direct role with the keyboard keeps focus in the dialog", async ({ page, api }) => {
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
   const remove = dialog.getByRole("button", { name: "Remove direct role for Sam Curator", exact: true });
   await expect(remove).toBeEnabled();
@@ -166,7 +166,7 @@ for (const failure of [403, 409, 412, 428, 503, "invalid", "no-revision"]) {
       return route.fulfill({ json: { owner, userPermissions: [], groupPermissions: [] }, headers: { ETag: recovered ? '"fresh"' : '"initial"' } });
     });
     await dashboard(page);
-    await action(page, "Permissions…");
+    await action(page, "Permissions");
     const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
     const input = dialog.getByRole("combobox", { name: "User or group" });
     await input.fill("Sam");
@@ -191,7 +191,7 @@ test("an unchanged ACL acknowledgement blocks repeat writes until reload", async
     return route.fulfill({ json: { owner, userPermissions: [{ user, role: "viewer" }], groupPermissions: [] }, headers: { ETag: '"acl"' } });
   });
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
   const role = dialog.getByRole("combobox", { name: /Role for Sam/ });
   await role.selectOption("editor");
@@ -215,7 +215,7 @@ for (const width of [1440, 375]) {
           : resource.currentUserPermissions },
       }));
       await dashboard(page);
-      await action(page, "Permissions…");
+      await action(page, "Permissions");
       const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
       const summary = dialog.locator(".caller-access");
       await expect(summary).toContainText(reader ? "Your role: Viewer." : "You own this resource.");
@@ -237,8 +237,8 @@ for (const width of [1440, 375]) {
 // A narrow layout hides the column headings, so each owner checkbox is labelled Owner, in the
 // person's language. A screen reader has the heading, so the label is not read again.
 for (const [language, label, menu, actions, title] of [
-  ["en-US", "Owner", "Permissions…", "Actions for Study metadata", "Permissions"],
-  ["hu-HU", "Tulajdonos", "Jogosultságok…", "Műveletek: Study metadata", "Jogosultságok"],
+  ["en-US", "Owner", "Permissions", "Actions for Study metadata", "Permissions"],
+  ["hu-HU", "Tulajdonos", "Jogosultságok", "Műveletek: Study metadata", "Jogosultságok"],
 ])
   test(`the narrow layout labels each owner checkbox once (${language})`, async ({ page, api }) => {
     await page.addInitScript((language) => Object.defineProperty(navigator, "languages", { get: () => [language] }), language);
@@ -268,7 +268,7 @@ test("caller summary follows a saved self-demotion and clears after a failed acc
     return route.fulfill({ json: { owner: user, userPermissions: [{ user: owner, role: "manager" }], groupPermissions: [] }, headers: { ETag: '"initial"' } });
   });
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
   await expect(dialog.locator(".caller-access")).toContainText("Your role: Manager.");
   await dialog.getByRole("combobox", { name: "Role for Alex Researcher" }).selectOption("viewer");
@@ -276,7 +276,7 @@ test("caller summary follows a saved self-demotion and clears after a failed acc
   await expect(dialog.getByRole("combobox", { name: "User or group" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   failed = true;
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(dialog.locator(".caller-access")).toHaveCount(0);
 });

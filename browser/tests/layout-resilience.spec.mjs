@@ -48,7 +48,7 @@ const screens = {
   // The dialogs Workspace opens itself, each over the page it acts on and with its content shown.
   Permissions: async (page) => {
     await dashboard(page);
-    await action(page, "Permissions…");
+    await action(page, "Permissions");
     await expect(page.getByRole("combobox", { name: "User or group" })).toBeEnabled();
   },
   "ownership confirmation": async (page) => {

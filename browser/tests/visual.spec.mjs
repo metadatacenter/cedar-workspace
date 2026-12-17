@@ -42,7 +42,7 @@ for (const width of [1440, 375]) {
       api.readonly = readonly;
       await page.setViewportSize({ width, height: 1000 });
       await dashboard(page);
-      await action(page, "Permissions…");
+      await action(page, "Permissions");
       const dialog = page.locator("dialog[open]");
       const role = dialog.getByRole("combobox", {
         name: "Role for Sam Curator",
@@ -229,7 +229,7 @@ test("permissions uses compact section gaps and rows", async ({
   api,
 }) => {
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const dialog = page.locator("dialog[open]");
   for (const panel of await dialog.locator(".access-panel").all()) {
     await expect(panel).toHaveCSS("padding-top", "8px");

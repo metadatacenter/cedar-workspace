@@ -178,7 +178,7 @@ const states = {
   privacy: (page) => route(page, "/privacy"),
   permissions: async (page) => {
     await dashboard(page);
-    await action(page, "Permissions…");
+    await action(page, "Permissions");
   },
   "active filter chips": (page) =>
     route(
@@ -730,7 +730,7 @@ test("nested confirmation and permission toast remain accessible and operable", 
   api,
 }) => {
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const owner = page.getByRole("checkbox", {
     name: "Make Sam Curator the owner",
   });

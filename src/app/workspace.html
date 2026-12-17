@@ -85,24 +85,24 @@
           <cedar-icon name="folder" />{{'ResourceTypes.folder' | translate}}
         </button>
         @if(can(currentFolder(),'createInFolder')){
-        <a [href]="createLink('fields')"
-          ><cedar-icon name="field" />{{'ResourceTypes.field' | translate}}</a
+        <a id="button-create-template" [href]="createLink('templates')"
+          ><cedar-icon name="template" />{{'ResourceTypes.template' |
+          translate}}</a
         ><a [href]="createLink('elements')"
           ><cedar-icon name="element" />{{'ResourceTypes.element' |
           translate}}</a
-        ><a id="button-create-template" [href]="createLink('templates')"
-          ><cedar-icon name="template" />{{'ResourceTypes.template' |
-          translate}}</a
+        ><a [href]="createLink('fields')"
+          ><cedar-icon name="field" />{{'ResourceTypes.field' | translate}}</a
         ><a id="button-create-value-constraint" [href]="createLink('value-constraints')"
           ><cedar-icon name="field-multi-list" />{{'ResourceTypes.value-constraint' |
           translate}}</a
         >
         } @else {<button disabled>
-          <cedar-icon name="field" />{{'ResourceTypes.field' | translate}}</button
+          <cedar-icon name="template" />{{'ResourceTypes.template' | translate}}</button
         ><button disabled>
           <cedar-icon name="element" />{{'ResourceTypes.element' | translate}}</button
         ><button disabled>
-          <cedar-icon name="template" />{{'ResourceTypes.template' | translate}}</button
+          <cedar-icon name="field" />{{'ResourceTypes.field' | translate}}</button
         ><button disabled>
           <cedar-icon name="field-multi-list" />{{'ResourceTypes.value-constraint' | translate}}</button
         >}

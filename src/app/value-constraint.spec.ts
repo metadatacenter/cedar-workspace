@@ -418,7 +418,7 @@ describe("Value constraint Workspace display support", () => {
     const createLabels = [
       ...el.querySelectorAll(".new-menu nav a, .new-menu nav button"),
     ].map((node) => node.textContent?.trim());
-    expect(createLabels).toEqual(["Folder", "Field", "Element", "Template", "Value constraint"]);
+    expect(createLabels).toEqual(["Folder", "Template", "Element", "Field", "Value constraint"]);
     expect(
       el.querySelector("#button-create-value-constraint")?.getAttribute("href"),
     ).toContain("https://designer.example/value-constraints/create?");

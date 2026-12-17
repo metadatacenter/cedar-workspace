@@ -348,7 +348,7 @@ test("each toast says its message from a status region already in the page", asy
   await expect(toast).not.toHaveAttribute("aria-live");
 
   await page.getByRole("button", { name: "Actions for Study metadata", exact: true }).click();
-  await page.locator(".resource-menu").getByRole("button", { name: "Permissions…", exact: true }).click();
+  await page.locator(".resource-menu").getByRole("button", { name: "Permissions", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const dialogRegion = dialog.locator("cedar-toast [role=status]");
   await expect(dialog.getByRole("combobox", { name: "Role for Sam Curator" })).toBeEnabled();
@@ -479,7 +479,7 @@ test("a dialog says what it is preparing from a status region that enters it emp
     await route.fallback();
   });
   await page.getByRole("button", { name: "Actions for Study metadata", exact: true }).click();
-  await page.locator(".resource-menu").getByRole("button", { name: "Permissions…", exact: true }).click();
+  await page.locator(".resource-menu").getByRole("button", { name: "Permissions", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const busy = dialog.locator(".permissions-body > cedar-status");
   await expect(busy).toHaveText("Loading…");
@@ -569,7 +569,7 @@ test("a dialog's notices and its folder list's loading row are said from regions
 
   // The Permissions dialog's person picker says when nothing matches.
   await page.getByRole("button", { name: "Actions for Study metadata", exact: true }).click();
-  await page.locator(".resource-menu").getByRole("button", { name: "Permissions…", exact: true }).click();
+  await page.locator(".resource-menu").getByRole("button", { name: "Permissions", exact: true }).click();
   const permissions = page.getByRole("dialog");
   const picker = permissions.getByRole("combobox", { name: "User or group", exact: true });
   const pickerRegion = permissions.locator("cedar-group-picker > cedar-status");
