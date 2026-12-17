@@ -130,18 +130,26 @@
     <p class="alert" role="alert">
       {{ outsideBlockerMessage(inventory) }}
     </p>
-    @if(hasAccessibleOutsideInstances()) {
+    @if(outsideInstanceGroups().length) {
     <details class="outside-instances-details" open>
       <summary tabindex="0">
-        {{ i18n.counted('FolderDeletion.AccessibleOutsideSummary', accessibleOutsideCount()) }}
+        {{ i18n.counted('FolderDeletion.OutsideDetailsSummary', outsideInstanceGroups().length) }}
       </summary>
       <div class="outside-instances-list">
         @for(group of outsideInstanceGroups(); track group.key) {
-        @if(group.instances.length || group.restricted) {
         <div class="outside-instance-group">
           <p class="outside-instance-group-title">
             <cedar-icon [name]="resourceIcon('template')" size="small" />
+            @if(group.templateHref) {
+            <a [href]="group.templateHref" target="_blank" rel="noopener noreferrer">{{ group.templateName }}</a>
+            } @else {
             <span>{{ group.templateName }}</span>
+            }
+            @if(group.templateParentName) {
+            <span class="outside-instance-folder"
+              >({{ 'FolderDeletion.InFolderPrefix' | translate }} {{ group.templateParentName }})</span
+            >
+            }
           </p>
           @if(group.instances.length) {
           <ul class="outside-instance-items">
@@ -170,11 +178,14 @@
           }
           @if(group.restricted) {
           <p class="outside-instances-note">
-            {{ i18n.counted('FolderDeletion.OutsideGroupRestricted', group.restricted) }}
+            {{ i18n.counted(group.instances.length ? 'FolderDeletion.OutsideGroupRestricted' : 'FolderDeletion.OutsideGroupRestrictedOnly', group.restricted) }}
+          </p>
+          } @else if(!group.instances.length) {
+          <p class="outside-instances-note">
+            {{ i18n.counted('FolderDeletion.ExternalCount', group.total) }}
           </p>
           }
         </div>
-        }
         }
       </div>
     </details>

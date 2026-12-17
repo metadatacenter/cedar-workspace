@@ -287,6 +287,8 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         return {
           key: item.id ?? `${item.type}-${item.depth}-${item.instancesOutside}`,
           templateName: this.itemName(item),
+          templateHref: item.id ? this.outsideTemplateHref(item.id) : "",
+          templateParentName: this.parent(item) || null,
           total: item.instancesOutside,
           restricted,
           accessibleTotal,
@@ -295,12 +297,6 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         };
       });
   });
-  readonly accessibleOutsideCount = computed(() =>
-    this.outsideInstanceGroups().reduce((sum, g) => sum + g.accessibleTotal, 0),
-  );
-  readonly hasAccessibleOutsideInstances = computed(() =>
-    this.outsideInstanceGroups().some((g) => g.instances.length > 0),
-  );
   get bulk() {
     return this._resources().length > 0;
   }
@@ -704,6 +700,15 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     if (restricted >= total)
       return this.i18n.counted(prefix + "AllRestricted", total, params);
     return this.i18n.counted(prefix + "Mixed", total, params);
+  }
+  private outsideTemplateHref(id: string) {
+    if (!this.api.config?.templateDesignerFrontend) return "";
+    return resourceLink(
+      { "@id": id, resourceType: "template" },
+      this.api.config,
+      "",
+      location.href,
+    );
   }
   private outsideInstanceHref(id: string) {
     if (!this.api.config?.workspaceFrontend) return "";

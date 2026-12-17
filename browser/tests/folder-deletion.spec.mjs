@@ -249,7 +249,10 @@ test('explains when blocking outside instances are not visible to the caller', a
   await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeDisabled();
   await expect(dialog.getByRole('alert')).toContainText('1 instance, not visible to you');
   await expect(dialog.getByRole('alert')).toContainText('Another user likely created metadata from a shared template');
-  await expect(dialog.locator('.outside-instances-details')).toHaveCount(0);
+  const details = dialog.locator('.outside-instances-details');
+  await expect(details).toHaveJSProperty('open', true);
+  await expect(details.getByRole('link', {name: 'Study template'})).toBeVisible();
+  await expect(details).toContainText('1 instance not visible to you');
   await dialog.getByText('View complete inventory', {exact: true}).click();
   await expect(dialog.getByText('1 outside instance (not visible to you)', {exact: true})).toBeVisible();
 });

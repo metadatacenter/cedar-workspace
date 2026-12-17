@@ -524,12 +524,13 @@ describe("outside instance visibility messaging and groups", () => {
       instancesOutside: 4,
       instancesOutsideRestricted: 1,
     });
-    expect(host.hasAccessibleOutsideInstances()).toBe(true);
-    expect(host.accessibleOutsideCount()).toBe(3);
     const groups = host.outsideInstanceGroups();
     expect(groups).toHaveLength(1);
     const group = defined(groups[0], "group");
     expect(group.templateName).toBe("Shared template");
+    expect(group.templateHref).toContain("/templates/edit/");
+    expect(group.templateParentName).toBe("Item");
+    expect(group.accessibleTotal).toBe(3);
     expect(group.restricted).toBe(1);
     expect(group.truncated).toBe(true);
     expect(group.instances[0]?.name).toBe("Own metadata");
