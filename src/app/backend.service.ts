@@ -40,6 +40,8 @@ export class HttpError extends Error {
     readonly deleted = false,
     /** The structured values the error body carries, such as the outcome of a refused deletion. */
     readonly objects: Readonly<Record<string, unknown>> = {},
+    /** The server's finer error reason key (e.g. definitionWritesDisabled, valueConstraintBinding). */
+    readonly reason?: string,
   ) {
     super(message);
   }
@@ -272,12 +274,14 @@ export class Backend {
       if (!response.ok) {
         let message = "";
         let code: string | undefined;
+        let reason: string | undefined;
         let validationReport: unknown;
         let objects: Record<string, unknown> = {};
         try {
           const data = await response.json();
           message = data.message || data.error || "";
           if (typeof data.errorKey === "string") code = data.errorKey;
+          if (typeof data.errorReasonKey === "string") reason = data.errorReasonKey;
           if (record(data.objects)) objects = data.objects;
           validationReport =
             data.objects?.validationReport ?? data.validationReport;
@@ -291,6 +295,7 @@ export class Backend {
             undefined,
             deleted,
             objects,
+            reason,
           );
         }
         // The server's own words are shown as it wrote them, and marked as its language wherever
@@ -304,6 +309,7 @@ export class Backend {
           validationReport,
           false,
           objects,
+          reason,
         );
       }
       return response;

@@ -1,7 +1,8 @@
 import { TestBed } from "@angular/core/testing";
 import { provideRouter, Router } from "@angular/router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Backend } from "./backend.service";
+import { Backend, HttpError } from "./backend.service";
+import { writeRequiresRecovery } from "./write-failure";
 import { I18n, provideWorkspaceTranslations } from "./i18n";
 import { emptyFilters } from "./listing-filters";
 import { storedPreferences } from "./listing-preferences";
@@ -534,5 +535,19 @@ describe("Value constraint Workspace display support", () => {
       "Value constraint filter option",
     );
     expect(vcOption.querySelector("svg")?.getAttribute("data-cedar-icon")).toBe("field-multi-list");
+  });
+
+  it("does not demand reload recovery for disabled value-constraint switches or in-use binding conflicts", () => {
+    expect(
+      writeRequiresRecovery(
+        new HttpError(403, "Definition writes are disabled", "valueConstraintNotUpdated", undefined, false, {}, "definitionWritesDisabled"),
+      ),
+    ).toBe(false);
+    expect(
+      writeRequiresRecovery(
+        new HttpError(409, "Value constraint is referenced by a saved field", "valueConstraintInUse", undefined, false, {}, "valueConstraintBinding"),
+      ),
+    ).toBe(false);
+    expect(writeRequiresRecovery(new HttpError(403, "Forbidden", "noWriteAccess"))).toBe(true);
   });
 });

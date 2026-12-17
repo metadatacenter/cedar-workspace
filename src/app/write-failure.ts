@@ -24,7 +24,33 @@ export function refusedToNonOwner(error: unknown): boolean {
   );
 }
 
+/**
+ * Whether the server refused a write because a deployment-level value-constraint switch is off.
+ * Nothing was written and reloading cannot enable a deployment switch.
+ */
+export function refusedByFeatureSwitch(error: unknown): boolean {
+  return (
+    error instanceof HttpError &&
+    error.status === 403 &&
+    (error.reason === "definitionWritesDisabled" ||
+      error.reason === "bindingWritesDisabled")
+  );
+}
+
+/**
+ * Whether the server refused a deletion because a published value constraint is bound by a saved schema.
+ * Nothing was deleted and reloading cannot remove the binding.
+ */
+export function refusedByBindingInUse(error: unknown): boolean {
+  return (
+    error instanceof HttpError &&
+    error.status === 409 &&
+    error.reason === "valueConstraintBinding"
+  );
+}
+
 export function writeRequiresRecovery(error: unknown): boolean {
+  if (refusedByFeatureSwitch(error) || refusedByBindingInUse(error)) return false;
   return (
     uncertainWrite(error) ||
     (error instanceof HttpError &&

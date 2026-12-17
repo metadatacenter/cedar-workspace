@@ -8,7 +8,11 @@ import {
   SelectionPlan,
   emptyCounts,
 } from "./selection-deletion";
-import { uncertainWrite } from "./write-failure";
+import {
+  refusedByBindingInUse,
+  refusedByFeatureSwitch,
+  uncertainWrite,
+} from "./write-failure";
 import { Tooltip } from "./tooltip";
 import { resourceTypes } from "./listing-filters";
 import {
@@ -524,9 +528,15 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     const reason =
       resource.resourceType === "folder"
         ? this.errorMessage(error, true)
-        : error.status === 401
-          ? this.i18n.t("FolderDeletion.SessionExpired")
-          : this.selectionText("SelectionDeletion.ItemChanged", "FolderDeletion.ItemChanged");
+        : (refusedByFeatureSwitch(error) || refusedByBindingInUse(error)) &&
+            error.message
+          ? error.message
+          : error.status === 401
+            ? this.i18n.t("FolderDeletion.SessionExpired")
+            : this.selectionText(
+                "SelectionDeletion.ItemChanged",
+                "FolderDeletion.ItemChanged",
+              );
     return title(resource, this.i18n.t("Common.Untitled")) + ": " + reason;
   }
   /**
@@ -537,6 +547,13 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     return this.i18n.t(this.simpleConfirmation ? items : inventory);
   }
   private errorMessage(error: unknown, deleting: boolean) {
+    if (
+      error instanceof HttpError &&
+      (refusedByFeatureSwitch(error) || refusedByBindingInUse(error)) &&
+      error.message
+    ) {
+      return error.message;
+    }
     const key =
       (error instanceof HttpError && this.refusalKey(error, deleting)) ||
       (deleting ? "Uncertain" : "InventoryUnavailable");
