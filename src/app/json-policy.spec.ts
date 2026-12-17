@@ -43,3 +43,19 @@ it("orders object keys at every depth and keeps array order and exact numbers", 
   expect(canonicalJson([2, 1])).toBe("[2,1]");
   expect(canonicalJson(undefined)).toBe("undefined");
 });
+
+it("keeps No, Yes and cleared occurrences distinct through save recovery", () => {
+  const literal = (value: boolean | null) => ({"@type": "xsd:boolean", "@value": value});
+  const record = (middle: boolean | null) => parseJson<CeeJsonObject>(JSON.stringify({
+    "@id": "item", Samples: [false, middle, false].map(value => ({Frozen: literal(value)})),
+    Text: {"@value": "false"}, Number: {"@value": 0}
+  }));
+  const opened = record(true);
+  const submitted = record(null);
+  const pending = {opened, submitted, etag: '"1"'};
+  const saved = JsonSourcePolicy.clone(submitted);
+  expect(JSON.parse(JsonSourcePolicy.stringify(saved))).toEqual(submitted);
+  expect(metadataUpdateOutcome(pending, {data: saved, etag: '"2"'}, {})).toBe("saved");
+  expect(metadataUpdateOutcome(pending, {data: record(false), etag: '"2"'}, {})).toBe("unresolved");
+  expect(canonicalJson(opened)).not.toBe(canonicalJson(submitted));
+});
