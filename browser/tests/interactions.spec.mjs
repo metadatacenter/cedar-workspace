@@ -255,6 +255,7 @@ test("New menu offers only supported creation actions", async ({
     "Field",
     "Element",
     "Template",
+    "Value constraint",
   ]);
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
 });

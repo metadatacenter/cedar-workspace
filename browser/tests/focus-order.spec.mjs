@@ -221,11 +221,12 @@ test("Tab out of the New menu closes it, and moving within it does not", async (
   await page.getByRole("button", { name: "New", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(menu).toHaveAttribute("open");
-  expect(await tabSequence(page, 4)).toEqual([
+  expect(await tabSequence(page, 5)).toEqual([
     'button "Folder"',
     'link "Field"',
     'link "Element"',
     'link "Template"',
+    'link "Value constraint"',
   ]);
   await expect(menu).toHaveAttribute("open");
   expect(await tabSequence(page, 1)).toEqual(['link "Home"']);
