@@ -382,6 +382,12 @@ export class Workspace {
       : can(r, "moveResource") || can(r, "deleteResource");
   }
   readonly selected = signal<Resource | undefined>(undefined);
+  readonly vcDetails = signal<{ datatype: string; ruleSummary: string } | null>(null);
+  readonly vcReferences = signal<{
+    totalCount: number;
+    restrictedCount: number;
+    references: Resource[];
+  } | null>(null);
   readonly instances = signal<Resource[]>([]);
   readonly instanceTotal = signal(0);
   /** Whether the search for the selected template's instances has answered. */
@@ -1025,6 +1031,8 @@ export class Workspace {
     this.instances.set([]);
     this.instanceTotal.set(0);
     this.instancesLoaded.set(false);
+    this.vcDetails.set(null);
+    this.vcReferences.set(null);
     // Only an artifact with versions has the Version tab.
     this.tab = tab === "version" && versioned(r) ? "version" : "info";
     try {
@@ -1036,6 +1044,7 @@ export class Workspace {
           owner.published();
         }
         if (r.resourceType === "template") void this.loadInstances(r);
+        if (r.resourceType === "value-constraint") void this.loadValueConstraintDetails(r);
       }
       operation.finish();
     } catch (e) {
@@ -1055,6 +1064,8 @@ export class Workspace {
       this.instances.set([]);
       this.instanceTotal.set(0);
       this.instancesLoaded.set(false);
+      this.vcDetails.set(null);
+      this.vcReferences.set(null);
     }
   }
   doubleClickItem(r: Resource, event: MouseEvent) {
@@ -1224,6 +1235,94 @@ export class Workspace {
       operation.fail(e);
       if (operation.current()) this.fail(e);
     }
+  }
+  private async loadValueConstraintDetails(r: Resource) {
+    const operation = this.state.begin("instances");
+    const encodedId = encodeURIComponent(resourcePathId(r["@id"]));
+    try {
+      const [docRes, refRes] = await Promise.allSettled([
+        this.api.request<Record<string, unknown>>(
+          `/value-constraints/${encodedId}`,
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
+        this.api.request<{
+          totalCount?: number;
+          restrictedCount?: number;
+          references?: Resource[];
+        }>(
+          `/value-constraints/${encodedId}/references`,
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
+      ]);
+      if (!operation.current()) return;
+      if (docRes.status === "fulfilled" && docRes.value?.data) {
+        const summary = this.summarizeValueConstraint(docRes.value.data);
+        if (summary) this.vcDetails.set(summary);
+      }
+      if (refRes.status === "fulfilled" && refRes.value?.data) {
+        const d = refRes.value.data;
+        if (
+          typeof d.totalCount === "number" &&
+          typeof d.restrictedCount === "number" &&
+          Array.isArray(d.references)
+        ) {
+          this.vcReferences.set({
+            totalCount: d.totalCount,
+            restrictedCount: d.restrictedCount,
+            references: d.references,
+          });
+        }
+      }
+      operation.finish();
+    } catch (e) {
+      operation.fail(e);
+    }
+  }
+  private summarizeValueConstraint(
+    doc: Record<string, unknown>,
+  ): { datatype: string; ruleSummary: string } | null {
+    const vc = doc["_valueConstraints"];
+    if (!vc || typeof vc !== "object" || Array.isArray(vc)) return null;
+    const rules = vc as Record<string, unknown>;
+    const datatype = typeof rules["datatype"] === "string" ? rules["datatype"] : "";
+    if (!datatype) return null;
+    const parts: string[] = [];
+    if (datatype === "iri") {
+      const count =
+        (Array.isArray(rules["ontologies"]) ? rules["ontologies"].length : 0) +
+        (Array.isArray(rules["branches"]) ? rules["branches"].length : 0) +
+        (Array.isArray(rules["classes"]) ? rules["classes"].length : 0) +
+        (Array.isArray(rules["valueSets"]) ? rules["valueSets"].length : 0);
+      if (count > 0) parts.push(this.i18n.counted("Dashboard.ControlledTermSources", count));
+    } else if (datatype === "xsd:string") {
+      if (rules["minLength"] != null || rules["maxLength"] != null) {
+        parts.push(`${rules["minLength"] ?? 0}–${rules["maxLength"] ?? "∞"}`);
+      }
+      if (typeof rules["regex"] === "string" && rules["regex"]) {
+        parts.push(this.i18n.t("Dashboard.RulePattern"));
+      }
+    } else if (datatype === "xsd:date" || datatype === "xsd:time" || datatype === "xsd:dateTime") {
+      if (typeof rules["temporalGranularity"] === "string") parts.push(rules["temporalGranularity"]);
+      if (rules["timezoneEnabled"] === true) parts.push(this.i18n.t("Dashboard.RuleTimezone"));
+    } else if (datatype === "xsd:duration") {
+      if (rules["minValue"] != null || rules["maxValue"] != null) {
+        parts.push(`${rules["minValue"] ?? "…"}–${rules["maxValue"] ?? "…"}`);
+      }
+    } else if (datatype !== "xsd:boolean") {
+      if (rules["minValue"] != null || rules["maxValue"] != null) {
+        parts.push(`${rules["minValue"] ?? "−∞"}–${rules["maxValue"] ?? "∞"}`);
+      }
+      if (typeof rules["unitOfMeasure"] === "string" && rules["unitOfMeasure"]) {
+        parts.push(rules["unitOfMeasure"]);
+      }
+    }
+    return { datatype, ruleSummary: parts.join(" · ") };
   }
   // The folders above a resource, outermost first. A path may end with the resource itself.
   location(r: Resource): Resource[] {
@@ -1568,7 +1667,7 @@ export class Workspace {
     if (!this.actions(r).find((a) => a.id === id)?.enabled) return;
     try {
       if (id === "open" || id === "populate") {
-        if (r.resourceType === "value-constraint") return;
+        if (id === "populate" && r.resourceType === "value-constraint") return;
         if (r.resourceType === "folder")
           void this.router.navigate(["/dashboard"], {
             queryParams: this.navigationQuery({ folderId: resourceSelector(r["@id"]) }),
@@ -1577,7 +1676,6 @@ export class Workspace {
         return;
       }
       if (id === "openview") {
-        if (r.resourceType === "value-constraint") return;
         window.open(this.openView(r), "_blank", "noopener,noreferrer");
         return;
       }

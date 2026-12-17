@@ -226,7 +226,18 @@
     "LatestVersion": "Legújabb verzió",
     "NextVersion": "Következő verzió",
     "EveryoneCanView": "Mindenki megtekintheti",
-    "EveryoneCanEdit": "Mindenki szerkesztheti"
+    "EveryoneCanEdit": "Mindenki szerkesztheti",
+    "Datatype": "Adattípus",
+    "UsedBy": "Felhasználva",
+    "UsedByCount": "{{count}} sémában használva",
+    "UsedByCountOne": "{{count}} sémában használva",
+    "UsedByNone": "Egyetlen mentett séma sem használja",
+    "RestrictedSchemas": "+ {{count}} korlátozott séma",
+    "RestrictedSchemasOne": "+ {{count}} korlátozott séma",
+    "ControlledTermSources": "{{count}} ellenőrzött fogalomforrás",
+    "ControlledTermSourcesOne": "{{count}} ellenőrzött fogalomforrás",
+    "RulePattern": "minta",
+    "RuleTimezone": "időzóna"
   },
   "Preview": {
     "Label": "Előnézet",

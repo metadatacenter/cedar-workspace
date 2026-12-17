@@ -109,19 +109,13 @@ export function actions(r: Resource, i18n: Pick<I18n, "t">): Action[] {
     switch (action.id) {
       case "populate":
         return r.resourceType === "template";
-      case "open":
-        return r.resourceType !== "value-constraint";
       case "copy":
-        return (
-          r.resourceType !== "folder" && r.resourceType !== "value-constraint"
-        );
+        return r.resourceType !== "folder";
       case "publish":
       case "draft":
-        return ["template", "element", "field"].includes(r.resourceType);
-      case "make-open":
-      case "make-not-open":
-      case "openview":
-        return r.resourceType !== "value-constraint";
+        return ["template", "element", "field", "value-constraint"].includes(
+          r.resourceType,
+        );
       default:
         return true;
     }
@@ -449,8 +443,7 @@ export class ExplorerRow {
   });
   readonly itemLink = computed(() => {
     const r = this.resource();
-    if (this.grid() || r.resourceType === "folder" || r.resourceType === "value-constraint")
-      return "";
+    if (this.grid() || r.resourceType === "folder") return "";
     return resourceLink(r, this.config(), this.folder(), this.returnTo(), false);
   });
   readonly populateLink = computed(() => {

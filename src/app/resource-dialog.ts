@@ -465,13 +465,6 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     let attempted = false;
     try {
       if (
-        r?.resourceType === "value-constraint" &&
-        ["copy", "draft", "publish", "make-open", "make-not-open"].includes(
-          this.action,
-        )
-      )
-        throw new Error(this.i18n.t("ResourceDialog.UnknownAction"));
-      if (
         ["rename", "move", "delete", "make-open", "make-not-open", "publish"].includes(
           this.action,
         ) &&
@@ -741,11 +734,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   /** The collection the action creates in, or null for an action that creates nothing. */
   private createdCollection(): Collection | null {
     if (this.action === "new-folder") return "folders";
-    if (
-      (this.action === "copy" || this.action === "draft") &&
-      this.resource &&
-      this.resource.resourceType !== "value-constraint"
-    )
+    if ((this.action === "copy" || this.action === "draft") && this.resource)
       return collections[this.resource.resourceType] as Collection;
     return null;
   }

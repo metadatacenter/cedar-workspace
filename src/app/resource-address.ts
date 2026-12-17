@@ -54,7 +54,8 @@ export type Collection =
   | "templates"
   | "template-elements"
   | "template-fields"
-  | "template-instances";
+  | "template-instances"
+  | "value-constraints";
 
 /**
  * A new identity in a collection on this deployment's base, such as

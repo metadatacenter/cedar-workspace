@@ -212,7 +212,7 @@ describe("Value constraint Workspace display support", () => {
     ).toBe(false);
   });
 
-  it("treats value-constraint as versioned, non-openable, non-OpenView, with a registered icon", () => {
+  it("treats value-constraint as versioned, openable in Designer, OpenView-capable when open, with a registered icon", () => {
     expect(versioned(specimenConstraint)).toBe(true);
     expect(resourceIcon("value-constraint")).toBe("field-multi-list");
     expect(
@@ -223,7 +223,7 @@ describe("Value constraint Workspace display support", () => {
         "https://workspace.example/dashboard",
         false,
       ),
-    ).toBe("");
+    ).toContain("https://designer.example/value-constraints/edit/");
     expect(
       resourceLink(
         specimenConstraint,
@@ -234,7 +234,8 @@ describe("Value constraint Workspace display support", () => {
       ),
     ).toBe("");
     vi.stubGlobal("makeOpenEnabled", true);
-    expect(offeredInOpenView(branchConstraint)).toBe(false);
+    expect(offeredInOpenView(branchConstraint)).toBe(true);
+    expect(offeredInOpenView(specimenConstraint)).toBe(false);
   });
 
   it("displays mixed listing pages in grid and list view with localized type, version, status and plain-text name", async () => {
@@ -267,7 +268,7 @@ describe("Value constraint Workspace display support", () => {
     expect(vcGridRow.querySelector(".explorer-release")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
       "1.2.2 · Published",
     );
-    // No preview, OpenView, or populate controls on value-constraint rows (even with isOpen flags).
+    // No preview or populate controls on value-constraint rows; open value-constraint carries OpenView link.
     expect(vcGridRow.querySelector(".explorer-preview")).toBeNull();
     expect(vcGridRow.querySelector('a[href^="https://openview.example/"]')).toBeNull();
     expect(vcGridRow.querySelector(".explorer-populate")).toBeNull();
@@ -276,9 +277,11 @@ describe("Value constraint Workspace display support", () => {
       gridRows.find((row) => row.dataset["resourceId"] === branchConstraint["@id"]),
       "branch value-constraint grid row",
     );
-    expect(openVcGridRow.querySelector('a[href^="https://openview.example/"]')).toBeNull();
+    expect(
+      openVcGridRow.querySelector('a[href^="https://openview.example/value-constraints/"]'),
+    ).not.toBeNull();
 
-    // List view renders value-constraint name as plain text (no <a> dead end), while template keeps its link.
+    // List view renders value-constraint name as a Designer link, just like templates/fields.
     fixture.componentInstance.grid.set(false);
     fixture.detectChanges();
     const listRows = instances(el.querySelectorAll("tbody tr.explorer-item"), HTMLElement, "list row");
@@ -287,8 +290,10 @@ describe("Value constraint Workspace display support", () => {
       "value-constraint list row",
     );
     const firstCell = defined(vcListRow.querySelector("td"), "first cell");
-    expect(firstCell.querySelector("a")).toBeNull();
-    expect(firstCell.querySelector(".explorer-name")?.textContent?.trim()).toBe(
+    expect(firstCell.querySelector("a")?.getAttribute("href")).toContain(
+      "https://designer.example/value-constraints/edit/",
+    );
+    expect(firstCell.querySelector("a")?.textContent?.trim()).toBe(
       "Specimen identifier",
     );
     expect(vcListRow.querySelectorAll("td")[2]?.textContent?.replace(/\s+/g, " ").trim()).toBe(
@@ -341,25 +346,31 @@ describe("Value constraint Workspace display support", () => {
     expect(el.querySelector(".information")?.textContent).toContain("Value constraint");
     expect(el.querySelector(".information")?.textContent).toContain("Lab Owner");
 
-    // Identifier is shown as text with Copy button, never as a broken link or preview button.
+    // Identifier links to Designer with Copy button and no CEE preview button.
     const identifierSection = defined(
       el.querySelector(".identifiers"),
       "identifier section",
     );
-    expect(identifierSection.querySelector("a")).toBeNull();
+    expect(identifierSection.querySelector("a")?.getAttribute("href")).toContain(
+      "https://designer.example/value-constraints/edit/",
+    );
     expect(identifierSection.textContent).toContain(specimenConstraint["@id"]);
     expect(identifierSection.querySelector('[aria-label="Copy identifier"]')).not.toBeNull();
     expect(identifierSection.querySelector('[aria-label^="Preview "]')).toBeNull();
-    expect(el.querySelector(".open-view")).toBeNull();
+    expect(
+      el.querySelector('.open-view a[href^="https://openview.example/value-constraints/"]'),
+    ).not.toBeNull();
 
-    // Version tab shows version, status and history as plain text without editor links or preview.
+    // Version tab shows version, status and history with Designer link and no CEE preview.
     defined(tabs[1], "Version tab").click();
     fixture.detectChanges();
     const prevSection = defined(
       el.querySelector(".previous-versions"),
       "previous versions section",
     );
-    expect(prevSection.querySelector("a")).toBeNull();
+    expect(prevSection.querySelector("a")?.getAttribute("href")).toContain(
+      "https://designer.example/value-constraints/edit/",
+    );
     expect(prevSection.querySelector('[aria-label^="Preview "]')).toBeNull();
     expect(prevSection.textContent).toContain("Specimen identifier");
     expect(prevSection.textContent).toContain("1.0.0");
@@ -373,90 +384,86 @@ describe("Value constraint Workspace display support", () => {
     });
   });
 
-  it("never exposes creation, duplication, draft, edit, populate or OpenView actions in Create +, context menu, keyboard or double-click", async () => {
+  it("exposes Create +, full Field-parity actions, OpenView, and Details datatype/usage summary for value-constraint", async () => {
     vi.stubGlobal("makeOpenEnabled", true);
-    const { fixture } = await renderMixedWorkspace([specimenConstraint, numericConstraint], "en");
+    const { fixture, request } = await renderMixedWorkspace([specimenConstraint, numericConstraint, branchConstraint], "en");
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/references")) {
+        return {
+          data: {
+            totalCount: 3,
+            restrictedCount: 1,
+            references: [sampleTemplate, sampleField],
+          },
+        };
+      }
+      if (path.startsWith("/value-constraints/")) {
+        return {
+          data: {
+            "@id": specimenConstraint["@id"],
+            _valueConstraints: { datatype: "xsd:string", minLength: 3, maxLength: 16, regex: "^SP-" },
+          },
+        };
+      }
+      return {
+        data:
+          path.includes("/contents") || path.includes("/search")
+            ? { resources: [specimenConstraint, numericConstraint, branchConstraint], totalCount: 3, pathInfo: [homeFolder] }
+            : homeFolder,
+      };
+    });
     const el = host(fixture);
 
-    // Create + menu contains only Folder, Field, Element, Template.
+    // Create + menu includes Value constraint linking to /value-constraints/create.
     const createLabels = [
       ...el.querySelectorAll(".new-menu nav a, .new-menu nav button"),
     ].map((node) => node.textContent?.trim());
-    expect(createLabels).toEqual(["Folder", "Field", "Element", "Template"]);
+    expect(createLabels).toEqual(["Folder", "Field", "Element", "Template", "Value constraint"]);
+    expect(
+      el.querySelector("#button-create-value-constraint")?.getAttribute("href"),
+    ).toContain("https://designer.example/value-constraints/create?");
 
-    // Context menu for an editable value-constraint omits all prohibited actions even when server lists their flags.
+    // Context menu for an editable value-constraint has full Field parity (never Populate).
     const editableActions = actions(specimenConstraint, TestBed.inject(I18n));
     expect(editableActions.map((a) => a.id)).toEqual([
+      "open",
       "permissions",
+      "copy",
       "move",
       "rename",
+      "publish",
+      "draft",
       "delete",
+      "make-open",
+      "make-not-open",
+      "openview",
     ]);
-    expect(editableActions.every((a) => a.enabled)).toBe(true);
+    expect(editableActions.find((a) => a.id === "open")?.enabled).toBe(true);
+    expect(editableActions.find((a) => a.id === "copy")?.enabled).toBe(true);
+    expect(editableActions.find((a) => a.id === "publish")?.enabled).toBe(true);
+    expect(editableActions.find((a) => a.id === "draft")?.enabled).toBe(true);
+    expect(editableActions.find((a) => a.id === "make-open")?.enabled).toBe(true);
+    expect(editableActions.find((a) => a.id === "openview")?.enabled).toBe(false);
 
-    // Context menu for a read-only viewer keeps Permissions enabled and disables mutating actions.
-    const viewerActions = actions(numericConstraint, TestBed.inject(I18n));
-    expect(viewerActions.map((a) => a.id)).toEqual([
-      "permissions",
-      "move",
-      "rename",
-      "delete",
-    ]);
-    expect(viewerActions.find((a) => a.id === "permissions")?.enabled).toBe(true);
-    expect(viewerActions.find((a) => a.id === "move")?.enabled).toBe(false);
-    expect(viewerActions.find((a) => a.id === "rename")?.enabled).toBe(false);
-    expect(viewerActions.find((a) => a.id === "delete")?.enabled).toBe(false);
+    // Open value-constraint enables Open in OpenView.
+    const openActions = actions(branchConstraint, TestBed.inject(I18n));
+    expect(openActions.find((a) => a.id === "openview")?.enabled).toBe(true);
 
-    // Rendered row context menu shows only the supported actions.
-    instance(
-      el.querySelector('[aria-label="Actions for Specimen identifier"]'),
-      HTMLButtonElement,
-      "actions button",
-    ).click();
-    await fixture.whenStable();
+    // Selecting a value-constraint displays datatype/rules and Used by N schemas (+ restricted count).
+    await fixture.componentInstance.select(specimenConstraint);
+    await vi.waitFor(() => expect(fixture.componentInstance.vcReferences()).not.toBeNull());
     fixture.detectChanges();
-    const renderedMenuLabels = instances(
-      el.querySelectorAll(".resource-menu button"),
-      HTMLButtonElement,
-      "menu item",
-    ).map((button) => button.textContent?.trim());
-    expect(renderedMenuLabels).toEqual(["Permissions…", "Move", "Rename", "Delete"]);
-
-    // Keyboard Enter in grid view, double-click, and direct act() for prohibited actions do not navigate or open dialogs.
-    const navigate = vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true);
-    const windowOpen = vi.spyOn(window, "open").mockReturnValue(null);
-    try {
-      const vcRow = defined(
-        instances(el.querySelectorAll("tbody tr.explorer-item"), HTMLElement, "row").find(
-          (row) => row.dataset["resourceId"] === specimenConstraint["@id"],
-        ),
-        "value-constraint row",
-      );
-      vcRow.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      vcRow.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-      for (const forbidden of [
-        "open",
-        "populate",
-        "copy",
-        "draft",
-        "publish",
-        "make-open",
-        "make-not-open",
-        "openview",
-      ]) {
-        await fixture.componentInstance.act(forbidden, specimenConstraint);
-      }
-      expect(navigate).not.toHaveBeenCalled();
-      expect(windowOpen).not.toHaveBeenCalled();
-      expect(fixture.componentInstance.dialog()).toBeNull();
-    } finally {
-      windowOpen.mockRestore();
-    }
+    const infoText = el.querySelector(".information")?.textContent ?? "";
+    expect(infoText).toContain("xsd:string");
+    expect(infoText).toContain("3–16");
+    expect(infoText).toContain("Used by 3 schemas");
+    expect(infoText).toContain("+ 1 restricted schema");
+    expect(infoText).toContain("Specimen Intake");
   });
 
-  it("refuses prohibited ResourceDialog submissions on value-constraint without sending requests", async () => {
+  it("submits publish and make-open ResourceDialog actions on value-constraint", async () => {
     useDeploymentApi("https://resource.metadatacenter.org");
-    const request = vi.fn<RequestFn>();
+    const request = vi.fn<RequestFn>(async () => ({ data: specimenConstraint, etag: '"rev-2"' }));
     const snapshot = vi.fn<
       (r: Resource) => Promise<{ data: Resource; etag: string | null }>
     >(async (r) => ({ data: r, etag: '"rev-1"' }));
@@ -476,23 +483,20 @@ describe("Value constraint Workspace display support", () => {
         },
       ],
     });
-    for (const forbidden of ["copy", "draft", "publish", "make-open", "make-not-open"]) {
-      const dialog = TestBed.runInInjectionContext(() => new ResourceDialog());
-      dialog.action = forbidden;
-      dialog.resource = specimenConstraint;
-      dialog.name = "Specimen identifier (copy)";
-      dialog.version = [2, 0, 0];
-      dialog.folder = homeFolder["@id"];
-      dialog.target = homeFolder["@id"];
-      dialog.targetResource = {
-        ...homeFolder,
-        currentUserPermissions: { capabilities: ["copyIntoFolder", "moveIntoFolder"] },
-      };
-      dialog.busy.set(false);
-      await dialog.submit();
-      expect(request).not.toHaveBeenCalled();
-      expect(dialog.error()).toBe("Unknown action.");
-    }
+    const dialog = TestBed.runInInjectionContext(() => new ResourceDialog());
+    dialog.action = "publish";
+    dialog.resource = specimenConstraint;
+    dialog.folder = homeFolder["@id"];
+    dialog.ngOnInit();
+    await vi.waitFor(() => expect(dialog.busy()).toBe(false));
+    dialog.version = [2, 0, 0];
+    await dialog.submit();
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining("/value-constraints/10000000-0000-4000-8000-000000000001/publication"),
+      "PATCH",
+      { newVersion: "2.0.0" },
+      '"rev-1"',
+    );
   });
 
   it("preserves default discovery, explicit narrow legacy filters, preferences and filter popover icons", async () => {

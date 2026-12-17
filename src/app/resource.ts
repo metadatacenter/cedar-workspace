@@ -137,9 +137,7 @@ export const inOpenView = (r: Resource) => !!r.isOpen || openThroughAFolder(r);
 // Whether a link to OpenView is offered: the deployment runs OpenView and serves the
 // resource there. The row, the menu and the Info panel all ask this one question.
 export const offeredInOpenView = (r: Resource) =>
-  r.resourceType !== "value-constraint" &&
-  window.makeOpenEnabled !== false &&
-  inOpenView(r);
+  window.makeOpenEnabled !== false && inOpenView(r);
 // The open folders above a resource, outermost first, once its path is known. It
 // stays in OpenView, whatever its own flag says, until each of them is made not open.
 export const openFoldersAbove = (r: Resource): Resource[] | undefined =>
@@ -213,7 +211,7 @@ export function resourceLink(
   returnTo: string,
   populate = false,
 ): string {
-  if (r.resourceType === "value-constraint") return "";
+  if (r.resourceType === "value-constraint" && populate) return "";
   if (r.resourceType === "folder")
     return "/dashboard?folderId=" + encodeURIComponent(resourceSelector(r["@id"]));
   const instance = r.resourceType === "instance" || populate;
@@ -224,6 +222,7 @@ export function resourceLink(
         element: "elements",
         field: "fields",
         instance: "instances",
+        "value-constraint": "value-constraints",
       }[r.resourceType];
   const base = (
     instance ? config.workspaceFrontend : config.templateDesignerFrontend

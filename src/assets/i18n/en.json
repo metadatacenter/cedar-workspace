@@ -226,7 +226,18 @@
     "LatestVersion": "Latest version",
     "NextVersion": "Next version",
     "EveryoneCanView": "Everyone can view",
-    "EveryoneCanEdit": "Everyone can edit"
+    "EveryoneCanEdit": "Everyone can edit",
+    "Datatype": "Datatype",
+    "UsedBy": "Used by",
+    "UsedByCount": "Used by {{count}} schemas",
+    "UsedByCountOne": "Used by {{count}} schema",
+    "UsedByNone": "Not used by any saved schema",
+    "RestrictedSchemas": "+ {{count}} restricted schemas",
+    "RestrictedSchemasOne": "+ {{count}} restricted schema",
+    "ControlledTermSources": "{{count}} controlled-term sources",
+    "ControlledTermSourcesOne": "{{count}} controlled-term source",
+    "RulePattern": "pattern",
+    "RuleTimezone": "timezone"
   },
   "Preview": {
     "Label": "Preview",
