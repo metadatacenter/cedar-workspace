@@ -19,11 +19,30 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const standaloneCeeFile = "cedar-embeddable-editor.js";
 const hostFontFile = "cedar-embeddable-editor.host-fonts.js";
+const standaloneCevcdFile = "cedar-embeddable-value-constraint-designer.js";
+const cevcdHostFontFile =
+  "cedar-embeddable-value-constraint-designer.host-fonts.js";
 async function hasHostFonts(base) {
   try {
     return (
       await stat(
         resolve(base, "node_modules/cedar-embeddable-editor", hostFontFile),
+      )
+    ).isFile();
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+async function hasCevcdHostFonts(base) {
+  try {
+    return (
+      await stat(
+        resolve(
+          base,
+          "node_modules/cedar-embeddable-value-constraint-designer",
+          cevcdHostFontFile,
+        ),
       )
     ).isFile();
   } catch (error) {
@@ -102,6 +121,7 @@ export async function configure(base = root, env = process.env) {
   );
   const values = {
     cedarCeeHostFonts: await hasHostFonts(base),
+    cedarCevcdHostFonts: await hasCevcdHostFonts(base),
     cedarVersion: required("CEDAR_VERSION"),
     cedarVersionModifier: required("CEDAR_VERSION_MODIFIER"),
     cedarSourceCommit: commit,
@@ -223,6 +243,28 @@ export async function copyCee(base = root) {
   await rm(resolve(destination, inactive), { force: true });
 }
 
+export async function copyCevcd(base = root) {
+  const destination = resolve(
+    base,
+    "app/third_party_components/cedar-embeddable-value-constraint-designer",
+  );
+  await mkdir(destination, { recursive: true });
+  const active = (await hasCevcdHostFonts(base))
+    ? cevcdHostFontFile
+    : standaloneCevcdFile;
+  const inactive =
+    active === cevcdHostFontFile ? standaloneCevcdFile : cevcdHostFontFile;
+  await copyFile(
+    resolve(
+      base,
+      "node_modules/cedar-embeddable-value-constraint-designer",
+      active,
+    ),
+    resolve(destination, active),
+  );
+  await rm(resolve(destination, inactive), { force: true });
+}
+
 const mime = {
   ".html": "text/html",
   ".js": "text/javascript",
@@ -285,12 +327,14 @@ export function staticServer(directory) {
 }
 
 async function main(command) {
-  if (!["start", "build", "configure", "copy-cee"].includes(command))
-    throw new Error("Usage: workspace.mjs start|build|configure|copy-cee");
+  if (!["start", "build", "configure", "copy-cee", "copy-cevcd"].includes(command))
+    throw new Error("Usage: workspace.mjs start|build|configure|copy-cee|copy-cevcd");
   if (command === "copy-cee") return copyCee();
+  if (command === "copy-cevcd") return copyCevcd();
   await configure();
   if (command === "configure") return;
   await copyCee();
+  await copyCevcd();
   execFileSync(
     process.execPath,
     ["node_modules/@angular/cli/bin/ng.js", "build"],

@@ -24,8 +24,13 @@ import type {
   CeeConfig,
   CeeJsonObject,
 } from "cedar-embeddable-editor";
+import type {
+  CedarEmbeddableValueConstraintDesignerElement,
+  CevcdJsonObject,
+} from "cedar-embeddable-value-constraint-designer";
 import { Backend, refusedRead } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
+import { CevcdLoader } from "./cevcd-loader";
 import { JsonSourcePolicy } from "./json-policy";
 import { I18n, fallbackLanguage } from "./i18n";
 import { FriendlyDatePipe } from "./friendly-date";
@@ -418,6 +423,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
   @ViewChild("mount", { static: true }) mount!: ElementRef<HTMLDivElement>;
   private readonly api = inject(Backend);
   private readonly loader = inject(CeeLoader);
+  private readonly cevcdLoader = inject(CevcdLoader);
   private readonly i18n = inject(I18n);
   private readonly injector = inject(Injector);
   readonly loading = signal(true);
@@ -475,6 +481,8 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     const loadOperation = this.state.begin("load");
     try {
       if (this.resource.resourceType === "folder") throw new Error();
+      const isValueConstraint =
+        this.resource.resourceType === "value-constraint";
       const [reply, config] = await Promise.all([
         this.api.request<CeeJsonObject>(
           "/" +
@@ -493,13 +501,10 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
           if (!response.ok) throw new Error();
           return (await response.json()) as CeeConfig;
         }),
-        this.loader.load(),
+        isValueConstraint ? this.cevcdLoader.load() : this.loader.load(),
       ]);
       if (!loadOperation.current() || !this.alive || this.error()) return;
-      const artifact =
-        this.resource.resourceType === "value-constraint"
-          ? previewValueConstraint(reply.data)
-          : reply.data;
+      const artifact = reply.data;
       let template = artifact;
       if (this.resource.resourceType === "instance") {
         const id = artifact["schema:isBasedOn"];
@@ -535,12 +540,16 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
       this.fail();
     }
   }
-  toggleTryOut() {
+  async toggleTryOut() {
     if (!this.alive || !this.source || this.loading() || this.error()) return;
     this.trying.update((value) => !value);
     this.loading.set(true);
     this.timer = setTimeout(this.fail, 30000);
     try {
+      if (this.resource.resourceType === "value-constraint" && this.trying()) {
+        await this.loader.load();
+        if (!this.alive || this.error()) return;
+      }
       this.mountViewer();
     } catch {
       this.fail();
@@ -555,9 +564,33 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     const artifact = JsonSourcePolicy.clone(source.artifact);
     const template = JsonSourcePolicy.clone(source.template);
     const config = structuredClone(source.config);
+    if (this.resource.resourceType === "value-constraint" && !this.trying()) {
+      const tag = "cedar-embeddable-value-constraint-designer";
+      if (!customElements.get(tag)) throw new Error();
+      const viewer = document.createElement(
+        tag,
+      ) as CedarEmbeddableValueConstraintDesignerElement;
+      viewer.config = {
+        ...(config.terminologyBaseUrl
+          ? { terminologyBaseUrl: config.terminologyBaseUrl }
+          : {}),
+      };
+      viewer.language = this.i18n.language;
+      viewer.readOnly = true;
+      this.mount.nativeElement.replaceChildren(viewer);
+      viewer.loadArtifact(artifact as unknown as CevcdJsonObject);
+      operation.finish();
+      clearTimeout(this.timer);
+      this.reveal();
+      return;
+    }
     const field =
       this.resource.resourceType === "field" ||
       this.resource.resourceType === "value-constraint";
+    const fieldArtifact =
+      this.resource.resourceType === "value-constraint"
+        ? previewValueConstraint(artifact)
+        : artifact;
     const tag = field ? "cedar-embeddable-field" : "cedar-embeddable-editor";
     if (!customElements.get(tag)) throw new Error();
     const viewer = document.createElement(tag) as
@@ -611,7 +644,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     }
     this.mount.nativeElement.replaceChildren(viewer);
     if (field) {
-      (viewer as CedarEmbeddableFieldElement).fieldObject = artifact;
+      (viewer as CedarEmbeddableFieldElement).fieldObject = fieldArtifact;
     } else if (this.resource.resourceType === "instance") {
       (viewer as CedarEmbeddableEditorElement).templateAndInstanceObject = {
         templateObject: template,
