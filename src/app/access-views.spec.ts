@@ -59,7 +59,7 @@ describe("Groups legacy view contracts", () => {
   async function render() {
     const request = vi.fn(async (path: string) => {
       if (path === userDirectory) return { data: { users: [owner, user] } };
-      if (path === "https://groups.example/groups")
+      if (path === "https://groups.example/groups?limit=500")
         return { data: { groups: [group, special] } };
       if (path.endsWith("/users"))
         return { data: { users: members }, etag: '"members"' };
@@ -261,7 +261,7 @@ describe("Permissions legacy view contracts", () => {
     };
     const request = vi.fn(async (path: string) => {
       if (path === userDirectory) return { data: { users: [owner, user] } };
-      if (path.endsWith("/groups"))
+      if (path.endsWith("/groups?limit=500"))
         return { data: { groups: [group, special] } };
       return {
         data: {

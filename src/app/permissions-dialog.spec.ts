@@ -52,7 +52,7 @@ describe("Permissions dialog", () => {
       config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" },
       request: vi.fn<Request>(async (path) => {
         if (path === userDirectory) return { data: { users: [owner, user] } };
-        if (path.endsWith("/groups")) return { data: { groups: [everyone] } };
+        if (path.endsWith("/groups?limit=500")) return { data: { groups: [everyone] } };
         return { data: structuredClone(initial), etag: '"revision-1"' };
       }),
     };
@@ -679,7 +679,7 @@ describe("Permissions dialog", () => {
         api.request.mockImplementation(async (path: string) =>
           path === userDirectory
             ? { data: { users: [owner, user] } }
-            : path.endsWith("/groups")
+            : path.endsWith("/groups?limit=500")
               ? { data: { groups: [everyone] } }
               : { data: initial, etag: '"fresh"' },
         );
@@ -700,7 +700,7 @@ describe("Permissions dialog", () => {
         else
           api.request.mockImplementation(async (path: string) => {
             if (
-              (boundary === "groups" && path.endsWith("/groups")) ||
+              (boundary === "groups" && path.endsWith("/groups?limit=500")) ||
               (boundary === "users" && path === userDirectory) ||
               (boundary === "permissions" && path.endsWith("/permissions"))
             )

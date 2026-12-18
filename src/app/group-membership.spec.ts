@@ -24,7 +24,7 @@ async function render(
         return { data: await readMembership() };
       if (path === userDirectory) return { data: { users: [] } };
       if (path.endsWith("/users")) throw new HttpError(403, "Forbidden");
-      if (path.endsWith("/groups"))
+      if (path.endsWith("/groups?limit=500"))
         return { data: { groups: [group, otherGroup] } };
       return {
         data: path.endsWith("/other") ? otherGroup : group,

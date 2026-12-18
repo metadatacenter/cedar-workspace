@@ -135,4 +135,23 @@ describe("principal paging bounds", () => {
     await principalPages<{ users: unknown[] }>({ request, config }, "/users", "users", "Invalid", signal);
     expect(request.mock.calls.map((call: unknown[]) => call[4])).toEqual([signal, signal]);
   });
+  it("refuses a next page that downgrades HTTPS to HTTP or leaves the origin", async () => {
+    for (const next of [
+      "http://groups.example/groups?offset=100&limit=100",
+      "https://other.example/groups?offset=100&limit=100",
+    ]) {
+      const request = vi.fn().mockResolvedValue({
+        data: { groups: [{ "@id": "a" }], paging: { next } },
+      });
+      await expect(
+        principalPages<{ groups: unknown[] }>(
+          { request, config },
+          "https://groups.example/groups?limit=500",
+          "groups",
+          "Invalid response",
+        ),
+      ).rejects.toThrow("Invalid response");
+      expect(request).toHaveBeenCalledOnce();
+    }
+  });
 });

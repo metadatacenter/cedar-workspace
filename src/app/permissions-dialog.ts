@@ -1,4 +1,4 @@
-import { principalPages, userDirectory } from "./principal-pages";
+import { groupDirectory, principalPages, userDirectory } from "./principal-pages";
 import { RevisionCoordinator } from "./revision-coordinator";
 import {
   samePermissions,
@@ -285,7 +285,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
         ),
         principalPages<{ groups: Principal[] }>(
           this.api,
-          this.api.config.groupRestAPI.replace(/\/$/, "") + "/groups",
+          groupDirectory(this.api.config),
           "groups",
           this.i18n.t("Permissions.InvalidResponse"),
           operation.signal,

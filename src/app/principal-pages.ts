@@ -7,6 +7,14 @@ import type { Backend } from "./backend.service";
 export const userDirectory = "/users?limit=500";
 
 /**
+ * The groups every principal selector and the groups page offer. The group server pages its list
+ * 100 groups a page unless asked for up to 500, and callers read it all, one page after another.
+ */
+export function groupDirectory(config: Pick<Backend["config"], "groupRestAPI">) {
+  return config.groupRestAPI.replace(/\/$/, "") + "/groups?limit=500";
+}
+
+/**
  * The most pages a selector reads. At 500 users a page that is 100,000 users, more than any
  * deployment holds, so a server still naming a next page after that is answering wrongly.
  */
@@ -22,13 +30,22 @@ export async function principalPages<T>(
 ) {
   type Page = T & { paging?: { next?: string } };
   const read = (page: string) => api.request<Page>(page, "GET", undefined, undefined, signal);
-  // A relative page goes to the resource server, as every request does, so a next page that names the
-  // first one absolutely is recognised as that page.
-  const address = (page: string) => {
+  const firstAddress = (() => {
     try {
       return new URL(
-        page.startsWith("/") ? api.config.resourceRestAPI.replace(/\/$/, "") + page : page,
-      ).href;
+        path.startsWith("/") ? api.config.resourceRestAPI.replace(/\/$/, "") + path : path,
+      );
+    } catch {
+      throw new Error(invalidMessage);
+    }
+  })();
+  // Every later page must stay on the origin the first page was asked from, so a scheme downgrade
+  // (http:// from an https:// origin) or cross-origin link is refused before any request is sent.
+  const address = (page: string) => {
+    try {
+      const resolved = new URL(page, firstAddress);
+      if (resolved.origin !== firstAddress.origin) throw new Error(invalidMessage);
+      return resolved.href;
     } catch {
       throw new Error(invalidMessage);
     }
@@ -38,13 +55,15 @@ export async function principalPages<T>(
   // Let the caller's existing representation validator diagnose an invalid first page.
   if (!Array.isArray(items)) return first;
   const combined = [...items];
-  const visited = new Set([address(path)]);
+  const visited = new Set([firstAddress.href]);
   let next = first.data.paging?.next;
   while (next) {
-    if (visited.has(address(next)) || visited.size >= principalPageLimit)
+    const resolved = address(next);
+    if (visited.has(resolved) || visited.size >= principalPageLimit)
       throw new Error(invalidMessage);
-    visited.add(address(next));
-    const page = await read(next);
+    visited.add(resolved);
+    const target = !path.startsWith("/") && next.startsWith("/") ? resolved : next;
+    const page = await read(target);
     const rows = page.data?.[key];
     if (!Array.isArray(rows)) throw new Error(invalidMessage);
     combined.push(...rows);
