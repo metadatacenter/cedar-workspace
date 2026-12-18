@@ -4,10 +4,10 @@
 
 .artifact-preview {
   @include patterns.dialog-surface;
+  @include patterns.dialog-placement;
   width: 60vw;
   height: fit-content;
   max-width: none;
-  max-height: calc(100dvh - 2 * var(--cedar-space-6));
   padding: 0;
   overflow: hidden;
 }
@@ -52,7 +52,6 @@ section {
 @media (max-width: 600px) {
   .artifact-preview {
     width: calc(100vw - 2 * var(--cedar-space-2));
-    max-height: calc(100dvh - 2 * var(--cedar-space-2));
   }
 }
 

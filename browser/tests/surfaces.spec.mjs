@@ -470,6 +470,14 @@ async function checkDialogHeading(dialog) {
   }
 }
 
+async function checkDialogPlacement(dialog, width) {
+  const modal = await dialog.evaluate(element => element.tagName === 'DIALOG' && element.matches(':modal'));
+  if (!modal) return;
+  const expectedTop = width <= 600 ? 8 : 40;
+  const box = await dialog.boundingBox();
+  expect(Math.abs(box.y - expectedTop), 'modal dialog opens near the top of the viewport').toBeLessThanOrEqual(1);
+}
+
 for (const { surface, state, width, title } of surfaceCases(
   registry,
   scenarios,
@@ -479,7 +487,11 @@ for (const { surface, state, width, title } of surfaceCases(
     await scenarios[surface.scenario](page);
     await checkSurface(page, surface, state, expect, testInfo);
     await checkOverlaySpacing(page, surface);
-    if (surface.contract === 'dialog') await checkDialogHeading(page.locator(surface.selector));
+    if (surface.contract === 'dialog') {
+      const dialog = page.locator(surface.selector);
+      await checkDialogHeading(dialog);
+      await checkDialogPlacement(dialog, width);
+    }
   });
 
 test('dialog spacing follows host tokens and rejects accumulated margins', async ({ page, api }) => {

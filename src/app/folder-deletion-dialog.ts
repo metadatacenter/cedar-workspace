@@ -165,8 +165,8 @@ export interface DeletionOutcome {
         color: var(--cedar-color-primary);
       }
       .outside-instances-details {
-        border: 1px solid var(--cedar-color-border, #d8dee4);
-        border-radius: var(--cedar-radius-2, 6px);
+        border: 1px solid var(--cedar-border-rule);
+        border-radius: var(--cedar-radius);
         padding: var(--cedar-space-2) var(--cedar-space-3);
       }
       .outside-instances-list {
@@ -180,7 +180,7 @@ export interface DeletionOutcome {
         display: flex;
         align-items: center;
         gap: var(--cedar-space-2);
-        font-weight: 600;
+        font-weight: var(--cedar-font-weight-medium);
         margin: 0 0 var(--cedar-space-1) 0;
       }
       .outside-instance-group-title cedar-icon,
@@ -203,8 +203,8 @@ export interface DeletionOutcome {
       }
       .outside-instance-folder,
       .outside-instances-note {
-        color: var(--cedar-color-text-muted, #57606a);
-        font-size: 0.9em;
+        color: var(--cedar-text-muted);
+        font-size: var(--cedar-font-size-small);
         margin: var(--cedar-space-1) 0 0 0;
       }
     `,

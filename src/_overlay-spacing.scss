@@ -65,12 +65,15 @@
     align-items: center;
     gap: var(--cedar-space-3);
     position: fixed;
-    inset: 50% auto auto 50%;
-    transform: translate(-50%, -50%);
+    inset: #{patterns.$dialog-top-offset} auto auto 50%;
+    transform: translateX(-50%);
     margin: 0;
     padding: var(--cedar-space-2) var(--cedar-space-3);
     color: var(--cedar-text-primary);
     background: var(--cedar-surface-raised);
+    @media (max-width: 600px) {
+      top: var(--cedar-space-2);
+    }
   }
   dialog.action-dialog,
   dialog.dialog-stack {

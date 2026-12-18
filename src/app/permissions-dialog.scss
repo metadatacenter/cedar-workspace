@@ -9,11 +9,10 @@
 }
 dialog {
   @include patterns.dialog-surface($padding: 0);
+  @include patterns.dialog-placement;
   border: 0;
   width: calc(100% - 2 * var(--cedar-space-4));
   max-width: 720px;
-  max-height: calc(100vh - 80px);
-  margin: 40px auto;
 }
 .permissions-header {
   border-bottom: 1px solid var(--cedar-border-rule);
@@ -217,8 +216,6 @@ footer button {
 @media (max-width: 600px) {
   dialog {
     width: calc(100% - 2 * var(--cedar-space-2));
-    max-height: calc(100vh - 2 * var(--cedar-space-2));
-    margin: var(--cedar-space-2) auto;
   }
   .permissions-body {
     max-height: calc(100vh - 190px);

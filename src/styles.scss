@@ -588,8 +588,8 @@ cedar-description-editor .no-description {
 }
 dialog {
   width: min(620px, calc(100vw - 2 * var(--cedar-space-4)));
-  max-height: 90vh;
   @include patterns.dialog-surface;
+  @include patterns.dialog-placement;
 }
 dialog footer {
   display: flex;

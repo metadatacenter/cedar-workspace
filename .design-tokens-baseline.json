@@ -1,13 +1,6 @@
 {
   "schema": 1,
   "findings": {
-    "1d3ee05313a518a64d25": {
-      "file": "src/app/permissions-dialog.scss",
-      "rule": "spacing",
-      "property": "margin",
-      "value": "40px auto",
-      "count": 1
-    },
     "2b84a49f998e00abd6d5": {
       "file": "src/styles.scss",
       "rule": "geometry",
