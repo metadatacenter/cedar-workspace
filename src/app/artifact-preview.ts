@@ -571,6 +571,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
         tag,
       ) as CedarEmbeddableValueConstraintDesignerElement;
       viewer.config = {
+        previewMode: true,
         ...(config.terminologyBaseUrl
           ? { terminologyBaseUrl: config.terminologyBaseUrl }
           : {}),

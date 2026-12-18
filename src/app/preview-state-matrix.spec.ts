@@ -268,6 +268,7 @@ it("previews a value constraint with read-only CEVCD and switches to CEF on Try 
   );
   expect(cevcd.readOnly).toBe(true);
   expect(cevcd.config).toEqual({
+    previewMode: true,
     terminologyBaseUrl: "https://terminology.metadatacenter.org/",
   });
   expect(loadArtifact).toHaveBeenCalledWith(vc);
