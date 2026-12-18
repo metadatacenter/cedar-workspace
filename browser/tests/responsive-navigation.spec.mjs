@@ -153,11 +153,16 @@ test('short breadcrumb links are at least 24 px square at 375 with the New menu 
   const links = page.locator('.table-toolbar .breadcrumb-segment > a');
   await expect(links).toHaveText(names);
   await page.locator('#button-create').click();
-  await expect(page.locator('.new-menu nav')).toBeVisible();
+  const menu = page.locator('.new-menu nav');
+  await expect(menu).toBeVisible();
+  const menuBox = await menu.boundingBox();
   for (const link of await links.all()) {
     const box = await link.boundingBox();
     expect(box.width).toBeGreaterThanOrEqual(24);
     expect(box.height).toBeGreaterThanOrEqual(24);
+    const overlaps = box.x < menuBox.x + menuBox.width && menuBox.x < box.x + box.width
+      && box.y < menuBox.y + menuBox.height && menuBox.y < box.y + box.height;
+    expect(overlaps, `${await link.textContent()} overlaps the open New menu`).toBe(false);
   }
 });
 

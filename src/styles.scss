@@ -730,6 +730,11 @@ label {
     min-width: spacing.$target-size-minimum;
     min-height: spacing.$target-size-minimum;
   }
+  // An open New menu takes its place in the flow, so it pushes the destinations and the
+  // breadcrumb trail down rather than covering them at any label length.
+  .new-menu nav {
+    position: static;
+  }
 }
 // From 364 px the dashboard's search holds its placeholder beside the other controls in the top
 // bar, in Hungarian ("Keresés", 50 px) as in English ("Search", 43 px from 357 px). Narrower, it
