@@ -723,6 +723,13 @@ label {
   .paging {
     gap: var(--cedar-space-1);
   }
+  // Keep short folder links easy to tap without moving the text in a single-line trail.
+  .breadcrumb-segment > a {
+    display: flex;
+    align-items: center;
+    min-width: spacing.$target-size-minimum;
+    min-height: spacing.$target-size-minimum;
+  }
 }
 // From 364 px the dashboard's search holds its placeholder beside the other controls in the top
 // bar, in Hungarian ("Keresés", 50 px) as in English ("Search", 43 px from 357 px). Narrower, it

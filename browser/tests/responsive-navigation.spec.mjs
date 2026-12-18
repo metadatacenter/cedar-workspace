@@ -147,6 +147,20 @@ test('breadcrumb separators share the first line of their full folder name', asy
   expect(Math.max(...gaps)).toBeLessThanOrEqual(1);
 });
 
+test('short breadcrumb links are at least 24 px square at 375 with the New menu open', async ({ page, api }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await listing(page, 'grid');
+  const links = page.locator('.table-toolbar .breadcrumb-segment > a');
+  await expect(links).toHaveText(names);
+  await page.locator('#button-create').click();
+  await expect(page.locator('.new-menu nav')).toBeVisible();
+  for (const link of await links.all()) {
+    const box = await link.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(24);
+    expect(box.height).toBeGreaterThanOrEqual(24);
+  }
+});
+
 test('tablet central scrolling keeps filter actions reachable with both panels open', async ({ page, api }) => {
   await page.setViewportSize({ width: 768, height: 667 });
   await listing(page, 'list');
