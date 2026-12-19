@@ -1,0 +1,114 @@
+// The dialog takes Workspace's shared dialog surface, placement and stacked spacing from the
+// global styles. It is wider than an action dialog, since term identifiers are long.
+dialog {
+  width: min(760px, calc(100vw - 2 * var(--cedar-space-4)));
+}
+.version-diff-choice select {
+  width: 100%;
+}
+.version-diff-direction {
+  color: var(--cedar-text-muted);
+}
+// A notice of several parts lists them one under another rather than across.
+.version-diff-unavailable {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--cedar-space-2);
+}
+.version-diff-unavailable p,
+.version-diff-diagnostics {
+  margin: 0;
+}
+.version-diff-diagnostics {
+  padding-inline-start: var(--cedar-space-4);
+}
+.version-diff-counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--cedar-space-2);
+  padding: 0;
+}
+.version-diff-counts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: var(--cedar-space-1);
+  padding: var(--cedar-space-2) var(--cedar-space-3);
+  border: 1px solid var(--cedar-border-rule);
+  border-radius: var(--cedar-radius);
+}
+.version-diff-counts dt,
+.version-diff-counts dd {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.version-diff-counts dt {
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size-small);
+}
+.version-diff-counts dd {
+  font-size: var(--cedar-font-size-large);
+  font-weight: var(--cedar-font-weight-medium);
+}
+.version-diff-unchanged {
+  color: var(--cedar-text-muted);
+}
+.version-diff-sections .tabs {
+  margin: 0;
+}
+.version-diff-tab-count {
+  color: var(--cedar-text-muted);
+}
+.version-diff-panel {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.version-diff-terms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.version-diff-terms > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-1);
+  padding: var(--cedar-space-2) 0;
+  border-bottom: 1px solid var(--cedar-border-rule);
+}
+.version-diff-term {
+  font-weight: var(--cedar-font-weight-medium);
+  overflow-wrap: anywhere;
+}
+.version-diff-empty {
+  color: var(--cedar-text-muted);
+}
+.version-diff-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-1) var(--cedar-space-3);
+  margin: 0;
+  font-size: var(--cedar-font-size-small);
+  color: var(--cedar-text-muted);
+}
+.version-diff-facts > div {
+  display: flex;
+  gap: var(--cedar-space-1);
+  min-width: 0;
+}
+.version-diff-facts dt,
+.version-diff-facts dd {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--cedar-font-size-small);
+}
+.version-diff-facts dd {
+  color: var(--cedar-text-primary);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .version-diff-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

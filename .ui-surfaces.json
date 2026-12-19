@@ -851,6 +851,23 @@
       "test": "browser/tests/surfaces.spec.mjs"
     },
     {
+      "id": "workspace.compare-versions",
+      "name": "Compare Versions",
+      "section": "Resource Dialogs",
+      "parent": "workspace.version-tab",
+      "contract": "dialog",
+      "scenario": "compare-versions",
+      "selector": "cedar-version-diff-dialog dialog",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/version-diff-dialog.html",
+          "anchor": "aria-labelledby=\"version-diff-title\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.mjs"
+    },
+    {
       "id": "workspace.type-filter",
       "name": "Type Filter",
       "section": "Resource Dialogs",

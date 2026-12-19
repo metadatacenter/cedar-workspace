@@ -563,6 +563,11 @@ cedar-description-editor .no-description {
   display: inline-flex;
   align-items: center;
 }
+.compare-versions button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cedar-space-2);
+}
 .information .location-label {
   display: flex;
   align-items: center;

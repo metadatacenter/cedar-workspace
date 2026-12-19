@@ -38,6 +38,7 @@ const identical = new Set([
   "Dashboard.OpenView",
   "Account.Profile.Uuid",
   "Account.Profile.Id",
+  "VersionDiff.Iri",
 ]);
 
 describe("the translation files", () => {

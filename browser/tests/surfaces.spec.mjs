@@ -232,6 +232,45 @@ Object.assign(scenarios, {
     await info.getByRole("tab", { name: "Version", exact: true }).click();
     await expect(info.locator(".latest-version, .next-version, .previous-versions")).toHaveCount(3);
   },
+  // A coded value constraint's Version tab compares it with the version before, every section filled.
+  "compare-versions": async (page) => {
+    const constraint = (id, number, extra = {}) => ({...resource, "@id": id, resourceType: "value-constraint",
+      "schema:name": "Cell types", "pav:version": number, "bibo:status": "bibo:published", ...extra});
+    const current = constraint("constraint-2", "2.0.0");
+    const versions = [constraint("constraint-3", "3.0.0", { "bibo:status": "bibo:draft" }), current, constraint("constraint-1", "1.0.0")];
+    const term = (code, display) => ({ iri: `http://purl.obolibrary.org/obo/CL_${code}`, code, display,
+      system: "http://purl.obolibrary.org/obo/cl.owl", version: "2026-01-01", inactive: false });
+    const diff = {
+      status: "complete", beforeTotal: 120, afterTotal: 121, sharedCount: 118, totalCapped: false, truncated: true,
+      addedCount: 3, removedCount: 2, newlyObsoleteCount: 1, labelsChangedCount: 1, pathsChangedCount: 4, metadataChangedCount: 0,
+      added: [term("0000001", "Epithelial cell"), term("0000002", "Basal cell")],
+      removed: [term("0000010", "Goblet cell")],
+      newlyObsolete: [{ ...term("0000020", "Obsolete cell"), inactive: true }],
+      labelsChanged: [{ iri: "http://purl.obolibrary.org/obo/CL_0000030", code: "0000030",
+        system: "http://purl.obolibrary.org/obo/cl.owl", beforeDisplay: "Ciliated cell", afterDisplay: "Multiciliated cell" }],
+      pathsChanged: [], metadataChanged: [], diagnostics: [],
+    };
+    await page.route("**/api/resource/folders/home/contents?*", (route) =>
+      route.fulfill({ json: { resources: [current], totalCount: 1, pathInfo: [] } }));
+    await page.route(/\/api\/resource\/value-constraints\//, (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/report"))
+        return route.fulfill({ json: { ...current, versions, pathInfo: [{ "@id": "home", "schema:name": "Home" }, current] } });
+      if (path.endsWith("/references")) return route.fulfill({ json: { totalCount: 0, restrictedCount: 0, references: [] } });
+      if (path.endsWith("/diff")) return route.fulfill({ json: diff });
+      return route.fulfill({ json: { ...current, _valueConstraints: { datatype: "iri" } } });
+    });
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "List view", exact: true }).click();
+    await expect(page.locator(".table-scroll")).toHaveAttribute("aria-busy", "false");
+    await selectFirst(page);
+    const info = page.locator("#workspace-information");
+    await info.getByRole("tab", { name: "Version", exact: true }).click();
+    await info.getByRole("button", { name: "Compare versions…", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Compare versions", exact: true });
+    await expect(dialog.getByRole("tabpanel")).toContainText("Epithelial cell");
+    await expect(dialog.locator(".version-diff-truncated")).toBeVisible();
+  },
   // An item held over a folder it can move into.
   "drag-preview": async (page) => {
     const folder = {...resource, "@id": "destination", resourceType: "folder", "schema:name": "Archive",
@@ -392,7 +431,7 @@ async function checkDialogSpacing(dialog) {
 }
 
 const stackedDialogs = new Set([
-  'new-folder', 'rename', 'copy', 'move', 'publish', 'draft', 'delete', 'make-open',
+  'new-folder', 'rename', 'copy', 'move', 'publish', 'draft', 'delete', 'make-open', 'compare-versions',
   'selection-delete-simple', 'selection-delete', 'confirmation', 'recursive-delete-owner', 'recursive-delete-confirmation',
   'recursive-delete-permissions', 'recursive-delete-references',
   'delete-group', 'group-administrator', 'transfer-ownership', 'delete-api-key', 'discard-metadata',

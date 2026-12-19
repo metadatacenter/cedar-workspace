@@ -1,0 +1,178 @@
+<dialog
+  class="dialog-stack version-diff"
+  #dialog
+  cedarDialogKeyboard
+  aria-labelledby="version-diff-title"
+  (cancel)="$event.preventDefault(); close()"
+>
+  <header class="dialog-heading">
+    <h2 id="version-diff-title" class="resource-dialog-title">
+      <cedar-icon name="diverge" />{{ 'VersionDiff.Title' | translate }}
+    </h2>
+    <button
+      class="dialog-close"
+      type="button"
+      (click)="close()"
+      [attr.aria-label]="'ResourceDialog.Close' | translate"
+      [cedarTooltip]="'ResourceDialog.Close' | translate"
+    >
+      <cedar-icon name="close" />
+    </button>
+  </header>
+  <!-- The status region stays outside the busy section, so a screen reader says the comparison is loading. -->
+  <cedar-status [text]="loading() ? ('Common.Loading' | translate) : ''" />
+  <p class="resource-dialog-resource">
+    <cedar-icon [name]="resourceIcon(resource().resourceType)" /><span
+      >{{ title(resource()) }}</span
+    >
+  </p>
+  @if (options().length) {
+  <label class="version-diff-choice"
+    ><span class="field-label">{{ 'VersionDiff.CompareWith' | translate }}</span
+    ><select #choice (change)="choose(choice.value)">
+      @for (v of options(); track v['@id']) {
+      <option [value]="v['@id']" [selected]="v['@id'] === againstId()">
+        {{ versionLabel(v) }}
+      </option>
+      }
+    </select></label
+  >
+  } @else {
+  <p>{{ 'VersionDiff.NoOtherVersion' | translate }}</p>
+  }
+  <section class="version-diff-body dialog-stack" [attr.aria-busy]="loading()">
+    @if (order(); as pair) {
+    <p class="version-diff-direction">
+      {{ 'VersionDiff.Direction' | translate: { before: versionNumber(pair.before), after: versionNumber(pair.after) } }}
+    </p>
+    } @if (loading()) {
+    <p>{{ 'Common.Loading' | translate }}</p>
+    } @if (error()) {
+    <div class="alert" role="alert">
+      <span [attr.lang]="error() | serverLanguage">{{ error() }}</span>
+      <button type="button" (click)="load()">{{ 'Common.Retry' | translate }}</button>
+    </div>
+    } @if (uncoded()) {
+    <p class="notice version-diff-uncoded" role="status">
+      {{ 'VersionDiff.Uncoded' | translate }}
+    </p>
+    } @if (diff(); as d) { @if (d.status === 'unavailable') {
+    <div class="notice version-diff-unavailable" role="status">
+      <p>{{ 'VersionDiff.Unavailable' | translate }}</p>
+      @if (d.totalCapped) {
+      <p>{{ 'VersionDiff.Capped' | translate }}</p>
+      } @if (d.diagnostics.length) {
+      <ul class="version-diff-diagnostics">
+        @for (line of d.diagnostics; track $index) {
+        <li [attr.lang]="serverLanguage">{{ line }}</li>
+        }
+      </ul>
+      }
+    </div>
+    } @else {
+    <dl class="version-diff-counts">
+      @for (item of summary(d); track item.key) {
+      <div>
+        <dt>{{ item.key | translate }}</dt>
+        <dd>{{ number(item.value) }}</dd>
+      </div>
+      }
+    </dl>
+    @if (unchanged()) {
+    <p class="version-diff-unchanged">{{ 'VersionDiff.NoChanges' | translate }}</p>
+    } @else { @if (d.truncated) {
+    <p class="notice version-diff-truncated">
+      {{ i18n.counted('VersionDiff.Truncated', shown()) }}
+    </p>
+    }
+    <div class="version-diff-sections">
+      <div
+        class="tabs"
+        role="tablist"
+        cedarTabList
+        [attr.aria-label]="'VersionDiff.Sections' | translate"
+      >
+        @for (section of sections; track section.id) {
+        <button
+          type="button"
+          role="tab"
+          [id]="'version-diff-tab-' + section.id"
+          aria-controls="version-diff-panel"
+          [attr.aria-selected]="tab() === section.id"
+          [attr.tabindex]="tab() === section.id ? 0 : -1"
+          (click)="tab.set(section.id)"
+        >
+          {{ section.key | translate }}
+          <span class="version-diff-tab-count">{{ number(count(d, section.id)) }}</span>
+        </button>
+        }
+      </div>
+      <div
+        class="version-diff-panel"
+        role="tabpanel"
+        id="version-diff-panel"
+        tabindex="0"
+        [attr.aria-labelledby]="'version-diff-tab-' + tab()"
+      >
+        @if (tab() === 'labelsChanged') {
+        <ul class="version-diff-terms">
+          @for (change of d.labelsChanged; track $index) {
+          <li>
+            <span class="version-diff-term"
+              ><span>{{ change.beforeDisplay || ('VersionDiff.NoLabel' | translate) }}</span
+              ><span aria-hidden="true"> → </span
+              ><span class="sr-only">{{ ' ' + ('VersionDiff.ChangedTo' | translate) + ' ' }}</span
+              ><span>{{ change.afterDisplay || ('VersionDiff.NoLabel' | translate) }}</span></span
+            >
+            <dl class="version-diff-facts">
+              @if (change.code) {
+              <div>
+                <dt>{{ 'VersionDiff.Code' | translate }}</dt>
+                <dd>{{ change.code }}</dd>
+              </div>
+              }
+              <div>
+                <dt>{{ 'VersionDiff.Iri' | translate }}</dt>
+                <dd>{{ change.iri }}</dd>
+              </div>
+            </dl>
+          </li>
+          } @empty {
+          <li class="version-diff-empty">{{ 'VersionDiff.EmptySection' | translate }}</li>
+          }
+        </ul>
+        } @else {
+        <ul class="version-diff-terms">
+          @for (term of members(d, tab()); track $index) {
+          <li>
+            <span class="version-diff-term">{{
+              term.display || ('VersionDiff.NoLabel' | translate)
+            }}</span>
+            <dl class="version-diff-facts">
+              @if (term.code) {
+              <div>
+                <dt>{{ 'VersionDiff.Code' | translate }}</dt>
+                <dd>{{ term.code }}</dd>
+              </div>
+              } @if (term.system) {
+              <div>
+                <dt>{{ 'VersionDiff.System' | translate }}</dt>
+                <dd>{{ term.system }}</dd>
+              </div>
+              }
+              <div>
+                <dt>{{ 'VersionDiff.Iri' | translate }}</dt>
+                <dd>{{ term.iri }}</dd>
+              </div>
+            </dl>
+          </li>
+          } @empty {
+          <li class="version-diff-empty">{{ 'VersionDiff.EmptySection' | translate }}</li>
+          }
+        </ul>
+        }
+      </div>
+    </div>
+    } } }
+  </section>
+</dialog>

@@ -718,7 +718,13 @@
           </dd>
         </dl>
       </article>
-      @if(latestVersion(r); as latest){
+      @if(comparisonOffered(r)){
+      <section class="info-section compare-versions">
+        <button type="button" (click)="openComparison(r)">
+          <cedar-icon name="diverge" />{{'VersionDiff.Open' | translate}}
+        </button>
+      </section>
+      } @if(latestVersion(r); as latest){
       <section class="info-section latest-version">
         <div class="description-heading">
           {{'Dashboard.LatestVersion' | translate}}
@@ -835,6 +841,11 @@
 <cedar-permissions-dialog
   [resource]="d.resource"
   (closed)="permissionsClosed($event)"
+/>
+} @else if(d.action === 'compare-versions' && d.resource) {
+<cedar-version-diff-dialog
+  [resource]="d.resource"
+  (closed)="dialog.set(null)"
 />
 } @else if(d.action === "delete" && d.resource?.resourceType === "folder" &&
 d.resource) {

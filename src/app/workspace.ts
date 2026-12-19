@@ -80,6 +80,7 @@ import { Icon } from "./icon";
 import { FolderDeletionDialog } from "./folder-deletion-dialog";
 import { ResourceDialog } from "./resource-dialog";
 import { PermissionsDialog } from "./permissions-dialog";
+import { VersionDiffDialog, comparableVersions } from "./version-diff-dialog";
 import { I18n } from "./i18n";
 import { PageTitles } from "./page-title";
 import { ServerText, TextPart, serverLanguage } from "./server-text";
@@ -172,6 +173,7 @@ class ReportOrder {
     ResourceDialog,
     FolderDeletionDialog,
     PermissionsDialog,
+    VersionDiffDialog,
     Icon,
     TranslatePipe,
     StatusRegion,
@@ -383,6 +385,11 @@ export class Workspace {
   }
   readonly selected = signal<Resource | undefined>(undefined);
   readonly vcDetails = signal<{ datatype: string; ruleSummary: string } | null>(null);
+  /**
+   * The selected value constraint's stored datatype, such as `iri` for coded terms. It is undefined
+   * while the document loads, and null when the document could not be read or names none.
+   */
+  readonly vcDatatype = signal<string | null | undefined>(undefined);
   readonly vcReferences = signal<{
     totalCount: number;
     restrictedCount: number;
@@ -1032,6 +1039,7 @@ export class Workspace {
     this.instanceTotal.set(0);
     this.instancesLoaded.set(false);
     this.vcDetails.set(null);
+    this.vcDatatype.set(undefined);
     this.vcReferences.set(null);
     // Only an artifact with versions has the Version tab.
     this.tab = tab === "version" && versioned(r) ? "version" : "info";
@@ -1261,6 +1269,13 @@ export class Workspace {
         ),
       ]);
       if (!operation.current()) return;
+      const rules =
+        docRes.status === "fulfilled" ? docRes.value?.data?.["_valueConstraints"] : undefined;
+      const datatype =
+        rules && typeof rules === "object" && !Array.isArray(rules)
+          ? (rules as Record<string, unknown>)["datatype"]
+          : undefined;
+      this.vcDatatype.set(typeof datatype === "string" && datatype ? datatype : null);
       if (docRes.status === "fulfilled" && docRes.value?.data) {
         const summary = this.summarizeValueConstraint(docRes.value.data);
         if (summary) this.vcDetails.set(summary);
@@ -1635,6 +1650,23 @@ export class Workspace {
     const versions = r.versions ?? [];
     const here = versions.findIndex((v) => v["@id"] === r["@id"]);
     return here > 0 ? versions[here - 1] : undefined;
+  }
+  /**
+   * Whether the Version tab offers to compare a value constraint with another of its versions. The
+   * server compares the terms coded value constraints admit, so the offer waits for the document and
+   * is withheld from one known to hold another kind of value. One whose document could not be read
+   * keeps the offer, and the dialog says so should the server refuse it.
+   */
+  comparisonOffered(r: Resource): boolean {
+    const datatype = this.vcDatatype();
+    return (
+      r.resourceType === "value-constraint" &&
+      (datatype === "iri" || datatype === null) &&
+      comparableVersions(r).length > 0
+    );
+  }
+  openComparison(r: Resource) {
+    this.dialog.set({ action: "compare-versions", resource: r, folder: this.folder });
   }
   /** Whether the Info panel offers a preview of an artifact it names: one the user may read. */
   previewable(r: Resource): boolean {
