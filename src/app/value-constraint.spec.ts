@@ -656,4 +656,35 @@ describe("Value constraint Workspace display support", () => {
       expect(parsed.field.schema_name).toBe(vc["schema:name"]);
     }
   });
+
+  it("projects an ontology operand's service address only where the operand states one", () => {
+    const ontologiesOf = (operand: Record<string, unknown>) => {
+      const projected = previewValueConstraint({
+        "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+        "schema:name": "Diseases",
+        "schema:description": "",
+        _valueConstraints: { datatype: "iri", values: [operand] },
+      } as never);
+      return (projected["_valueConstraints"] as Record<string, unknown>)["ontologies"];
+    };
+    const operand = {
+      type: "ontology",
+      sourceSystem: "bioportal",
+      sourceAcronym: "DOID",
+      sourceName: "Human Disease Ontology",
+      sourceIri: "http://purl.obolibrary.org/obo/doid.owl",
+    };
+
+    expect(ontologiesOf(operand)).toEqual([
+      {
+        acronym: "DOID",
+        name: "Human Disease Ontology",
+        iri: "http://purl.obolibrary.org/obo/doid.owl",
+        sourceSystem: "bioportal",
+      },
+    ]);
+    expect(ontologiesOf({ ...operand, sourceUri: "https://data.bioontology.org/ontologies/DOID" })).toEqual([
+      expect.objectContaining({ acronym: "DOID", uri: "https://data.bioontology.org/ontologies/DOID" }),
+    ]);
+  });
 });

@@ -155,11 +155,10 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
       const entry = raw as Record<string, unknown>;
       if (entry["type"] === "ontology") {
         const acronym = typeof entry["sourceAcronym"] === "string" ? entry["sourceAcronym"] : "";
+        // A lookup reads the source system and acronym, so the service address is carried only where
+        // the operand states one. None is derived from the acronym.
         const out: Record<string, unknown> = {
-          uri:
-            typeof entry["sourceUri"] === "string" && entry["sourceUri"]
-              ? entry["sourceUri"]
-              : `https://data.bioontology.org/ontologies/${encodeURIComponent(acronym)}`,
+          ...(typeof entry["sourceUri"] === "string" && entry["sourceUri"] ? { uri: entry["sourceUri"] } : {}),
           acronym,
           name: entry["sourceName"] ?? acronym,
         };
