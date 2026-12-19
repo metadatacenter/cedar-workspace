@@ -127,13 +127,14 @@ export function validDiff(value: unknown): value is ValueConstraintDiff {
 }
 
 /** The request comparing version `after` of a value constraint with version `before`. */
-export function diffPath(after: string, before: string): string {
-  return (
+export function diffPath(after: string, before: string, lang?: string): string {
+  const base =
     "/value-constraints/" +
     encodeURIComponent(resourcePathId(after)) +
     "/diff?against=" +
-    encodeURIComponent(resourceSelector(before))
-  );
+    encodeURIComponent(resourceSelector(before));
+  const trimmed = lang?.trim();
+  return trimmed ? `${base}&lang=${encodeURIComponent(trimmed)}` : base;
 }
 
 const readable = (v: Resource) => v.activeUserCanRead !== false;
@@ -310,7 +311,7 @@ export class VersionDiffDialog implements OnInit, AfterViewInit, OnDestroy {
     this.loading.set(true);
     try {
       const { data } = await this.api.request<unknown>(
-        diffPath(order.after["@id"], order.before["@id"]),
+        diffPath(order.after["@id"], order.before["@id"], this.i18n.language),
         "GET",
         undefined,
         undefined,

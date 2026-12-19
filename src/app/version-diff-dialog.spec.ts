@@ -166,6 +166,9 @@ describe("choosing the versions to compare", () => {
     expect(diffPath(v2["@id"], v1["@id"])).toBe(
       `/value-constraints/${uuid(2)}/diff?against=value-constraints%2F${uuid(1)}`,
     );
+    expect(diffPath(v2["@id"], v1["@id"], "hu")).toBe(
+      `/value-constraints/${uuid(2)}/diff?against=value-constraints%2F${uuid(1)}&lang=hu`,
+    );
   });
 
   it("accepts the server's comparison and rejects a malformed one", () => {
@@ -186,7 +189,7 @@ describe("Compare versions dialog", () => {
     expect(text(el.querySelector("h2"))).toBe("Compare versions");
     expect(request).toHaveBeenCalledTimes(1);
     expect(request.mock.calls[0]?.[0]).toBe(
-      `/value-constraints/${encodeURIComponent(v2["@id"])}/diff?against=${encodeURIComponent(v1["@id"])}`,
+      `/value-constraints/${encodeURIComponent(v2["@id"])}/diff?against=${encodeURIComponent(v1["@id"])}&lang=en`,
     );
     expect(request.mock.calls[0]?.[1]).toBe("GET");
     const options = [...select(el).options];
@@ -206,7 +209,7 @@ describe("Compare versions dialog", () => {
     await settled(fixture);
     expect(request).toHaveBeenCalledTimes(2);
     expect(request.mock.calls[1]?.[0]).toBe(
-      `/value-constraints/${encodeURIComponent(v3["@id"])}/diff?against=${encodeURIComponent(v2["@id"])}`,
+      `/value-constraints/${encodeURIComponent(v3["@id"])}/diff?against=${encodeURIComponent(v2["@id"])}&lang=en`,
     );
     expect(text(el.querySelector(".version-diff-direction"))).toBe(
       "Changes from version 2.0.0 to version 3.0.0",
@@ -477,7 +480,7 @@ describe("Compare versions in the Version tab", () => {
     expect(opened.folder).toBe(folder["@id"]);
     await vi.waitFor(() =>
       expect(request.mock.calls.map((call) => call[0])).toContain(
-        `/value-constraints/${encodeURIComponent(v2["@id"])}/diff?against=${encodeURIComponent(v1["@id"])}`,
+        `/value-constraints/${encodeURIComponent(v2["@id"])}/diff?against=${encodeURIComponent(v1["@id"])}&lang=en`,
       ),
     );
     fixture.detectChanges();
