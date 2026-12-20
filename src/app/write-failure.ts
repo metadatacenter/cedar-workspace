@@ -24,6 +24,14 @@ export function refusedToNonOwner(error: unknown): boolean {
   );
 }
 
+/** The reasons the server gives for a write refused by a deployment-level value-constraint switch. */
+const featureSwitchReasons: readonly string[] = [
+  "definitionWritesDisabled",
+  "bindingWritesDisabled",
+  // The server refuses a composite definition, including the successor draft of one, while composition is off.
+  "compositionDisabled",
+];
+
 /**
  * Whether the server refused a write because a deployment-level value-constraint switch is off.
  * Nothing was written and reloading cannot enable a deployment switch.
@@ -32,8 +40,7 @@ export function refusedByFeatureSwitch(error: unknown): boolean {
   return (
     error instanceof HttpError &&
     error.status === 403 &&
-    (error.reason === "definitionWritesDisabled" ||
-      error.reason === "bindingWritesDisabled")
+    featureSwitchReasons.includes(error.reason ?? "")
   );
 }
 
