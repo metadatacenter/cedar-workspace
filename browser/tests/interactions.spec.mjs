@@ -23,7 +23,7 @@ test("artifact commands support keyboard navigation, Escape, and return focus", 
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   await expect(page.locator(".resource-menu")).toHaveCount(0);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const dialog = page.locator("dialog[open]");
   await dialog.getByRole("button", { name: "Done", exact: true }).focus();
   await page.keyboard.press("Tab");
@@ -44,7 +44,7 @@ test("picker Escape closes suggestions before closing the containing dialog", as
   api,
 }) => {
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const input = page.getByRole("combobox", {
     name: "User or group",
     exact: true,
@@ -204,7 +204,7 @@ test("ownership confirmation identifies recipient and cancellation preserves per
   api,
 }) => {
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   await page
     .getByRole("checkbox", { name: "Make Sam Curator the owner" })
     .click();
@@ -226,7 +226,7 @@ test("no-match feedback is announced and clearing recovers the picker", async ({
   api,
 }) => {
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const input = page.getByRole("combobox", {
     name: "User or group",
     exact: true,
@@ -252,9 +252,10 @@ test("New menu offers only supported creation actions", async ({
   await expect(menu).toBeVisible();
   await expect(menu.locator("a, button")).toHaveText([
     "Folder",
-    "Field",
-    "Element",
     "Template",
+    "Element",
+    "Field",
+    "Value constraint",
   ]);
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
 });

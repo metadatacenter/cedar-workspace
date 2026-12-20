@@ -271,21 +271,6 @@ export class MetadataState extends OperationCoordinator<
     this.server = undefined;
     this.publish();
   }
-  captureServer() {
-    if (!this.server) return undefined;
-    const rows = (severity: "error" | "warning") =>
-      this.server!.problems.filter(
-        (problem) => problem.severity === severity,
-      ).map((problem) => ({
-        location: problem.field,
-        message: problem.message,
-      }));
-    return {
-      key: this.server.key,
-      errors: rows("error"),
-      warnings: rows("warning"),
-    };
-  }
   private publish() {
     if (!this.local) {
       this.quality.set(null);

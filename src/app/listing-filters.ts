@@ -6,6 +6,7 @@ export const resourceTypes: { value: ResourceType; label: string }[] = [
   { value: "element", label: "ResourceTypes.element" },
   { value: "field", label: "ResourceTypes.field" },
   { value: "instance", label: "ResourceTypes.instance" },
+  { value: "value-constraint", label: "ResourceTypes.value-constraint" },
 ];
 export type DatePreset =
   "today" | "week" | "month" | "year" | "last-year" | "custom";

@@ -41,7 +41,7 @@
     >
       @for(item of selectedNames; track item.resource['@id']) {
       <li class="resource-dialog-resource">
-        <cedar-icon [name]="item.resource.resourceType" />{{ item.name }}
+        <cedar-icon [name]="resourceIcon(item.resource.resourceType)" />{{ item.name }}
       </li>
       }
     </ul>
@@ -61,16 +61,18 @@
     @if(simpleConfirmation) {
     <p>
       {{ result.deleted.template + result.deleted.element + result.deleted.field
-      + result.deleted.instance }}
+      + result.deleted.instance + result.deleted['value-constraint'] }}
     </p>
     } @else {
     <ul class="deletion-counts">
       @for(type of resourceTypes; track type.value) {
+      @if(type.value !== 'value-constraint' || result.deleted[type.value] > 0) {
       <li>
         <strong
           >{{ 'FolderDeletion.CountLabels.' + type.value | translate }}</strong
         >: {{ result.deleted[type.value] }}
       </li>
+      }
       }
     </ul>
     } } @if(plan(); as inventory) { @if(!simpleConfirmation) {
@@ -89,11 +91,13 @@
       [attr.aria-label]="'FolderDeletion.Counts' | translate"
     >
       @for(type of artifactTypes; track type.value) {
+      @if(type.value !== 'value-constraint' || inventory.counts[type.value] > 0) {
       <li>
         <strong
           >{{ 'FolderDeletion.CountLabels.' + type.value | translate }}</strong
         >: {{ inventory.counts[type.value] }}
       </li>
+      }
       }
       <li>
         <strong
@@ -124,12 +128,68 @@
     </p>
     } @if(inventory.templatesWithOutsideInstances) {
     <p class="alert" role="alert">
-      {{ i18n.counted(simpleConfirmation ? 'SelectionDeletion.ItemReferences' :
-      bulk ? 'SelectionDeletion.References' : 'FolderDeletion.Outside',
-      inventory.instancesOutside, {templates:
-      inventory.templatesWithOutsideInstances, instances:
-      inventory.instancesOutside}) }}
+      {{ outsideBlockerMessage(inventory) }}
     </p>
+    @if(outsideInstanceGroups().length) {
+    <details class="outside-instances-details" open>
+      <summary tabindex="0">
+        {{ i18n.counted('FolderDeletion.OutsideDetailsSummary', outsideInstanceGroups().length) }}
+      </summary>
+      <div class="outside-instances-list">
+        @for(group of outsideInstanceGroups(); track group.key) {
+        <div class="outside-instance-group">
+          <p class="outside-instance-group-title">
+            <cedar-icon [name]="resourceIcon('template')" size="small" />
+            @if(group.templateHref) {
+            <a [href]="group.templateHref" target="_blank" rel="noopener noreferrer">{{ group.templateName }}</a>
+            } @else {
+            <span>{{ group.templateName }}</span>
+            }
+            @if(group.templateParentName) {
+            <span class="outside-instance-folder"
+              >({{ 'FolderDeletion.InFolderPrefix' | translate }} {{ group.templateParentName }})</span
+            >
+            }
+          </p>
+          @if(group.instances.length) {
+          <ul class="outside-instance-items">
+            @for(inst of group.instances; track inst.id) {
+            <li class="outside-instance-entry">
+              <cedar-icon [name]="resourceIcon('instance')" size="small" />
+              @if(inst.href) {
+              <a [href]="inst.href" target="_blank" rel="noopener noreferrer">{{ inst.name }}</a>
+              } @else {
+              <span>{{ inst.name }}</span>
+              }
+              @if(inst.folderHref && inst.parentName) {
+              <span class="outside-instance-folder"
+                >({{ 'FolderDeletion.InFolderPrefix' | translate }}
+                <a [href]="inst.folderHref" target="_blank" rel="noopener noreferrer">{{ inst.parentName }}</a>)</span
+              >
+              }
+            </li>
+            }
+          </ul>
+          }
+          @if(group.truncated) {
+          <p class="outside-instances-note">
+            {{ 'FolderDeletion.OutsideShownCount' | translate: {shown: group.instances.length, total: group.accessibleTotal} }}
+          </p>
+          }
+          @if(group.restricted) {
+          <p class="outside-instances-note">
+            {{ i18n.counted(group.instances.length ? 'FolderDeletion.OutsideGroupRestricted' : 'FolderDeletion.OutsideGroupRestrictedOnly', group.restricted) }}
+          </p>
+          } @else if(!group.instances.length) {
+          <p class="outside-instances-note">
+            {{ i18n.counted('FolderDeletion.ExternalCount', group.total) }}
+          </p>
+          }
+        </div>
+        }
+      </div>
+    </details>
+    }
     } @if(!simpleConfirmation) {
     @for(currentPlan of [inventory]; track currentPlan) {
     <details #inv [open]="inventoryOpen()" (toggle)="inventoryOpen.set(inv.open)">
@@ -152,7 +212,7 @@
             <tr>
               <td>
                 <span class="inventory-name">
-                  <cedar-icon [name]="row.item.type" size="small" />
+                  <cedar-icon [name]="resourceIcon(row.item.type)" size="small" />
                   <span>{{ row.name }}</span>
                 </span>
               </td>

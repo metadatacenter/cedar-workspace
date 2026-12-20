@@ -1,4 +1,5 @@
-const COLLECTIONS = "folders|templates|template-elements|template-fields|template-instances";
+const COLLECTIONS =
+  "folders|templates|template-elements|template-fields|template-instances|value-constraints";
 const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 const TYPED = new RegExp(`^(${COLLECTIONS})/(${UUID})$`);
 
@@ -53,7 +54,8 @@ export type Collection =
   | "templates"
   | "template-elements"
   | "template-fields"
-  | "template-instances";
+  | "template-instances"
+  | "value-constraints";
 
 /**
  * A new identity in a collection on this deployment's base, such as

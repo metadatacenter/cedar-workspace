@@ -26,7 +26,7 @@ test('Groups, permissions and filters use the shared native theme', async ({page
   await themedChoices(page);
   await expect(page.locator('input[type="checkbox"]:disabled')).toHaveCount(1);
   await dashboard(page);
-  await action(page, 'Permissions…');
+  await action(page, 'Permissions');
   await themedChoices(page, page.getByRole('dialog', {name:'Permissions', exact:true}));
   await page.getByRole('button', {name:'Done', exact:true}).click();
   await page.getByRole('button', {name:'Type', exact:true}).click();

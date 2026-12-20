@@ -338,19 +338,9 @@ with a minted identity settles through **Check save status** before allowing ano
 save; without a minted identity, inspect Workspace for the resulting record.
 Discard confirmations expire after changes to their draft, operation or component.
 
-Metadata pages keep a recovery draft in this tab's `sessionStorage`, scoped to the resource
-API, signed-in subject, artifact and create destination. It survives reload and a round trip
-through sign-in; closing the tab clears it. It includes unfinished CEE input, the original
-baseline/revision and unresolved update evidence. A write is journaled before dispatch so an
-interrupted create stays blocked after reload. Storage failures are visible and do not erase
-the working form. Draft retention is limited to this tab; there is no recovery-file export or import.
-
-On returning, **Restore draft** is explicit: ordinary loading first reads current access and
-content, and saving stays blocked if the restored baseline is stale or its write outcome is
-unknown. Successful saves clear
-clean drafts; confirmed navigation discards ordinary unsaved drafts, while uncertain outcomes
-remain recoverable. When submitted element identities cannot be safely restored after newer
-structural edits, saving stays blocked. Browser coverage is `metadata-draft-recovery.spec.mjs`.
+Metadata pages do not retain unsaved changes across page reloads or sign-in redirects.
+In-session save status checks, access rechecks, and reload guards remain in memory while
+the page stays open.
 
 `workspace-lifecycle-matrix.spec.ts` crosses report scopes, arrival order, component
 recreation, permission changes and version changes. `metadata-lifecycle-matrix.spec.ts`
@@ -362,11 +352,10 @@ WebKit using a CEE fixture that enforces set-once inputs; CEE's own rendering an
 controller suites remain in its repository.
 
 Metadata saves use the revision read when the record was opened. A stale-save refusal
-keeps the working form and retained draft intact and blocks further writes, including
-after reload and **Restore draft**. The editor provides no version comparison or merge.
-**Reload metadata** opens the latest saved record only after confirmation to discard
-unsaved edits; cancelling keeps the draft and the save guard. Browser coverage is
-`metadata-conflict.spec.mjs`.
+keeps the working form intact and blocks further writes. The editor provides no version
+comparison or merge. **Reload metadata** opens the latest saved record only after
+confirmation to discard unsaved edits; cancelling keeps the draft and the save guard.
+Browser coverage is `metadata-conflict.spec.mjs`.
 
 The production build fails when the initial bundle passes 1.05 MB and warns from 900 kB.
 These limits do not cover the metadata editor, which loads only when it opens. Each

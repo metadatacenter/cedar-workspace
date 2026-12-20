@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ArtifactPreview } from "./artifact-preview";
 import { Backend } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
+import { CevcdLoader } from "./cevcd-loader";
 import { ExactDecimal, JsonSourcePolicy } from "./json-policy";
 import type {
   CedarEmbeddableEditorElement,
@@ -200,3 +201,95 @@ for (const type of ["template", "field"])
     expect(exact()).toEqual(expected);
     fixture.destroy();
   });
+
+it("previews a value constraint with read-only CEVCD and switches to CEF on Try out", async () => {
+  const loadArtifact = vi.fn();
+  if (!customElements.get("cedar-embeddable-value-constraint-designer")) {
+    customElements.define(
+      "cedar-embeddable-value-constraint-designer",
+      class extends HTMLElement {
+        config: unknown;
+        language = "en";
+        readOnly = false;
+        loadArtifact = loadArtifact;
+      },
+    );
+  }
+  if (!customElements.get("cedar-embeddable-field")) {
+    customElements.define("cedar-embeddable-field", class extends HTMLElement {});
+  }
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+    configurable: true,
+    value: vi.fn(),
+  });
+  const vc = {
+    "@id": "https://repo.metadatacenter.org/value-constraints/1",
+    "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+    "schema:name": "Age",
+    "schema:description": "Age in years",
+    _valueConstraints: { datatype: "xsd:int", minValue: 0, maxValue: 120 },
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        terminologyBaseUrl: "https://terminology.metadatacenter.org/",
+      }),
+    }),
+  );
+  const ceeLoad = vi.fn().mockResolvedValue(undefined);
+  const cevcdLoad = vi.fn().mockResolvedValue(undefined);
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: Backend,
+        useValue: { request: vi.fn().mockResolvedValue({ data: vc }) },
+      },
+      { provide: CeeLoader, useValue: { load: ceeLoad } },
+      { provide: CevcdLoader, useValue: { load: cevcdLoad } },
+    ],
+  });
+  const fixture = TestBed.createComponent(ArtifactPreview);
+  fixture.componentRef.setInput("resource", {
+    ...vc,
+    resourceType: "value-constraint",
+  });
+  fixture.detectChanges();
+  const preview = fixture.componentInstance;
+  await vi.waitFor(() => expect(preview.loading()).toBe(false));
+  expect(cevcdLoad).toHaveBeenCalledTimes(1);
+  expect(ceeLoad).not.toHaveBeenCalled();
+  const cevcd = defined(
+    preview.mount.nativeElement.querySelector(
+      "cedar-embeddable-value-constraint-designer",
+    ),
+    "CEVCD viewer",
+  );
+  expect(cevcd.readOnly).toBe(true);
+  expect(cevcd.config).toEqual({
+    previewMode: true,
+    terminologyBaseUrl: "https://terminology.metadatacenter.org/",
+  });
+  expect(loadArtifact).toHaveBeenCalledWith(vc);
+
+  await preview.toggleTryOut();
+  expect(ceeLoad).toHaveBeenCalledTimes(1);
+  const cef = defined(
+    preview.mount.nativeElement.querySelector("cedar-embeddable-field"),
+    "CEF try-out viewer",
+  );
+  ready(cef);
+  expect(preview.loading()).toBe(false);
+  expect(preview.trying()).toBe(true);
+
+  await preview.toggleTryOut();
+  expect(
+    preview.mount.nativeElement.querySelector(
+      "cedar-embeddable-value-constraint-designer",
+    ),
+  ).not.toBeNull();
+  expect(preview.loading()).toBe(false);
+  expect(preview.trying()).toBe(false);
+  fixture.destroy();
+});

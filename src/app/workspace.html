@@ -85,21 +85,26 @@
           <cedar-icon name="folder" />{{'ResourceTypes.folder' | translate}}
         </button>
         @if(can(currentFolder(),'createInFolder')){
-        <a [href]="createLink('fields')"
-          ><cedar-icon name="field" />{{'ResourceTypes.field' | translate}}</a
+        <a id="button-create-template" [href]="createLink('templates')"
+          ><cedar-icon name="template" />{{'ResourceTypes.template' |
+          translate}}</a
         ><a [href]="createLink('elements')"
           ><cedar-icon name="element" />{{'ResourceTypes.element' |
           translate}}</a
-        ><a id="button-create-template" [href]="createLink('templates')"
-          ><cedar-icon name="template" />{{'ResourceTypes.template' |
+        ><a [href]="createLink('fields')"
+          ><cedar-icon name="field" />{{'ResourceTypes.field' | translate}}</a
+        ><a id="button-create-value-constraint" [href]="createLink('value-constraints')"
+          ><cedar-icon name="field-multi-list" />{{'ResourceTypes.value-constraint' |
           translate}}</a
         >
         } @else {<button disabled>
-          <cedar-icon name="field" />{{'ResourceTypes.field' | translate}}</button
+          <cedar-icon name="template" />{{'ResourceTypes.template' | translate}}</button
         ><button disabled>
           <cedar-icon name="element" />{{'ResourceTypes.element' | translate}}</button
         ><button disabled>
-          <cedar-icon name="template" />{{'ResourceTypes.template' | translate}}</button
+          <cedar-icon name="field" />{{'ResourceTypes.field' | translate}}</button
+        ><button disabled>
+          <cedar-icon name="field-multi-list" />{{'ResourceTypes.value-constraint' | translate}}</button
         >}
       </nav>
     </details>
@@ -357,7 +362,7 @@
     @if(right()){ @if(selected();as r){
     <!-- The panel's icon links have the same names for every artifact, so the name here describes each. -->
     <h2>
-      <cedar-icon [name]="r.resourceType" /><span id="information-name"
+      <cedar-icon [name]="resourceIcon(r.resourceType)" /><span id="information-name"
         >{{title(r)}}</span
       >
     </h2>
@@ -456,7 +461,40 @@
         >
         @if(everyoneAccess(r); as everyone){<small>{{everyone | translate}}</small>}
       </dd>
+      @if(r.resourceType==='value-constraint' && vcDetails(); as vc){
+      <dt>{{'Dashboard.Datatype' | translate}}</dt>
+      <dd>
+        {{vc.datatype}}@if(vc.ruleSummary){ · {{vc.ruleSummary}}}
+      </dd>
+      }
     </dl>
+    @if(r.resourceType==='value-constraint' && vcReferences(); as refs){
+    <section class="info-section vc-references">
+      <div class="description-heading">
+        {{'Dashboard.UsedBy' | translate}}
+      </div>
+      @if(refs.totalCount===0){
+      <p>{{'Dashboard.UsedByNone' | translate}}</p>
+      } @else {
+      <p>
+        {{i18n.counted('Dashboard.UsedByCount', refs.totalCount)}}@if(refs.restrictedCount>0){
+        · {{i18n.counted('Dashboard.RestrictedSchemas', refs.restrictedCount)}}}
+      </p>
+      @if(refs.references.length){
+      <ul class="vc-reference-list">
+        @for(ref of refs.references; track ref['@id']){
+        <li>
+          @if(link(ref); as href){
+          <a [href]="href">{{title(ref)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: ref }" /></a>
+          } @else {
+          <span>{{title(ref)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: ref }" /></span>
+          }
+        </li>
+        }
+      </ul>
+      } }
+    </section>
+    }
     @if(r.derivedFrom;as derived){
     <section class="info-section">
       <div class="description-heading">
@@ -464,7 +502,11 @@
       </div>
       <div class="detail-with-copy">
         @if(derived.activeUserCanRead !== false){
-        <a [href]="link(derived)">{{title(derived)}}</a>
+        @if(link(derived); as href){
+        <a [href]="href">{{title(derived)}}</a>
+        } @else {
+        <span>{{title(derived)}}</span>
+        }
         } @else {
         <span>{{'Dashboard.UnreadableSource' | translate}}</span>
         } @if(previewable(derived)){
@@ -503,7 +545,11 @@
       <div class="detail-with-copy">
         <!-- The server names only a template the user may read; it reduces any other to its identifier. -->
         @if(based.activeUserCanRead !== false){
-        <a [href]="link(based)">{{title(based)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: based }" /></a>
+        @if(link(based); as href){
+        <a [href]="href">{{title(based)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: based }" /></a>
+        } @else {
+        <span>{{title(based)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: based }" /></span>
+        }
         } @else {
         <span>{{'Dashboard.UnreadableTemplate' | translate}}</span>
         } @if(previewable(based)){
@@ -573,6 +619,12 @@
       } @else if(instancesLoaded()){
       <p class="no-instances">{{'Dashboard.NoAccessibleInstances' | translate}}</p>
       }
+      @if(instancesLoaded() && (r.numberOfInstances ?? 0) > instanceTotal()){
+      <p class="restricted-instances-count">
+        {{i18n.counted(instances().length ? 'Dashboard.RestrictedInstancesAdditional' :
+        'Dashboard.RestrictedInstances', (r.numberOfInstances ?? 0) - instanceTotal())}}
+      </p>
+      }
     </section>
     }
     <section class="identifiers info-section">
@@ -580,7 +632,11 @@
         {{'Dashboard.Identifier' | translate}}
       </div>
       <div class="detail-with-copy">
-        <a [href]="link(r)">{{r['@id']}}</a>
+        @if(link(r); as href){
+        <a [href]="href">{{r['@id']}}</a>
+        } @else {
+        <span>{{r['@id']}}</span>
+        }
         @if(r.resourceType === 'folder'){
         <a
           class="detail-action"
@@ -662,14 +718,24 @@
           </dd>
         </dl>
       </article>
-      @if(latestVersion(r); as latest){
+      @if(comparisonOffered(r)){
+      <section class="info-section compare-versions">
+        <button type="button" (click)="openComparison(r)">
+          <cedar-icon name="diverge" />{{'VersionDiff.Open' | translate}}
+        </button>
+      </section>
+      } @if(latestVersion(r); as latest){
       <section class="info-section latest-version">
         <div class="description-heading">
           {{'Dashboard.LatestVersion' | translate}}
         </div>
         <div class="detail-with-copy">
           @if(latest.activeUserCanRead !== false){
-          <a [href]="link(latest)">{{title(latest)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: latest }" /></a>
+          @if(link(latest); as href){
+          <a [href]="href">{{title(latest)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: latest }" /></a>
+          } @else {
+          <span>{{title(latest)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: latest }" /></span>
+          }
           } @else {
           <span
             >{{'Dashboard.UnreadableVersion' | translate}}<ng-container *ngTemplateOutlet="release; context: { $implicit: latest }" /></span
@@ -699,7 +765,11 @@
         </div>
         <div class="detail-with-copy">
           @if(next.activeUserCanRead !== false){
-          <a [href]="link(next)">{{title(next)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: next }" /></a>
+          @if(link(next); as href){
+          <a [href]="href">{{title(next)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: next }" /></a>
+          } @else {
+          <span>{{title(next)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: next }" /></span>
+          }
           } @else {
           <span
             >{{'Dashboard.UnreadableVersion' | translate}}<ng-container *ngTemplateOutlet="release; context: { $implicit: next }" /></span
@@ -731,7 +801,11 @@
           @for(v of previous;track v['@id']){
           <div class="detail-with-copy">
             @if(v.activeUserCanRead !== false){
-            <a [href]="link(v)">{{title(v)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: v }" /></a>
+            @if(link(v); as href){
+            <a [href]="href">{{title(v)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: v }" /></a>
+            } @else {
+            <span>{{title(v)}}<ng-container *ngTemplateOutlet="release; context: { $implicit: v }" /></span>
+            }
             } @else {
             <span
               >{{'Dashboard.UnreadableVersion' | translate}}<ng-container *ngTemplateOutlet="release; context: { $implicit: v }" /></span
@@ -767,6 +841,11 @@
 <cedar-permissions-dialog
   [resource]="d.resource"
   (closed)="permissionsClosed($event)"
+/>
+} @else if(d.action === 'compare-versions' && d.resource) {
+<cedar-version-diff-dialog
+  [resource]="d.resource"
+  (closed)="dialog.set(null)"
 />
 } @else if(d.action === "delete" && d.resource?.resourceType === "folder" &&
 d.resource) {

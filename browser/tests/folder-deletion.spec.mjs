@@ -28,6 +28,15 @@ test('recursive delete inventories every type and sends only the confirmed token
   await expect(dialog).not.toBeVisible();
   expect(submitted).toEqual({token: deletionPlan.token});
 });
+test('the delete inventory reports value constraints when present', async ({page, api}) => {
+  const plan = structuredClone(deletionPlan);
+  plan.counts['value-constraint'] = 1;
+  plan.items.push({...plan.items.find(item => item.type === 'field'), id: 'vc', name: 'Specimen identifier', type: 'value-constraint'});
+  const dialog = await openFolderDeletion(page, plan);
+  await expect(dialog.locator('.deletion-counts li').filter({hasText: 'Value constraints'})).toHaveText('Value constraints: 1');
+  await dialog.getByText('View complete inventory', {exact: true}).click();
+  await expect(dialog.getByText('Specimen identifier', {exact: true})).toBeVisible();
+});
 test('an empty folder has zero subfolders and no inventory explanation', async ({page, api}) => {
   const plan = structuredClone(deletionPlan);
   plan.counts = {folder: 1, template: 0, element: 0, field: 0, instance: 0};
@@ -223,4 +232,63 @@ test('a window resize leaves the open inventory open and focus where it was', as
   await expect(dialog.locator('details')).toHaveJSProperty('open', true);
   await expect(inventory).toBeFocused();
   await expect(dialog.getByRole('row', {name: /Record two/})).toBeVisible();
+});
+test('explains when blocking outside instances are not visible to the caller', async ({page, api}) => {
+  const plan = structuredClone(deletionPlan);
+  plan.allowed = false;
+  plan.templatesWithOutsideInstances = 1;
+  plan.instancesOutside = 1;
+  plan.instancesOutsideRestricted = 1;
+  plan.items = plan.items.map((item, i) => ({
+    ...item,
+    instancesOutside: i === 2 ? 1 : 0,
+    instancesOutsideRestricted: i === 2 ? 1 : 0,
+    accessibleOutsideInstances: [],
+  }));
+  const dialog = await openFolderDeletion(page, plan);
+  await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeDisabled();
+  await expect(dialog.getByRole('alert')).toContainText('1 instance, not visible to you');
+  await expect(dialog.getByRole('alert')).toContainText('Another user likely created metadata from a shared template');
+  const details = dialog.locator('.outside-instances-details');
+  await expect(details).toHaveJSProperty('open', true);
+  await expect(details.getByRole('link', {name: 'Study template'})).toBeVisible();
+  await expect(details).toContainText('1 instance not visible to you');
+  await dialog.getByText('View complete inventory', {exact: true}).click();
+  await expect(dialog.getByText('1 outside instance (not visible to you)', {exact: true})).toBeVisible();
+});
+test('lists accessible outside instances with links alongside restricted counts', async ({page, api}) => {
+  const plan = structuredClone(deletionPlan);
+  plan.allowed = false;
+  plan.templatesWithOutsideInstances = 1;
+  plan.instancesOutside = 3;
+  plan.instancesOutsideRestricted = 1;
+  plan.items = plan.items.map((item, i) => ({
+    ...item,
+    instancesOutside: i === 2 ? 3 : 0,
+    instancesOutsideRestricted: i === 2 ? 1 : 0,
+    accessibleOutsideInstances: i === 2 ? [
+      {
+        id: 'https://repo.example/template-instances/ext-1',
+        name: 'Outside Record One',
+        parentId: 'https://repo.example/folders/other-folder',
+        parentName: 'Other Folder',
+      },
+      {
+        id: 'https://repo.example/template-instances/ext-2',
+        name: 'Shared Record In Hidden Folder',
+        parentId: null,
+        parentName: null,
+      },
+    ] : [],
+  }));
+  const dialog = await openFolderDeletion(page, plan);
+  await expect(dialog.getByRole('alert')).toContainText('3 instances, including 1 not visible to you');
+  const details = dialog.locator('.outside-instances-details');
+  await expect(details).toHaveJSProperty('open', true);
+  await expect(details.getByRole('link', {name: 'Outside Record One'})).toBeVisible();
+  await expect(details.getByRole('link', {name: 'Other Folder'})).toHaveAttribute('href', /\/dashboard\?folderId=/);
+  await expect(details.getByRole('link', {name: 'Shared Record In Hidden Folder'})).toBeVisible();
+  await expect(details).toContainText('+ 1 instance not visible to you');
+  await dialog.getByText('View complete inventory', {exact: true}).click();
+  await expect(dialog.getByText('3 outside instances (1 not visible to you)', {exact: true})).toBeVisible();
 });

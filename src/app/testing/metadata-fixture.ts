@@ -105,7 +105,6 @@ export async function metadataRig(mode = "edit", recovery = false) {
   vi.spyOn(loader, "load").mockResolvedValue();
   const mount = loader.mountEditor.bind(loader);
   const editors: CedarEmbeddableEditorElement[] = [];
-  const captures = vi.fn();
   const setValues = new WeakMap<
     CedarEmbeddableEditorElement,
     (value: string | null) => void
@@ -115,8 +114,6 @@ export async function metadataRig(mode = "edit", recovery = false) {
     let accepted = false;
     let configuration: CeeConfig | undefined;
     let current: CeeJsonObject = {};
-    let template: CeeJsonObject = {};
-    let drafts: unknown[] = [];
     setValues.set(cee, (value) => {
       current.Value = { "@value": value };
       cee.dispatchEvent(new Event("change"));
@@ -128,52 +125,6 @@ export async function metadataRig(mode = "edit", recovery = false) {
           if (configuration)
             throw new Error("CEE configuration takes one assignment");
           configuration = value;
-        },
-      },
-      captureDraft: {
-        value: () => {
-          captures();
-          return {
-            format: "cedar-cee-draft",
-            version: 2,
-            state: JSON.stringify({
-              template: structuredClone(template),
-              metadata: structuredClone(current),
-              drafts: structuredClone(drafts),
-            }),
-            hasUnfinishedDrafts: drafts.length > 0,
-          };
-        },
-      },
-      restoreDraft: {
-        value: (value: unknown) => {
-          if (accepted || !value || typeof value !== "object") return false;
-          const record = value as Record<string, unknown>;
-          if (record["format"] !== "cedar-cee-draft") return false;
-          if (record["version"] === 2 && typeof record["state"] === "string") {
-            let parsed: {
-              template?: CeeJsonObject;
-              metadata?: CeeJsonObject;
-              drafts?: unknown[];
-            };
-            try {
-              parsed = JSON.parse(record["state"]) as typeof parsed;
-            } catch {
-              return false;
-            }
-            if (!parsed || !Array.isArray(parsed.drafts)) return false;
-            accepted = true;
-            current = structuredClone(parsed.metadata ?? {});
-            template = structuredClone(parsed.template ?? {});
-            drafts = structuredClone(parsed.drafts);
-            return true;
-          }
-          if (!Array.isArray(record["drafts"])) return false;
-          accepted = true;
-          current = structuredClone((record["metadata"] as CeeJsonObject) ?? {});
-          template = structuredClone((record["template"] as CeeJsonObject) ?? {});
-          drafts = structuredClone(record["drafts"]);
-          return true;
         },
       },
       captureSave: {
@@ -191,7 +142,6 @@ export async function metadataRig(mode = "edit", recovery = false) {
         set: (value: CeeTemplateAndInstance) => {
           if (accepted) throw new Error("CEE artifact inputs are set once");
           accepted = true;
-          template = structuredClone(value.templateObject);
           current = structuredClone(value.instanceObject);
         },
       },
@@ -199,7 +149,6 @@ export async function metadataRig(mode = "edit", recovery = false) {
         set: (value: CeeJsonObject) => {
           if (accepted) throw new Error("CEE artifact inputs are set once");
           accepted = true;
-          template = structuredClone(value);
           // CEE writes the provenance of an instance that was never saved as null.
           current = {
             "schema:isBasedOn": defined(value["@id"], "template identifier"),
@@ -226,7 +175,6 @@ export async function metadataRig(mode = "edit", recovery = false) {
     host,
     signIn,
     editors,
-    captures,
     request,
     loader,
     confirm,

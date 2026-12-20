@@ -70,6 +70,7 @@ import {
   offeredInOpenView,
   versioned,
   listingPath,
+  resourceIcon,
   resourceLink,
   collections,
   statusText,
@@ -79,6 +80,7 @@ import { Icon } from "./icon";
 import { FolderDeletionDialog } from "./folder-deletion-dialog";
 import { ResourceDialog } from "./resource-dialog";
 import { PermissionsDialog } from "./permissions-dialog";
+import { VersionDiffDialog, comparableVersions } from "./version-diff-dialog";
 import { I18n } from "./i18n";
 import { PageTitles } from "./page-title";
 import { ServerText, TextPart, serverLanguage } from "./server-text";
@@ -171,6 +173,7 @@ class ReportOrder {
     ResourceDialog,
     FolderDeletionDialog,
     PermissionsDialog,
+    VersionDiffDialog,
     Icon,
     TranslatePipe,
     StatusRegion,
@@ -191,6 +194,7 @@ export class Workspace {
   private titles = inject(PageTitles);
   readonly title = (r: Resource) => title(r, this.i18n.t("Common.Untitled"));
   readonly can = can;
+  readonly resourceIcon = resourceIcon;
   readonly offeredInOpenView = offeredInOpenView;
   readonly versioned = versioned;
   readonly actions = (r: Resource) => actions(r, this.i18n);
@@ -380,6 +384,17 @@ export class Workspace {
       : can(r, "moveResource") || can(r, "deleteResource");
   }
   readonly selected = signal<Resource | undefined>(undefined);
+  readonly vcDetails = signal<{ datatype: string; ruleSummary: string } | null>(null);
+  /**
+   * The selected value constraint's stored datatype, such as `iri` for coded terms. It is undefined
+   * while the document loads, and null when the document could not be read or names none.
+   */
+  readonly vcDatatype = signal<string | null | undefined>(undefined);
+  readonly vcReferences = signal<{
+    totalCount: number;
+    restrictedCount: number;
+    references: Resource[];
+  } | null>(null);
   readonly instances = signal<Resource[]>([]);
   readonly instanceTotal = signal(0);
   /** Whether the search for the selected template's instances has answered. */
@@ -1023,6 +1038,9 @@ export class Workspace {
     this.instances.set([]);
     this.instanceTotal.set(0);
     this.instancesLoaded.set(false);
+    this.vcDetails.set(null);
+    this.vcDatatype.set(undefined);
+    this.vcReferences.set(null);
     // Only an artifact with versions has the Version tab.
     this.tab = tab === "version" && versioned(r) ? "version" : "info";
     try {
@@ -1034,6 +1052,7 @@ export class Workspace {
           owner.published();
         }
         if (r.resourceType === "template") void this.loadInstances(r);
+        if (r.resourceType === "value-constraint") void this.loadValueConstraintDetails(r);
       }
       operation.finish();
     } catch (e) {
@@ -1053,6 +1072,8 @@ export class Workspace {
       this.instances.set([]);
       this.instanceTotal.set(0);
       this.instancesLoaded.set(false);
+      this.vcDetails.set(null);
+      this.vcReferences.set(null);
     }
   }
   doubleClickItem(r: Resource, event: MouseEvent) {
@@ -1222,6 +1243,125 @@ export class Workspace {
       operation.fail(e);
       if (operation.current()) this.fail(e);
     }
+  }
+  private async loadValueConstraintDetails(r: Resource) {
+    const operation = this.state.begin("instances");
+    const encodedId = encodeURIComponent(resourcePathId(r["@id"]));
+    try {
+      const [docRes, refRes] = await Promise.allSettled([
+        this.api.request<Record<string, unknown>>(
+          `/value-constraints/${encodedId}`,
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
+        this.api.request<{
+          totalCount?: number;
+          restrictedCount?: number;
+          references?: Resource[];
+        }>(
+          `/value-constraints/${encodedId}/references`,
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        ),
+      ]);
+      if (!operation.current()) return;
+      const rules =
+        docRes.status === "fulfilled" ? docRes.value?.data?.["_valueConstraints"] : undefined;
+      const datatype =
+        rules && typeof rules === "object" && !Array.isArray(rules)
+          ? (rules as Record<string, unknown>)["datatype"]
+          : undefined;
+      this.vcDatatype.set(typeof datatype === "string" && datatype ? datatype : null);
+      if (docRes.status === "fulfilled" && docRes.value?.data) {
+        const summary = this.summarizeValueConstraint(docRes.value.data);
+        if (summary) this.vcDetails.set(summary);
+      }
+      if (refRes.status === "fulfilled" && refRes.value?.data) {
+        const d = refRes.value.data;
+        if (
+          typeof d.totalCount === "number" &&
+          typeof d.restrictedCount === "number" &&
+          Array.isArray(d.references)
+        ) {
+          this.vcReferences.set({
+            totalCount: d.totalCount,
+            restrictedCount: d.restrictedCount,
+            references: d.references,
+          });
+        }
+      }
+      operation.finish();
+    } catch (e) {
+      operation.fail(e);
+    }
+  }
+  private summarizeValueConstraint(
+    doc: Record<string, unknown>,
+  ): { datatype: string; ruleSummary: string } | null {
+    const vc = doc["_valueConstraints"];
+    if (!vc || typeof vc !== "object" || Array.isArray(vc)) return null;
+    const rules = vc as Record<string, unknown>;
+    const rawDatatype = typeof rules["datatype"] === "string" ? rules["datatype"] : "";
+    if (!rawDatatype) return null;
+    const familyKey =
+      rawDatatype === "iri"
+        ? "iri"
+        : rawDatatype === "xsd:string"
+          ? "text"
+          : rawDatatype === "xsd:date" || rawDatatype === "xsd:time" || rawDatatype === "xsd:dateTime"
+            ? "temporal"
+            : rawDatatype === "xsd:duration"
+              ? "duration"
+              : rawDatatype === "xsd:boolean"
+                ? "boolean"
+                : "numeric";
+    const datatype = this.i18n.t(`Dashboard.ValueConstraintType.${familyKey}`);
+    const parts: string[] = [];
+    if (rawDatatype === "iri") {
+      const count = Array.isArray(rules["values"])
+        ? rules["values"].length
+        : (Array.isArray(rules["ontologies"]) ? rules["ontologies"].length : 0) +
+          (Array.isArray(rules["branches"]) ? rules["branches"].length : 0) +
+          (Array.isArray(rules["classes"]) ? rules["classes"].length : 0) +
+          (Array.isArray(rules["valueSets"]) ? rules["valueSets"].length : 0);
+      if (count > 0) parts.push(this.i18n.counted("Dashboard.ControlledTermSources", count));
+    } else if (rawDatatype === "xsd:string") {
+      if (rules["minLength"] != null || rules["maxLength"] != null) {
+        parts.push(`${rules["minLength"] ?? 0}–${rules["maxLength"] ?? "∞"}`);
+      }
+      if (typeof rules["regex"] === "string" && rules["regex"]) {
+        parts.push(this.i18n.t("Dashboard.RulePattern"));
+      }
+    } else if (rawDatatype === "xsd:date" || rawDatatype === "xsd:time" || rawDatatype === "xsd:dateTime") {
+      const gran =
+        typeof rules["granularity"] === "string"
+          ? rules["granularity"]
+          : typeof rules["temporalGranularity"] === "string"
+            ? rules["temporalGranularity"]
+            : "";
+      if (gran) parts.push(gran);
+      if (rules["timezoneEnabled"] === true) parts.push(this.i18n.t("Dashboard.RuleTimezone"));
+    } else if (rawDatatype === "xsd:duration") {
+      if (rules["minValue"] != null || rules["maxValue"] != null) {
+        parts.push(`${rules["minValue"] ?? "…"}–${rules["maxValue"] ?? "…"}`);
+      }
+    } else if (rawDatatype !== "xsd:boolean") {
+      if (rules["minValue"] != null || rules["maxValue"] != null) {
+        parts.push(`${rules["minValue"] ?? "−∞"}–${rules["maxValue"] ?? "∞"}`);
+      }
+      const unit =
+        typeof rules["unit"] === "string" && rules["unit"]
+          ? rules["unit"]
+          : typeof rules["unitOfMeasure"] === "string" && rules["unitOfMeasure"]
+            ? rules["unitOfMeasure"]
+            : "";
+      if (unit) parts.push(unit);
+    }
+    return { datatype, ruleSummary: parts.join(" · ") };
   }
   // The folders above a resource, outermost first. A path may end with the resource itself.
   location(r: Resource): Resource[] {
@@ -1511,6 +1651,23 @@ export class Workspace {
     const here = versions.findIndex((v) => v["@id"] === r["@id"]);
     return here > 0 ? versions[here - 1] : undefined;
   }
+  /**
+   * Whether the Version tab offers to compare a value constraint with another of its versions. The
+   * server compares the terms coded value constraints admit, so the offer waits for the document and
+   * is withheld from one known to hold another kind of value. One whose document could not be read
+   * keeps the offer, and the dialog says so should the server refuse it.
+   */
+  comparisonOffered(r: Resource): boolean {
+    const datatype = this.vcDatatype();
+    return (
+      r.resourceType === "value-constraint" &&
+      (datatype === "iri" || datatype === null) &&
+      comparableVersions(r).length > 0
+    );
+  }
+  openComparison(r: Resource) {
+    this.dialog.set({ action: "compare-versions", resource: r, folder: this.folder });
+  }
   /** Whether the Info panel offers a preview of an artifact it names: one the user may read. */
   previewable(r: Resource): boolean {
     return (
@@ -1565,6 +1722,7 @@ export class Workspace {
     if (!this.actions(r).find((a) => a.id === id)?.enabled) return;
     try {
       if (id === "open" || id === "populate") {
+        if (id === "populate" && r.resourceType === "value-constraint") return;
         if (r.resourceType === "folder")
           void this.router.navigate(["/dashboard"], {
             queryParams: this.navigationQuery({ folderId: resourceSelector(r["@id"]) }),

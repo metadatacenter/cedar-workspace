@@ -1,4 +1,4 @@
-import { principalPages, userDirectory } from "./principal-pages";
+import { groupDirectory, principalPages, userDirectory } from "./principal-pages";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { uncertainWrite } from "./write-failure";
 import { Operation } from "./operation-coordinator";
@@ -340,7 +340,7 @@ export class Groups implements OnInit, OnDestroy {
       const [groups, users] = await Promise.all([
         principalPages<{ groups: Group[] }>(
           this.api,
-          this.base,
+          groupDirectory(this.api.config),
           "groups",
           this.i18n.t("Groups.InvalidResponse"),
           operation.signal,

@@ -405,6 +405,8 @@ describe("selection deletion rules", () => {
         protectedFolder: false,
         instancesInside: 0,
         instancesOutside: 0,
+        instancesOutsideRestricted: 0,
+        accessibleOutsideInstances: [],
       },
     ]);
     // The inventory combines separate plans; only each folder's own plan carries a token.
@@ -469,4 +471,103 @@ describe("selection deletion rules", () => {
       expect(request).not.toHaveBeenCalled();
     },
   );
+  it("normalizes legacy 5-count folder plans and outcomes without mutating inputs", async () => {
+    const legacyCounts = { folder: 1, template: 0, element: 0, field: 0, instance: 1 };
+    const legacyPlan = { ...plan([folder, a]), counts: legacyCounts };
+    const legacyDeleted = { folder: 1, template: 0, element: 0, field: 0, instance: 1 };
+    const { service, request } = setup();
+    request
+      .mockResolvedValueOnce({ data: legacyPlan })
+      .mockResolvedValueOnce({
+        data: { status: "completed", deleted: legacyDeleted, remaining: 0 },
+      });
+
+    const prepared = await service.prepare([folder]);
+    expect(prepared.inventory.counts).toEqual({
+      ...emptyCounts(),
+      folder: 1,
+      instance: 1,
+    });
+    expect(Object.hasOwn(legacyCounts, "value-constraint")).toBe(false);
+
+    const outcome = await service.execute(defined(prepared.roots[0], "folder root"));
+    expect(outcome).toEqual({
+      status: "completed",
+      deleted: { ...emptyCounts(), folder: 1, instance: 1 },
+      remaining: 0,
+    });
+    expect(Object.hasOwn(legacyDeleted, "value-constraint")).toBe(false);
+  });
+  it("handles mixed selections with value constraints and rejects legacy 5-count outcomes for them", async () => {
+    const vcInFolder = resource("vc-in-folder", "value-constraint");
+    const vcStandalone = resource("vc-standalone", "value-constraint");
+    const vcFolderPlan = plan([folder, vcInFolder]);
+    const { service, request } = setup({ "/folder/deletion": vcFolderPlan });
+
+    const prepared = await service.prepare([folder, vcStandalone]);
+    expect(prepared.inventory.counts).toEqual({
+      ...emptyCounts(),
+      folder: 1,
+      "value-constraint": 2,
+    });
+
+    // Standalone value-constraint executes with DELETE and reports normalized counts.
+    const standaloneOutcome = await service.execute(
+      defined(prepared.roots[1], "standalone value-constraint root"),
+    );
+    expect(standaloneOutcome.deleted).toEqual({
+      ...emptyCounts(),
+      "value-constraint": 1,
+    });
+
+    // Folder containing a value-constraint rejects a legacy 5-count outcome.
+    request.mockResolvedValueOnce({
+      data: {
+        status: "completed",
+        deleted: { folder: 1, template: 0, element: 0, field: 0, instance: 0 },
+        remaining: 0,
+      },
+    });
+    await expect(
+      service.execute(defined(prepared.roots[0], "folder root")),
+    ).rejects.toThrow(TestBed.inject(I18n).t("SelectionDeletion.Uncertain"));
+  });
+
+  it("enriches blocked selected templates with permission-scoped references when available", async () => {
+    const tpl = { ...resource("t", "template"), numberOfInstances: 3 };
+    const { service, request } = setup();
+    request.mockImplementation(async (path: string) => {
+      if (path === "/t/references") {
+        return {
+          data: {
+            totalCount: 3,
+            restrictedCount: 1,
+            instances: [
+              {
+                id: "inst-1",
+                name: "Visible record",
+                parentId: "folder-other",
+                parentName: "Other folder",
+              },
+              {
+                id: "inst-2",
+                name: "Shared record",
+                parentId: null,
+                parentName: null,
+              },
+            ],
+          },
+        };
+      }
+      return { data: undefined };
+    });
+    const prepared = await service.prepare([tpl]);
+    expect(prepared.inventory.allowed).toBe(false);
+    expect(prepared.inventory.instancesOutside).toBe(3);
+    expect(prepared.inventory.instancesOutsideRestricted).toBe(1);
+    const tplItem = defined(prepared.inventory.items[0], "template item");
+    expect(tplItem.instancesOutsideRestricted).toBe(1);
+    expect(tplItem.accessibleOutsideInstances).toHaveLength(2);
+    expect(tplItem.accessibleOutsideInstances?.[0]?.name).toBe("Visible record");
+  });
 });

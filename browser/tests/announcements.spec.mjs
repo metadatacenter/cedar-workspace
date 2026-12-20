@@ -348,7 +348,7 @@ test("each toast says its message from a status region already in the page", asy
   await expect(toast).not.toHaveAttribute("aria-live");
 
   await page.getByRole("button", { name: "Actions for Study metadata", exact: true }).click();
-  await page.locator(".resource-menu").getByRole("button", { name: "Permissions…", exact: true }).click();
+  await page.locator(".resource-menu").getByRole("button", { name: "Permissions", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const dialogRegion = dialog.locator("cedar-toast [role=status]");
   await expect(dialog.getByRole("combobox", { name: "Role for Sam Curator" })).toBeEnabled();
@@ -479,7 +479,7 @@ test("a dialog says what it is preparing from a status region that enters it emp
     await route.fallback();
   });
   await page.getByRole("button", { name: "Actions for Study metadata", exact: true }).click();
-  await page.locator(".resource-menu").getByRole("button", { name: "Permissions…", exact: true }).click();
+  await page.locator(".resource-menu").getByRole("button", { name: "Permissions", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const busy = dialog.locator(".permissions-body > cedar-status");
   await expect(busy).toHaveText("Loading…");
@@ -569,7 +569,7 @@ test("a dialog's notices and its folder list's loading row are said from regions
 
   // The Permissions dialog's person picker says when nothing matches.
   await page.getByRole("button", { name: "Actions for Study metadata", exact: true }).click();
-  await page.locator(".resource-menu").getByRole("button", { name: "Permissions…", exact: true }).click();
+  await page.locator(".resource-menu").getByRole("button", { name: "Permissions", exact: true }).click();
   const permissions = page.getByRole("dialog");
   const picker = permissions.getByRole("combobox", { name: "User or group", exact: true });
   const pickerRegion = permissions.locator("cedar-group-picker > cedar-status");
@@ -684,23 +684,13 @@ test("the metadata editor says its save status and notices from regions already 
   await name.fill("Recover this name");
   await expect(status).toHaveText("Modified");
   await expect(statusRegion).toHaveText("Modified");
-  const draftRegion = page.locator(".metadata-content > cedar-status").first();
   expect(await regions.entered()).toEqual([""]);
   expect(await regions.said()).toEqual(expect.arrayContaining(["Unmodified", "Modified"]));
 
-  // Leaving with unsaved input keeps a draft, which the page offers when it opens again.
+  // Reloading discards unsaved edits and opens the stored record cleanly.
   page.on("dialog", (dialog) => dialog.accept());
   await page.reload();
   await expect(name).toHaveValue("Study record");
-  const draft = "A recovery draft is available for this record. Restore it or explicitly discard it before saving.";
-  const offer = page.locator("p.alert").filter({ hasText: "A recovery draft is available" });
-  await expect(offer).toBeVisible();
-  await expect(offer).not.toHaveAttribute("role");
-  await expect(draftRegion).toHaveText(draft);
-  await page.getByRole("button", { name: "Discard recovery draft", exact: true }).click();
-  await page.locator("dialog.confirmation-dialog button.primary").click();
-  await expect(offer).toHaveCount(0);
-  await expect(draftRegion).toHaveText("");
   expect(await regions.entered()).toEqual([""]);
 
   // Read-only access is said by a region, and its notice is hidden from assistive technology.

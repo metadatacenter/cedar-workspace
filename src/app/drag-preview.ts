@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Icon } from "./icon";
-import { Resource, title } from "./resource";
+import { Resource, resourceIcon, title } from "./resource";
 
 /** Pointer-only feedback; the original cards retain selection and semantics. */
 @Component({
@@ -12,7 +12,7 @@ import { Resource, title } from "./resource";
     <div class="stack" [class.multiple]="resources().length > 1" aria-hidden="true">
       <div class="card">
         @for (resource of resources().slice(0, 3); track resource['@id']) {
-          <div class="item"><cedar-icon [name]="resource.resourceType" size="small" />
+          <div class="item"><cedar-icon [name]="resourceIcon(resource.resourceType)" size="small" />
             <span>{{ title(resource, 'Common.Untitled' | translate) }}</span>
           </div>
         }
@@ -34,5 +34,6 @@ export class DragPreview {
   readonly resources = input.required<Resource[]>();
   readonly destination = input("");
   readonly deleteTarget = input(false);
+  readonly resourceIcon = resourceIcon;
   readonly title = title;
 }

@@ -1,6 +1,6 @@
 import {test,expect,capabilities,resource} from './fixtures.mjs';
 
-test('a stale save retains the draft through reload and never overwrites the latest version', async ({page,api}) => {
+test('a stale save keeps the working form blocked until reloaded and never overwrites the latest version', async ({page,api}) => {
   let stored={'@id':'instance','schema:name':'Original name','schema:isBasedOn':'template'};
   let revision='"opened"';
   const writes=[];
@@ -33,12 +33,6 @@ test('a stale save retains the draft through reload and never overwrites the lat
   expect(writes).toHaveLength(1);expect(writes[0].etag).toBe('"opened"');
   await noComparison();
 
-  page.on('dialog',dialog=>dialog.accept());
-  await page.reload();
-  await expect(name).toHaveValue('Another author name');
-  await page.getByRole('button',{name:'Restore draft',exact:true}).click();
-  await expect(name).toHaveValue('My retained draft');
-  await expect(save).toBeDisabled();
   await name.fill('More work on the retained draft');
   await expect(save).toBeDisabled();
   await expect(page.locator('.metadata-save-status')).toHaveText('Reload required');
@@ -55,7 +49,6 @@ test('a stale save retains the draft through reload and never overwrites the lat
   await confirmation.getByRole('button',{name:'Yes',exact:true}).click();
   await expect(name).toHaveValue('Another author name');
   await expect(page.locator('.metadata-save-status')).toHaveText('Unmodified');
-  await expect(page.getByRole('button',{name:'Restore draft',exact:true})).toHaveCount(0);
   await noComparison();
   expect(writes).toHaveLength(1);
 });
@@ -90,6 +83,5 @@ test('create, save again and reopen with the saved description', async ({page,ap
   await page.reload();
   await expect(page.getByLabel('Instance name',{exact:true})).toHaveValue('Description round trip updated');
   await expect(page.locator('.metadata-save-status')).toHaveText('Unmodified');
-  await expect(page.getByRole('button',{name:'Restore draft',exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Review latest saved version',exact:true})).toHaveCount(0);
 });

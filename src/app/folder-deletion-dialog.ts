@@ -1,6 +1,6 @@
 import { RevisionCoordinator } from "./revision-coordinator";
 import { record } from "./access-validation";
-import { validDeletionPlan, validDeletionOutcome } from "./deletion-validation";
+import { parseDeletionOutcome, parseDeletionPlan } from "./deletion-validation";
 import {
   DeletionRoot,
   SelectionInventoryError,
@@ -8,7 +8,11 @@ import {
   SelectionPlan,
   emptyCounts,
 } from "./selection-deletion";
-import { uncertainWrite } from "./write-failure";
+import {
+  refusedByBindingInUse,
+  refusedByFeatureSwitch,
+  uncertainWrite,
+} from "./write-failure";
 import { Tooltip } from "./tooltip";
 import { resourceTypes } from "./listing-filters";
 import {
@@ -32,9 +36,21 @@ import { Backend, HttpError } from "./backend.service";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { Icon } from "./icon";
 import { I18n } from "./i18n";
-import { Resource, ResourceType, title } from "./resource";
+import {
+  Resource,
+  ResourceType,
+  resourceIcon,
+  resourceLink,
+  title,
+} from "./resource";
 import { ServerLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
+export interface OutsideInstance {
+  id: string;
+  name: string;
+  parentId: string | null;
+  parentName: string | null;
+}
 export interface DeletionItem {
   id: string | null;
   name: string | null;
@@ -45,6 +61,8 @@ export interface DeletionItem {
   protectedFolder: boolean;
   instancesInside: number;
   instancesOutside: number;
+  instancesOutsideRestricted?: number;
+  accessibleOutsideInstances?: OutsideInstance[];
 }
 export interface DeletionPlan {
   token: string;
@@ -56,6 +74,7 @@ export interface DeletionPlan {
   templatesWithInstances: number;
   templatesWithOutsideInstances: number;
   instancesOutside: number;
+  instancesOutsideRestricted?: number;
 }
 /** The identifiers of the items a deletion plan deletes. */
 function itemIds(plan: DeletionPlan) {
@@ -145,11 +164,55 @@ export interface DeletionOutcome {
         cursor: pointer;
         color: var(--cedar-color-primary);
       }
+      .outside-instances-details {
+        border: 1px solid var(--cedar-border-rule);
+        border-radius: var(--cedar-radius);
+        padding: var(--cedar-space-2) var(--cedar-space-3);
+      }
+      .outside-instances-list {
+        max-height: 30vh;
+        overflow: auto;
+        margin-top: var(--cedar-space-2);
+        display: grid;
+        gap: var(--cedar-space-2);
+      }
+      .outside-instance-group-title {
+        display: flex;
+        align-items: center;
+        gap: var(--cedar-space-2);
+        font-weight: var(--cedar-font-weight-medium);
+        margin: 0 0 var(--cedar-space-1) 0;
+      }
+      .outside-instance-group-title cedar-icon,
+      .outside-instance-entry cedar-icon {
+        flex: none;
+        color: var(--cedar-color-primary);
+      }
+      .outside-instance-items {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: var(--cedar-space-1);
+      }
+      .outside-instance-entry {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: var(--cedar-space-1);
+      }
+      .outside-instance-folder,
+      .outside-instances-note {
+        color: var(--cedar-text-muted);
+        font-size: var(--cedar-font-size-small);
+        margin: var(--cedar-space-1) 0 0 0;
+      }
     `,
   ],
 })
 export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
   readonly resourceTypes = resourceTypes;
+  readonly resourceIcon = resourceIcon;
   readonly artifactTypes = resourceTypes.filter(
     (type) => type.value !== "folder",
   );
@@ -197,6 +260,42 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       parent: this.parent(item),
       check: this.check(item),
     }));
+  });
+  readonly outsideInstanceGroups = computed(() => {
+    this.i18n.version();
+    const plan = this.plan();
+    if (!plan) return [];
+    const untitled = this.i18n.t("Common.Untitled");
+    const rootLabel = this.i18n.t("Common.All");
+    return plan.items
+      .filter((item) => item.instancesOutside > 0)
+      .map((item) => {
+        const restricted = item.instancesOutsideRestricted ?? 0;
+        const accessibleTotal = Math.max(0, item.instancesOutside - restricted);
+        const instances = (item.accessibleOutsideInstances ?? []).map((inst) => ({
+          id: inst.id,
+          name: inst.name || untitled,
+          href: this.outsideInstanceHref(inst.id),
+          parentName:
+            inst.parentId === null
+              ? null
+              : inst.parentName === "/"
+                ? rootLabel
+                : inst.parentName || untitled,
+          folderHref: inst.parentId ? this.outsideFolderHref(inst.parentId) : null,
+        }));
+        return {
+          key: item.id ?? `${item.type}-${item.depth}-${item.instancesOutside}`,
+          templateName: this.itemName(item),
+          templateHref: item.id ? this.outsideTemplateHref(item.id) : "",
+          templateParentName: this.parent(item) || null,
+          total: item.instancesOutside,
+          restricted,
+          accessibleTotal,
+          instances,
+          truncated: accessibleTotal > instances.length,
+        };
+      });
   });
   get bulk() {
     return this._resources().length > 0;
@@ -307,7 +406,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         }
         return;
       }
-      const response = await this.api.request<DeletionPlan>(
+      const response = await this.api.request<unknown>(
         this.path,
         "GET",
         undefined,
@@ -315,10 +414,11 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         operation.signal,
       );
       if (!operation.current() || context !== this.context) return;
-      if (!validDeletionPlan(response.data, this.resource["@id"]))
+      const parsed = parseDeletionPlan(response.data, this.resource["@id"]);
+      if (!parsed)
         throw new Error(this.i18n.t("FolderDeletion.InventoryUnavailable"));
       this.preparedContext = context;
-      this.plan.set(response.data);
+      this.plan.set(parsed);
       operation.finish();
     } catch (e) {
       if (operation.current() && context === this.context) {
@@ -375,7 +475,8 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       await this.confirmSelection();
       return;
     }
-    if (!validDeletionPlan(plan, this.resource["@id"])) {
+    const checked = parseDeletionPlan(plan, this.resource["@id"]);
+    if (!checked) {
       this.clearPlan();
       this.error.set(this.i18n.t("FolderDeletion.InventoryUnavailable"));
       return;
@@ -388,30 +489,31 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     this.deleting.set(true);
     this.error.set("");
     try {
-      const response = await this.api.request<DeletionOutcome>(
+      const response = await this.api.request<unknown>(
         this.path,
         "POST",
-        { token: plan.token },
+        { token: checked.token },
       );
       if (!operation.current()) return;
-      if (!validDeletionOutcome(response.data, plan))
+      const outcome = parseDeletionOutcome(response.data, checked);
+      if (!outcome)
         throw new Error(this.i18n.t("FolderDeletion.Uncertain"));
       operation.finish();
-      if (response.data.status === "completed") {
+      if (outcome.status === "completed") {
         // Close before notifying the parent: success must never render the stopped outcome.
         this.dialog.nativeElement.close();
-        this.saved.emit([this.resource["@id"], ...itemIds(plan)]);
+        this.saved.emit([this.resource["@id"], ...itemIds(checked)]);
         return;
       }
       this.clearPlan();
       const counts = { ...this.confirmedCounts() };
       for (const type of this.resourceTypes)
-        counts[type.value] += response.data.deleted[type.value];
+        counts[type.value] += outcome.deleted[type.value];
       this.confirmedCounts.set(counts);
-      this.outcome.set({ ...response.data, deleted: counts });
+      this.outcome.set({ ...outcome, deleted: counts });
       // Some of the plan's items may be gone. Un-cutting one that survived is harmless, and a cut
       // item that was deleted must not stay cut.
-      this.changed.emit([this.resource["@id"], ...itemIds(plan)]);
+      this.changed.emit([this.resource["@id"], ...itemIds(checked)]);
     } catch (e) {
       if (!operation.current()) return;
       operation.fail(e);
@@ -520,9 +622,15 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     const reason =
       resource.resourceType === "folder"
         ? this.errorMessage(error, true)
-        : error.status === 401
-          ? this.i18n.t("FolderDeletion.SessionExpired")
-          : this.selectionText("SelectionDeletion.ItemChanged", "FolderDeletion.ItemChanged");
+        : (refusedByFeatureSwitch(error) || refusedByBindingInUse(error)) &&
+            error.message
+          ? error.message
+          : error.status === 401
+            ? this.i18n.t("FolderDeletion.SessionExpired")
+            : this.selectionText(
+                "SelectionDeletion.ItemChanged",
+                "FolderDeletion.ItemChanged",
+              );
     return title(resource, this.i18n.t("Common.Untitled")) + ": " + reason;
   }
   /**
@@ -533,6 +641,13 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     return this.i18n.t(this.simpleConfirmation ? items : inventory);
   }
   private errorMessage(error: unknown, deleting: boolean) {
+    if (
+      error instanceof HttpError &&
+      (refusedByFeatureSwitch(error) || refusedByBindingInUse(error)) &&
+      error.message
+    ) {
+      return error.message;
+    }
     const key =
       (error instanceof HttpError && this.refusalKey(error, deleting)) ||
       (deleting ? "Uncertain" : "InventoryUnavailable");
@@ -568,6 +683,50 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       } as Record<number, string>
     )[error.status];
   }
+  outsideBlockerMessage(inventory: DeletionPlan) {
+    const total = inventory.instancesOutside;
+    const restricted = inventory.instancesOutsideRestricted ?? 0;
+    const prefix = this.simpleConfirmation
+      ? "SelectionDeletion.ItemReferences"
+      : this.bulk
+        ? "SelectionDeletion.References"
+        : "FolderDeletion.Outside";
+    const params = {
+      templates: inventory.templatesWithOutsideInstances,
+      instances: total,
+      restricted,
+    };
+    if (restricted <= 0) return this.i18n.counted(prefix, total, params);
+    if (restricted >= total)
+      return this.i18n.counted(prefix + "AllRestricted", total, params);
+    return this.i18n.counted(prefix + "Mixed", total, params);
+  }
+  private outsideTemplateHref(id: string) {
+    if (!this.api.config?.templateDesignerFrontend) return "";
+    return resourceLink(
+      { "@id": id, resourceType: "template" },
+      this.api.config,
+      "",
+      location.href,
+    );
+  }
+  private outsideInstanceHref(id: string) {
+    if (!this.api.config?.workspaceFrontend) return "";
+    return resourceLink(
+      { "@id": id, resourceType: "instance" },
+      this.api.config,
+      "",
+      location.href,
+    );
+  }
+  private outsideFolderHref(folderId: string) {
+    return resourceLink(
+      { "@id": folderId, resourceType: "folder" },
+      this.api.config,
+      "",
+      "",
+    );
+  }
   check(item: DeletionItem) {
     const key = !item.deletable
       ? "NoPermission"
@@ -578,9 +737,20 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
           : "Eligible";
     // Only the check of outside instances states a number. The other checks state one fact,
     // whatever the count beside them.
-    return key === "ExternalCount"
-      ? this.i18n.counted("FolderDeletion.ExternalCount", item.instancesOutside)
-      : this.i18n.t("FolderDeletion." + key);
+    if (key !== "ExternalCount") return this.i18n.t("FolderDeletion." + key);
+    const restricted = item.instancesOutsideRestricted ?? 0;
+    if (restricted <= 0)
+      return this.i18n.counted("FolderDeletion.ExternalCount", item.instancesOutside);
+    if (restricted >= item.instancesOutside)
+      return this.i18n.counted(
+        "FolderDeletion.ExternalCountAllRestricted",
+        item.instancesOutside,
+      );
+    return this.i18n.counted(
+      "FolderDeletion.ExternalCountMixed",
+      item.instancesOutside,
+      { count: item.instancesOutside, restricted },
+    );
   }
   parent(item: DeletionItem) {
     const parent = this.itemsById().get(item.parentId);

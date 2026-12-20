@@ -51,17 +51,6 @@ it("read-only sign-in redirects without inventing retained work", async () => {
   expect(sessionStorage.length).toBe(0);
   next.ngOnDestroy();
 });
-it("opening recheck cannot replace a retained working draft", async () => {
-  const m = await metadataRig("edit", true);
-  m.edit();
-  m.access(false);
-  const next = await m.recreate();
-  m.request.mockClear();
-  await next.recheckOpeningAccess();
-  expect(m.request).not.toHaveBeenCalled();
-  expect(next.recoveryDraft()?.name).toBe("Unsaved");
-  next.ngOnDestroy();
-});
 
 for (const mode of ["edit", "create"])
   for (const status of [401, 403]) {

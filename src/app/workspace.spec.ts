@@ -625,7 +625,7 @@ describe("Angular Workspace", () => {
     const list = actions(template, TestBed.inject(I18n));
     expect(list.find((a) => a.id === "permissions")).toEqual({
       id: "permissions",
-      label: "Permissions…",
+      label: "Permissions",
       enabled: true,
     });
     expect(list.map((a) => a.id)).toEqual([
@@ -691,7 +691,7 @@ describe("Angular Workspace", () => {
         expect(buttons.map((b) => b.textContent?.trim())).toEqual([
           ...(resourceType === "template" ? ["Populate"] : []),
           "Open",
-          "Permissions…",
+          "Permissions",
           ...(resourceType !== "folder" ? ["Copy"] : []),
           "Move",
           "Rename",
@@ -708,7 +708,7 @@ describe("Angular Workspace", () => {
             buttons.find((b) => b.textContent?.trim() === name),
             `${name} item`,
           ).disabled;
-        expect(disabled("Permissions…")).toBe(false);
+        expect(disabled("Permissions")).toBe(false);
         if (resourceType !== "folder") expect(disabled("Copy")).toBe(!editable);
         if (resourceType === "template")
           expect(disabled("Populate")).toBe(!editable);

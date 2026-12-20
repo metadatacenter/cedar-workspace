@@ -1,5 +1,10 @@
 import { nonempty, record } from "./access-validation";
-import type { DeletionItem, DeletionPlan, DeletionOutcome } from "./folder-deletion-dialog";
+import type {
+  DeletionItem,
+  DeletionPlan,
+  DeletionOutcome,
+  OutsideInstance,
+} from "./folder-deletion-dialog";
 import { collections, ResourceType } from "./resource";
 
 const types = Object.keys(collections) as ResourceType[];
@@ -8,12 +13,32 @@ const count = (value: unknown): value is number =>
 const counts = (value: unknown): value is Record<ResourceType, number> =>
   record(value) &&
   Object.keys(value).length === types.length &&
-  types.every((type) => count(value[type]));
+  types.every((type) => Object.hasOwn(value, type) && count(value[type]));
 const total = (value: Record<ResourceType, number>) =>
   types.reduce((sum, type) => sum + value[type], 0);
 
+export function validOutsideInstance(value: unknown): value is OutsideInstance {
+  if (!record(value) || !nonempty(value.id) || typeof value.name !== "string")
+    return false;
+  if (value.parentId === null) return value.parentName === null;
+  return nonempty(value.parentId) && typeof value.parentName === "string";
+}
+
+function validOutsideInstances(
+  value: unknown,
+  maxAccessible: number,
+): value is OutsideInstance[] {
+  if (!Array.isArray(value) || value.length > maxAccessible) return false;
+  const seen = new Set<string>();
+  for (const entry of value) {
+    if (!validOutsideInstance(entry) || seen.has(entry.id)) return false;
+    seen.add(entry.id);
+  }
+  return true;
+}
+
 /** Validate the server's complete, potentially redacted inventory before asking for consent. */
-export function validDeletionPlan(
+function completePlan(
   value: unknown,
   root: string,
 ): value is DeletionPlan {
@@ -36,12 +61,14 @@ export function validDeletionPlan(
     element: 0,
     field: 0,
     instance: 0,
+    "value-constraint": 0,
   };
   let restrictedItems = 0;
   let protectedFolders = 0;
   let templatesWithInstances = 0;
   let templatesWithOutsideInstances = 0;
   let instancesOutside = 0;
+  let instancesOutsideRestricted = 0;
   for (const item of items) {
     if (
       !record(item) ||
@@ -55,8 +82,18 @@ export function validDeletionPlan(
       typeof item.protectedFolder !== "boolean" ||
       !count(item.instancesInside) ||
       !count(item.instancesOutside) ||
+      !count(item.instancesOutsideRestricted) ||
+      item.instancesOutsideRestricted > item.instancesOutside ||
+      !validOutsideInstances(
+        item.accessibleOutsideInstances,
+        item.instancesOutside - item.instancesOutsideRestricted,
+      ) ||
       (item.type !== "template" &&
-        (item.instancesInside !== 0 || item.instancesOutside !== 0))
+        (item.instancesInside !== 0 ||
+          item.instancesOutside !== 0 ||
+          item.instancesOutsideRestricted !== 0 ||
+          item.accessibleOutsideInstances.length !== 0)) ||
+      (item.id === null && item.accessibleOutsideInstances.length !== 0)
     )
       return false;
     const itemType = item.type as ResourceType;
@@ -73,7 +110,12 @@ export function validDeletionPlan(
     if (item.instancesInside + item.instancesOutside > 0) templatesWithInstances++;
     if (item.instancesOutside > 0) templatesWithOutsideInstances++;
     instancesOutside += item.instancesOutside;
-    if (!Number.isSafeInteger(instancesOutside)) return false;
+    instancesOutsideRestricted += item.instancesOutsideRestricted;
+    if (
+      !Number.isSafeInteger(instancesOutside) ||
+      !Number.isSafeInteger(instancesOutsideRestricted)
+    )
+      return false;
   }
   const start = ids.get(root);
   if (!start || start.type !== "folder" || start.parentId !== null)
@@ -104,6 +146,8 @@ export function validDeletionPlan(
     value.templatesWithOutsideInstances === templatesWithOutsideInstances &&
     count(value.instancesOutside) &&
     value.instancesOutside === instancesOutside &&
+    count(value.instancesOutsideRestricted) &&
+    value.instancesOutsideRestricted === instancesOutsideRestricted &&
     value.allowed ===
       (restrictedItems === 0 &&
         protectedFolders === 0 &&
@@ -111,7 +155,7 @@ export function validDeletionPlan(
   );
 }
 
-export function validDeletionOutcome(
+function completeOutcome(
   value: unknown,
   plan: DeletionPlan,
 ): value is DeletionOutcome {
@@ -133,4 +177,77 @@ export function validDeletionOutcome(
     total(value.deleted) + value.remaining === total(plan.counts) &&
     (value.status !== "completed" || value.remaining === 0)
   );
+}
+
+/** Older servers omitted the new count. Keep current responses intact and validate
+ * the normalized inventory against every item before accepting a legacy plan. */
+function withLegacyCount(value: unknown, key: "counts" | "deleted"): unknown {
+  if (!record(value)) return value;
+  const inventory = value[key];
+  if (!record(inventory) || Object.hasOwn(inventory, "value-constraint"))
+    return value;
+  return { ...value, [key]: { ...inventory, "value-constraint": 0 } };
+}
+
+/** Older servers omitted outside-instance visibility fields. Fill defaults only when the
+ * entire response omits them, never masking a partial or malformed visibility report. */
+function withLegacyOutsideVisibility(value: unknown): unknown {
+  if (
+    !record(value) ||
+    Object.hasOwn(value, "instancesOutsideRestricted") ||
+    !Array.isArray(value.items)
+  )
+    return value;
+  if (
+    value.items.some(
+      (item) =>
+        record(item) &&
+        (Object.hasOwn(item, "instancesOutsideRestricted") ||
+          Object.hasOwn(item, "accessibleOutsideInstances")),
+    )
+  )
+    return value;
+  return {
+    ...value,
+    instancesOutsideRestricted: 0,
+    items: value.items.map((item) =>
+      record(item)
+        ? {
+            ...item,
+            instancesOutsideRestricted: 0,
+            accessibleOutsideInstances: [],
+          }
+        : item,
+    ),
+  };
+}
+
+export function parseDeletionPlan(
+  value: unknown,
+  root: string,
+): DeletionPlan | null {
+  const candidate = withLegacyOutsideVisibility(
+    withLegacyCount(value, "counts"),
+  );
+  return completePlan(candidate, root) ? candidate : null;
+}
+
+export function parseDeletionOutcome(
+  value: unknown,
+  plan: DeletionPlan,
+): DeletionOutcome | null {
+  // A server unable to report value constraints cannot confirm their deletion.
+  if (!counts(plan.counts)) return null;
+  const candidate = plan.counts["value-constraint"] > 0
+    ? value
+    : withLegacyCount(value, "deleted");
+  return completeOutcome(candidate, plan) ? candidate : null;
+}
+
+export function validDeletionPlan(value: unknown, root: string): boolean {
+  return parseDeletionPlan(value, root) !== null;
+}
+
+export function validDeletionOutcome(value: unknown, plan: DeletionPlan): boolean {
+  return parseDeletionOutcome(value, plan) !== null;
 }

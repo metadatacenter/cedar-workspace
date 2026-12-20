@@ -24,8 +24,13 @@ import type {
   CeeConfig,
   CeeJsonObject,
 } from "cedar-embeddable-editor";
+import type {
+  CedarEmbeddableValueConstraintDesignerElement,
+  CevcdJsonObject,
+} from "cedar-embeddable-value-constraint-designer";
 import { Backend, refusedRead } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
+import { CevcdLoader } from "./cevcd-loader";
 import { JsonSourcePolicy } from "./json-policy";
 import { I18n, fallbackLanguage } from "./i18n";
 import { FriendlyDatePipe } from "./friendly-date";
@@ -33,6 +38,7 @@ import { Icon } from "./icon";
 import {
   Resource,
   collections,
+  resourceIcon,
   statusLanguage,
   statusText,
   title,
@@ -47,6 +53,246 @@ export function previewElement(element: CeeJsonObject): CeeJsonObject {
     "@id": "urn:cedar:workspace:element-preview",
     "@type": "https://schema.metadatacenter.org/core/Template",
   };
+}
+
+const DEFAULT_FIELD_CONTEXT: Record<string, unknown> = {
+  xsd: "http://www.w3.org/2001/XMLSchema#",
+  pav: "http://purl.org/pav/",
+  bibo: "http://purl.org/ontology/bibo/",
+  oslc: "http://open-services.net/ns/core#",
+  schema: "http://schema.org/",
+  skos: "http://www.w3.org/2004/02/skos/core#",
+  "schema:name": { "@type": "xsd:string" },
+  "schema:description": { "@type": "xsd:string" },
+  "skos:prefLabel": { "@type": "xsd:string" },
+  "skos:altLabel": { "@type": "xsd:string" },
+  "pav:createdOn": { "@type": "xsd:dateTime" },
+  "pav:createdBy": { "@type": "@id" },
+  "pav:lastUpdatedOn": { "@type": "xsd:dateTime" },
+  "oslc:modifiedBy": { "@type": "@id" },
+};
+
+const PROPERTIES_IRI: CeeJsonObject = {
+  "@type": { type: "string", format: "uri" },
+  "@id": { type: "string", format: "uri" },
+  "rdfs:label": { type: ["string", "null"] },
+  "skos:notation": { type: ["string", "null"] },
+};
+
+const PROPERTIES_LITERAL: CeeJsonObject = {
+  "@type": { type: "string", format: "uri" },
+  "rdfs:label": { type: ["string", "null"] },
+  "@value": { type: ["string", "null"] },
+  "@language": { type: ["string", "null"], minLength: 1 },
+};
+
+const PROPERTIES_BOOLEAN: CeeJsonObject = {
+  "@type": { type: "string", format: "uri" },
+  "@value": { type: ["boolean", "null"] },
+};
+
+function copyCodedSourceMeta(
+  entry: Record<string, unknown>,
+  target: Record<string, unknown>,
+): void {
+  if (typeof entry["sourceIri"] === "string" && entry["sourceIri"])
+    target["iri"] = entry["sourceIri"];
+  if (typeof entry["sourceSystem"] === "string" && entry["sourceSystem"])
+    target["sourceSystem"] = entry["sourceSystem"];
+  if (entry["version"] && typeof entry["version"] === "object")
+    target["version"] = entry["version"];
+  if (entry["links"] && typeof entry["links"] === "object")
+    target["links"] = entry["links"];
+}
+
+/** Render a standalone Value Constraint as a transient TemplateField for `<cedar-embeddable-field>`. */
+export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
+  const rules = artifact["_valueConstraints"];
+  if (!rules || typeof rules !== "object" || Array.isArray(rules))
+    throw new Error();
+  const r = rules as Record<string, unknown>;
+  const datatype = typeof r["datatype"] === "string" ? r["datatype"] : "";
+  if (!datatype) throw new Error();
+
+  const name = typeof artifact["schema:name"] === "string" ? artifact["schema:name"] : "";
+  const description =
+    typeof artifact["schema:description"] === "string" ? artifact["schema:description"] : "";
+  const rawContext = artifact["@context"];
+  const context: Record<string, unknown> = { ...DEFAULT_FIELD_CONTEXT };
+  if (
+    rawContext &&
+    typeof rawContext === "object" &&
+    !Array.isArray(rawContext) &&
+    typeof (rawContext as Record<string, unknown>)["@language"] === "string"
+  ) {
+    context["@language"] = (rawContext as Record<string, unknown>)["@language"];
+  }
+
+  const base: Record<string, unknown> = {
+    "@id": "urn:cedar:workspace:value-constraint-preview",
+    "@type": "https://schema.metadatacenter.org/core/TemplateField",
+    "@context": context,
+    type: "object",
+    title: name,
+    description,
+    "schema:name": name,
+    "schema:description": description,
+    "pav:createdOn": artifact["pav:createdOn"] ?? null,
+    "pav:createdBy": artifact["pav:createdBy"] ?? null,
+    "pav:lastUpdatedOn": artifact["pav:lastUpdatedOn"] ?? null,
+    "oslc:modifiedBy": artifact["oslc:modifiedBy"] ?? null,
+    additionalProperties: false,
+    $schema: "http://json-schema.org/draft-04/schema#",
+  };
+
+  if (datatype === "iri") {
+    const ontologies: Record<string, unknown>[] = [];
+    const branches: Record<string, unknown>[] = [];
+    const classes: Record<string, unknown>[] = [];
+    const values = Array.isArray(r["values"]) ? r["values"] : [];
+    for (const raw of values) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+      const entry = raw as Record<string, unknown>;
+      if (entry["type"] === "ontology") {
+        const acronym = typeof entry["sourceAcronym"] === "string" ? entry["sourceAcronym"] : "";
+        // A lookup reads the source system and acronym, so the service address is carried only where
+        // the operand states one. None is derived from the acronym.
+        const out: Record<string, unknown> = {
+          ...(typeof entry["sourceUri"] === "string" && entry["sourceUri"] ? { uri: entry["sourceUri"] } : {}),
+          acronym,
+          name: entry["sourceName"] ?? acronym,
+        };
+        if (entry["termCount"] != null) out["numTerms"] = entry["termCount"];
+        copyCodedSourceMeta(entry, out);
+        if (Array.isArray(entry["exclusions"]) && entry["exclusions"].length > 0)
+          out["exclusions"] = entry["exclusions"];
+        ontologies.push(out);
+      } else if (entry["type"] === "branch") {
+        const out: Record<string, unknown> = {
+          uri: entry["termBaseIri"],
+          source: entry["sourceName"] ?? entry["sourceAcronym"],
+          acronym: entry["sourceAcronym"],
+          name: entry["termBaseLabel"],
+          maxDepth: typeof entry["termMaxDepth"] === "number" ? entry["termMaxDepth"] : 0,
+        };
+        copyCodedSourceMeta(entry, out);
+        branches.push(out);
+      } else if (entry["type"] === "class") {
+        const rawTermType = typeof entry["termType"] === "string" ? entry["termType"].toLowerCase() : "";
+        const out: Record<string, unknown> = {
+          uri: entry["termIri"],
+          source: entry["sourceAcronym"],
+          label: entry["termDisplayLabel"] ?? entry["termLabel"],
+          prefLabel: entry["termLabel"],
+          type: rawTermType === "value" ? "Value" : "OntologyClass",
+        };
+        copyCodedSourceMeta(entry, out);
+        classes.push(out);
+      }
+    }
+    return {
+      ...base,
+      "schema:schemaVersion": "1.6.0",
+      _ui: { inputType: "textfield" },
+      _valueConstraints: {
+        requiredValue: false,
+        ontologies,
+        valueSets: [],
+        classes,
+        branches,
+      },
+      properties: PROPERTIES_IRI,
+    } as CeeJsonObject;
+  }
+
+  if (datatype === "xsd:string") {
+    const vc: Record<string, unknown> = { requiredValue: false };
+    if (r["minLength"] != null) vc["minLength"] = r["minLength"];
+    if (r["maxLength"] != null) vc["maxLength"] = r["maxLength"];
+    if (r["regex"] != null) vc["regex"] = r["regex"];
+    return {
+      ...base,
+      "schema:schemaVersion": "1.6.0",
+      _ui: { inputType: "textfield" },
+      _valueConstraints: vc,
+      properties: PROPERTIES_LITERAL,
+      required: ["@value"],
+    } as CeeJsonObject;
+  }
+
+  if (datatype === "xsd:date" || datatype === "xsd:time" || datatype === "xsd:dateTime") {
+    const granularity =
+      typeof r["granularity"] === "string"
+        ? r["granularity"]
+        : datatype === "xsd:date"
+          ? "day"
+          : "second";
+    const vc: Record<string, unknown> = {
+      requiredValue: false,
+      temporalType: datatype,
+      temporalGranularity: granularity,
+    };
+    if (datatype !== "xsd:date" && typeof r["timezoneEnabled"] === "boolean")
+      vc["timezoneEnabled"] = r["timezoneEnabled"];
+    return {
+      ...base,
+      "schema:schemaVersion": "1.6.0",
+      _ui: { inputType: "temporal" },
+      _valueConstraints: vc,
+      properties: PROPERTIES_LITERAL,
+      required: ["@value", "@type"],
+    } as CeeJsonObject;
+  }
+
+  if (datatype === "xsd:duration") {
+    const vc: Record<string, unknown> = {
+      requiredValue: false,
+      durationType: "xsd:duration",
+    };
+    for (const key of ["coarsestGranularity", "finestGranularity", "minValue", "maxValue"]) {
+      if (r[key] != null) vc[key] = r[key];
+    }
+    return {
+      ...base,
+      "schema:schemaVersion": "1.6.0",
+      _ui: { inputType: "duration" },
+      _valueConstraints: vc,
+      properties: PROPERTIES_LITERAL,
+      required: ["@value", "@type"],
+    } as CeeJsonObject;
+  }
+
+  if (datatype === "xsd:boolean") {
+    return {
+      ...base,
+      "schema:schemaVersion": "1.6.0",
+      _ui: { inputType: "boolean" },
+      _valueConstraints: {
+        requiredValue: false,
+        booleanType: "xsd:boolean",
+      },
+      properties: PROPERTIES_BOOLEAN,
+      required: ["@value", "@type"],
+    } as CeeJsonObject;
+  }
+
+  // Numeric (xsd:decimal, xsd:integer, xsd:int, xsd:long, xsd:float, xsd:double)
+  const vc: Record<string, unknown> = {
+    requiredValue: false,
+    numberType: datatype,
+  };
+  if (r["minValue"] != null) vc["minValue"] = r["minValue"];
+  if (r["maxValue"] != null) vc["maxValue"] = r["maxValue"];
+  if (r["decimalPlaces"] != null) vc["decimalPlace"] = r["decimalPlaces"];
+  if (r["unit"] != null) vc["unitOfMeasure"] = r["unit"];
+  return {
+    ...base,
+    "schema:schemaVersion": "1.6.0",
+    _ui: { inputType: "numeric" },
+    _valueConstraints: vc,
+    properties: PROPERTIES_LITERAL,
+    required: ["@value", "@type"],
+  } as CeeJsonObject;
 }
 
 @Component({
@@ -101,7 +347,7 @@ export function previewElement(element: CeeJsonObject): CeeJsonObject {
             [cedarTooltip]="
               'ResourceTypes.' + resource.resourceType | translate
             "
-            ><cedar-icon [name]="resource.resourceType"
+            ><cedar-icon [name]="resourceIcon(resource.resourceType)"
           /></span>
           <!-- Each hidden space keeps two facts apart when the dot between them is not read. -->
           <span class="preview-release"
@@ -176,6 +422,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
   @ViewChild("mount", { static: true }) mount!: ElementRef<HTMLDivElement>;
   private readonly api = inject(Backend);
   private readonly loader = inject(CeeLoader);
+  private readonly cevcdLoader = inject(CevcdLoader);
   private readonly i18n = inject(I18n);
   private readonly injector = inject(Injector);
   readonly loading = signal(true);
@@ -204,6 +451,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
   get statusLanguage() {
     return statusLanguage(this.resource, this.i18n);
   }
+  readonly resourceIcon = resourceIcon;
   /** When the preview opened; the heading gives its date relative to this, as the tile does. */
   readonly now = Date.now();
   private fail = (message = "Preview.Unavailable") => {
@@ -232,6 +480,8 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     const loadOperation = this.state.begin("load");
     try {
       if (this.resource.resourceType === "folder") throw new Error();
+      const isValueConstraint =
+        this.resource.resourceType === "value-constraint";
       const [reply, config] = await Promise.all([
         this.api.request<CeeJsonObject>(
           "/" +
@@ -250,7 +500,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
           if (!response.ok) throw new Error();
           return (await response.json()) as CeeConfig;
         }),
-        this.loader.load(),
+        isValueConstraint ? this.cevcdLoader.load() : this.loader.load(),
       ]);
       if (!loadOperation.current() || !this.alive || this.error()) return;
       const artifact = reply.data;
@@ -289,12 +539,16 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
       this.fail();
     }
   }
-  toggleTryOut() {
+  async toggleTryOut() {
     if (!this.alive || !this.source || this.loading() || this.error()) return;
     this.trying.update((value) => !value);
     this.loading.set(true);
     this.timer = setTimeout(this.fail, 30000);
     try {
+      if (this.resource.resourceType === "value-constraint" && this.trying()) {
+        await this.loader.load();
+        if (!this.alive || this.error()) return;
+      }
       this.mountViewer();
     } catch {
       this.fail();
@@ -309,7 +563,34 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     const artifact = JsonSourcePolicy.clone(source.artifact);
     const template = JsonSourcePolicy.clone(source.template);
     const config = structuredClone(source.config);
-    const field = this.resource.resourceType === "field";
+    if (this.resource.resourceType === "value-constraint" && !this.trying()) {
+      const tag = "cedar-embeddable-value-constraint-designer";
+      if (!customElements.get(tag)) throw new Error();
+      const viewer = document.createElement(
+        tag,
+      ) as CedarEmbeddableValueConstraintDesignerElement;
+      viewer.config = {
+        previewMode: true,
+        ...(config.terminologyBaseUrl
+          ? { terminologyBaseUrl: config.terminologyBaseUrl }
+          : {}),
+      };
+      viewer.language = this.i18n.language;
+      viewer.readOnly = true;
+      this.mount.nativeElement.replaceChildren(viewer);
+      viewer.loadArtifact(artifact as unknown as CevcdJsonObject);
+      operation.finish();
+      clearTimeout(this.timer);
+      this.reveal();
+      return;
+    }
+    const field =
+      this.resource.resourceType === "field" ||
+      this.resource.resourceType === "value-constraint";
+    const fieldArtifact =
+      this.resource.resourceType === "value-constraint"
+        ? previewValueConstraint(artifact)
+        : artifact;
     const tag = field ? "cedar-embeddable-field" : "cedar-embeddable-editor";
     if (!customElements.get(tag)) throw new Error();
     const viewer = document.createElement(tag) as
@@ -363,7 +644,7 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     }
     this.mount.nativeElement.replaceChildren(viewer);
     if (field) {
-      (viewer as CedarEmbeddableFieldElement).fieldObject = artifact;
+      (viewer as CedarEmbeddableFieldElement).fieldObject = fieldArtifact;
     } else if (this.resource.resourceType === "instance") {
       (viewer as CedarEmbeddableEditorElement).templateAndInstanceObject = {
         templateObject: template,

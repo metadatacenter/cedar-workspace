@@ -51,6 +51,7 @@ import {
   Resource,
   Listing,
   collections,
+  resourceIcon,
   title,
   can,
   openThroughAFolder,
@@ -94,6 +95,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild("dialog", { static: true }) dialog!: ElementRef<HTMLDialogElement>;
   readonly api = inject(Backend);
   readonly title = (r: Resource) => title(r, this.i18n.t("Common.Untitled"));
+  readonly resourceIcon = resourceIcon;
   // The path the confirmation read, which is fresher than the one the menu had.
   private openViewPath?: Resource[];
   // What changing the resource's own OpenView flag will do. Inside an open folder

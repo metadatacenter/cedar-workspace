@@ -178,7 +178,7 @@ const states = {
   privacy: (page) => route(page, "/privacy"),
   permissions: async (page) => {
     await dashboard(page);
-    await action(page, "Permissions…");
+    await action(page, "Permissions");
   },
   "active filter chips": (page) =>
     route(
@@ -560,6 +560,12 @@ const settled = [
     reason:
       "An open header menu lies over part of the Information panel's empty-state line. What shows meets 4.5:1 against the panel.",
   },
+  covered(
+    "p",
+    "Select an item to see its details",
+    ["narrow type filter"],
+    "The open type filter at a narrow width",
+  ),
   covered(".active", "Home", ["new menu"], newMenu),
   covered(
     '.destinations > a[routerlink="/dashboard"]:nth-child(2)',
@@ -724,7 +730,7 @@ test("nested confirmation and permission toast remain accessible and operable", 
   api,
 }) => {
   await dashboard(page);
-  await action(page, "Permissions…");
+  await action(page, "Permissions");
   const owner = page.getByRole("checkbox", {
     name: "Make Sam Curator the owner",
   });

@@ -1,13 +1,19 @@
-import { validDeletionPlan, validDeletionOutcome } from "./deletion-validation";
-import { validAccessReport } from "./access-validation";
+import {
+  parseDeletionOutcome,
+  parseDeletionPlan,
+  validOutsideInstance,
+} from "./deletion-validation";
+import { record, validAccessReport } from "./access-validation";
 import { I18n } from "./i18n";
 import { Injectable, inject } from "@angular/core";
 import { Backend } from "./backend.service";
+import { resourceTypes } from "./listing-filters";
 import { Resource, ResourceType, can, title } from "./resource";
 import type {
   DeletionItem,
   DeletionPlan,
   DeletionOutcome,
+  OutsideInstance,
 } from "./folder-deletion-dialog";
 
 export const emptyCounts = (): Record<ResourceType, number> => ({
@@ -16,6 +22,7 @@ export const emptyCounts = (): Record<ResourceType, number> => ({
   element: 0,
   field: 0,
   instance: 0,
+  "value-constraint": 0,
 });
 export interface DeletionRoot {
   resource: Resource;
@@ -51,18 +58,19 @@ export class SelectionDeletion {
     const folders = resources.filter((r) => r.resourceType === "folder");
     const replies = await Promise.allSettled(
       folders.map(async (resource) => {
-        const response = await this.api.request<DeletionPlan>(
+        const response = await this.api.request<unknown>(
           this.api.path(resource) + "/deletion",
           "GET",
           undefined,
           undefined,
           signal,
         );
-        if (!validDeletionPlan(response.data, resource["@id"]))
+        const parsed = parseDeletionPlan(response.data, resource["@id"]);
+        if (!parsed)
           throw new Error(
             this.i18n.t("SelectionDeletion.InventoryUnavailable"),
           );
-        return { resource, plan: response.data };
+        return { resource, plan: parsed };
       }),
     );
     const plans = replies.flatMap((reply) =>
@@ -95,8 +103,8 @@ export class SelectionDeletion {
       const inventoryCounts = emptyCounts();
       for (const item of p.items) inventoryCounts[item.type]++;
       if (
-        Object.entries(inventoryCounts).some(
-          ([type, count]) => count !== p.counts[type as ResourceType],
+        resourceTypes.some(
+          ({ value: type }) => inventoryCounts[type] !== p.counts[type],
         )
       )
         throw new Error(this.i18n.t("SelectionDeletion.InventoryUnavailable"));
@@ -132,6 +140,17 @@ export class SelectionDeletion {
         throw new Error(this.i18n.t("SelectionDeletion.InventoryUnavailable"));
       const deletable = can(report, "deleteResource");
       allowed &&= deletable && references === 0;
+      let restrictedReferences = 0;
+      let accessibleReferences: OutsideInstance[] = [];
+      if (resource.resourceType === "template" && references > 0) {
+        const inspected = await this.inspectTemplateReferences(
+          resource,
+          references,
+          signal,
+        );
+        restrictedReferences = inspected.restricted;
+        accessibleReferences = inspected.accessible;
+      }
       roots.push({
         resource: {
           ...resource,
@@ -151,6 +170,8 @@ export class SelectionDeletion {
         protectedFolder: false,
         instancesInside: 0,
         instancesOutside: references,
+        instancesOutsideRestricted: restrictedReferences,
+        accessibleOutsideInstances: accessibleReferences,
       });
     }
     const counts = emptyCounts();
@@ -171,24 +192,68 @@ export class SelectionDeletion {
           (i) => i.instancesOutside > 0,
         ).length,
         instancesOutside: items.reduce((n, i) => n + i.instancesOutside, 0),
+        instancesOutsideRestricted: items.reduce(
+          (n, i) => n + (i.instancesOutsideRestricted ?? 0),
+          0,
+        ),
       },
     };
   }
+  /** Best-effort permission-scoped instance lookup for individually selected templates. */
+  private async inspectTemplateReferences(
+    resource: Resource,
+    expectedTotal: number,
+    signal?: AbortSignal,
+  ): Promise<{ restricted: number; accessible: OutsideInstance[] }> {
+    try {
+      const reply = await this.api.request<unknown>(
+        this.api.path(resource) + "/references",
+        "GET",
+        undefined,
+        undefined,
+        signal,
+      );
+      const data = reply?.data;
+      if (
+        !record(data) ||
+        !Number.isSafeInteger(data.totalCount) ||
+        !Number.isSafeInteger(data.restrictedCount) ||
+        (data.restrictedCount as number) < 0 ||
+        (data.restrictedCount as number) > (data.totalCount as number) ||
+        !Array.isArray(data.instances) ||
+        data.totalCount !== expectedTotal
+      )
+        return { restricted: 0, accessible: [] };
+      const restricted = data.restrictedCount as number;
+      const accessible: OutsideInstance[] = [];
+      const seen = new Set<string>();
+      for (const entry of data.instances) {
+        if (!validOutsideInstance(entry) || seen.has(entry.id))
+          return { restricted: 0, accessible: [] };
+        seen.add(entry.id);
+        accessible.push(entry);
+      }
+      if (accessible.length > expectedTotal - restricted)
+        return { restricted: 0, accessible: [] };
+      return { restricted, accessible };
+    } catch {
+      return { restricted: 0, accessible: [] };
+    }
+  }
   async execute(root: DeletionRoot): Promise<DeletionOutcome> {
     if (root.plan) {
-      if (
-        !validDeletionPlan(root.plan, root.resource["@id"]) ||
-        !root.plan.allowed
-      )
+      const parsed = parseDeletionPlan(root.plan, root.resource["@id"]);
+      if (!parsed || !parsed.allowed)
         throw new Error(this.i18n.t("SelectionDeletion.InventoryUnavailable"));
-      const response = await this.api.request<DeletionOutcome>(
+      const response = await this.api.request<unknown>(
         this.api.path(root.resource) + "/deletion",
         "POST",
-        { token: root.plan.token },
+        { token: parsed.token },
       );
-      if (!validDeletionOutcome(response.data, root.plan))
+      const outcome = parseDeletionOutcome(response.data, parsed);
+      if (!outcome)
         throw new Error(this.i18n.t("SelectionDeletion.Uncertain"));
-      return response.data;
+      return outcome;
     }
     if (!root.etag?.trim())
       throw new Error(this.i18n.t("SelectionDeletion.InventoryUnavailable"));

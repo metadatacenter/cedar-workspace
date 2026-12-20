@@ -19,6 +19,7 @@ app/config/version.js
 app/config/build-info.json
 
 app/third_party_components/cedar-embeddable-editor/
+app/third_party_components/cedar-embeddable-value-constraint-designer/
 
 /angular/cache/
 /.angular/

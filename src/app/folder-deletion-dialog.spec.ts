@@ -15,7 +15,14 @@ import { resource, workspaceRig } from "./testing/workspace-fixture";
 
 const translations = { en, hu } as const;
 
-const counts = { folder: 0, template: 0, element: 0, field: 0, instance: 0 };
+const counts = {
+  folder: 0,
+  template: 0,
+  element: 0,
+  field: 0,
+  instance: 0,
+  "value-constraint": 0,
+};
 const plan: DeletionPlan = {
   token: "a".repeat(64),
   allowed: true,
@@ -30,12 +37,15 @@ const plan: DeletionPlan = {
     protectedFolder: false,
     instancesInside: 0,
     instancesOutside: 0,
+    instancesOutsideRestricted: 0,
+    accessibleOutsideInstances: [],
   })),
   restrictedItems: 0,
   protectedFolders: 0,
   templatesWithInstances: 0,
   templatesWithOutsideInstances: 0,
   instancesOutside: 0,
+  instancesOutsideRestricted: 0,
 };
 function setup(language: "en" | "hu") {
   const request = vi.fn();
@@ -399,7 +409,139 @@ for (const language of ["en", "hu"] as const)
     expect(host.check(item)).toBe(words.Eligible);
     expect(host.check({ ...item, instancesOutside: 1 })).toBe(words.ExternalCountOne.replace("{{count}}", "1"));
     expect(host.check({ ...item, instancesOutside: 2 })).toBe(words.ExternalCount.replace("{{count}}", "2"));
+    expect(
+      host.check({ ...item, instancesOutside: 1, instancesOutsideRestricted: 1 }),
+    ).toBe(words.ExternalCountAllRestrictedOne.replace("{{count}}", "1"));
+    expect(
+      host.check({ ...item, instancesOutside: 3, instancesOutsideRestricted: 3 }),
+    ).toBe(words.ExternalCountAllRestricted.replace("{{count}}", "3"));
+    expect(
+      host.check({ ...item, instancesOutside: 3, instancesOutsideRestricted: 1 }),
+    ).toBe(
+      words.ExternalCountMixed.replace("{{count}}", "3").replace("{{restricted}}", "1"),
+    );
   });
+
+describe("outside instance visibility messaging and groups", () => {
+  for (const language of ["en", "hu"] as const) {
+    it(`selects accessible, all-restricted, and mixed alert copy (${language})`, () => {
+      const { host } = setup(language);
+      const words = translations[language].FolderDeletion;
+      const base: DeletionPlan = {
+        ...plan,
+        allowed: false,
+        templatesWithInstances: 1,
+        templatesWithOutsideInstances: 1,
+        instancesOutside: 1,
+        instancesOutsideRestricted: 1,
+      };
+      expect(host.outsideBlockerMessage(base)).toBe(
+        words.OutsideAllRestrictedOne
+          .replace("{{templates}}", "1")
+          .replace("{{instances}}", "1"),
+      );
+      expect(
+        host.outsideBlockerMessage({
+          ...base,
+          instancesOutside: 3,
+          instancesOutsideRestricted: 1,
+        }),
+      ).toBe(
+        words.OutsideMixed
+          .replace("{{templates}}", "1")
+          .replace("{{instances}}", "3")
+          .replace("{{restricted}}", "1"),
+      );
+      expect(
+        host.outsideBlockerMessage({
+          ...base,
+          instancesOutside: 2,
+          instancesOutsideRestricted: 0,
+        }),
+      ).toBe(
+        words.Outside
+          .replace("{{templates}}", "1")
+          .replace("{{instances}}", "2"),
+      );
+    });
+  }
+
+  it("builds clickable outside instance groups and respects unreadable parent folders", () => {
+    const request = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        ...provideWorkspaceTranslations("en"),
+        {
+          provide: Backend,
+          useValue: {
+            request,
+            path: () => "/folders/folder",
+            config: testConfig({
+              workspaceFrontend: "https://cedar.example",
+              templateDesignerFrontend: "https://cedar.example",
+            }),
+          },
+        },
+      ],
+    });
+    const host = TestBed.runInInjectionContext(() => new FolderDeletionDialog());
+    host.resource = { "@id": "folder", resourceType: "folder" };
+    host.plan.set({
+      ...plan,
+      allowed: false,
+      counts: { ...counts, folder: 1, template: 1 },
+      items: [
+        defined(plan.items[0], "root"),
+        {
+          id: "https://repo.example/templates/t1",
+          name: "Shared template",
+          type: "template",
+          parentId: "folder",
+          depth: 1,
+          deletable: true,
+          protectedFolder: false,
+          instancesInside: 0,
+          instancesOutside: 4,
+          instancesOutsideRestricted: 1,
+          accessibleOutsideInstances: [
+            {
+              id: "https://repo.example/template-instances/i1",
+              name: "Own metadata",
+              parentId: "https://repo.example/folders/f1",
+              parentName: "Other folder",
+            },
+            {
+              id: "https://repo.example/template-instances/i2",
+              name: "",
+              parentId: null,
+              parentName: null,
+            },
+          ],
+        },
+      ],
+      templatesWithInstances: 1,
+      templatesWithOutsideInstances: 1,
+      instancesOutside: 4,
+      instancesOutsideRestricted: 1,
+    });
+    const groups = host.outsideInstanceGroups();
+    expect(groups).toHaveLength(1);
+    const group = defined(groups[0], "group");
+    expect(group.templateName).toBe("Shared template");
+    expect(group.templateHref).toContain("/templates/edit/");
+    expect(group.templateParentName).toBe("Item");
+    expect(group.accessibleTotal).toBe(3);
+    expect(group.restricted).toBe(1);
+    expect(group.truncated).toBe(true);
+    expect(group.instances[0]?.name).toBe("Own metadata");
+    expect(group.instances[0]?.href).toContain("/instances/edit/");
+    expect(group.instances[0]?.folderHref).toContain("/dashboard?folderId=");
+    expect(group.instances[0]?.parentName).toBe("Other folder");
+    expect(group.instances[1]?.name).toBe(en.Common.Untitled);
+    expect(group.instances[1]?.folderHref).toBeNull();
+    expect(group.instances[1]?.parentName).toBeNull();
+  });
+});
 
 // A refusal is the server's answer that it deleted nothing of that item, so the dialog says which item
 // and why. Only an unknown outcome may have deleted what the counts do not show.
@@ -555,9 +697,87 @@ describe("a folder deletion that ends without completing", () => {
       m.fixture.detectChanges();
       const dialog = m.fixture.debugElement.query(By.directive(FolderDeletionDialog))
         .componentInstance as FolderDeletionDialog;
-      await vi.waitFor(() => expect(dialog.plan()).toBe(plan));
+      await vi.waitFor(() => expect(dialog.plan()).toEqual(plan));
       await dialog.confirm();
       expect(m.host.cutItems().map((r) => r["@id"])).toEqual(["elsewhere"]);
       m.fixture.destroy();
     });
+});
+
+describe("folder deletion compatibility with legacy 5-count and current 6-count replies", () => {
+  it("normalizes legacy 5-count plans and stopped outcomes without mutating server replies", async () => {
+    const { host, request } = setup("en");
+    host.dialog = dialogRef();
+    const legacyPlanCounts = { folder: 1, template: 0, element: 0, field: 0, instance: 4 };
+    const legacyPlan = { ...plan, counts: legacyPlanCounts };
+    const legacyDeleted = { folder: 0, template: 0, element: 0, field: 0, instance: 2 };
+    request
+      .mockResolvedValueOnce({ data: legacyPlan })
+      .mockResolvedValueOnce({
+        data: { status: "stopped", deleted: legacyDeleted, remaining: 3 },
+      });
+
+    await host.load();
+    expect(host.plan()?.counts).toEqual({ ...counts, folder: 1, instance: 4 });
+    expect(Object.hasOwn(legacyPlanCounts, "value-constraint")).toBe(false);
+
+    await host.confirm();
+    expect(host.outcome()?.deleted).toEqual({ ...counts, instance: 2 });
+    expect(host.confirmedCounts()).toEqual({ ...counts, instance: 2 });
+    expect(Object.hasOwn(legacyDeleted, "value-constraint")).toBe(false);
+  });
+
+  it("handles 6-count plans with value constraints and fails closed on a legacy 5-count outcome", async () => {
+    const { host, request } = setup("en");
+    host.dialog = dialogRef();
+    const vcPlan: DeletionPlan = {
+      token: "c".repeat(64),
+      allowed: true,
+      counts: { ...counts, folder: 1, "value-constraint": 1 },
+      items: [
+        {
+          id: "folder",
+          name: "Folder",
+          type: "folder",
+          parentId: null,
+          depth: 0,
+          deletable: true,
+          protectedFolder: false,
+          instancesInside: 0,
+          instancesOutside: 0,
+        },
+        {
+          id: "vc-1",
+          name: "Specimen identifier",
+          type: "value-constraint",
+          parentId: "folder",
+          depth: 1,
+          deletable: true,
+          protectedFolder: false,
+          instancesInside: 0,
+          instancesOutside: 0,
+        },
+      ],
+      restrictedItems: 0,
+      protectedFolders: 0,
+      templatesWithInstances: 0,
+      templatesWithOutsideInstances: 0,
+      instancesOutside: 0,
+    };
+    request
+      .mockResolvedValueOnce({ data: vcPlan })
+      .mockResolvedValueOnce({
+        data: {
+          status: "stopped",
+          deleted: { folder: 0, template: 0, element: 0, field: 0, instance: 0 },
+          remaining: 2,
+        },
+      });
+
+    await host.load();
+    expect(host.plan()?.counts["value-constraint"]).toBe(1);
+    await host.confirm();
+    expect(host.error()).toBe(en.FolderDeletion.Uncertain);
+    expect(host.outcome()).toBeNull();
+  });
 });

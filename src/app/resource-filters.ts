@@ -25,6 +25,7 @@ import {
 import { Icon } from "./icon";
 import { I18n } from "./i18n";
 import { focusLeaves } from "./menu-focus";
+import { resourceIcon } from "./resource";
 
 @Component({
   selector: "cedar-resource-filters",
@@ -42,6 +43,7 @@ export class ResourceFilters {
   readonly versionChange = output<string>();
   readonly open = signal<"type" | "date" | null>(null);
   readonly types = resourceTypes;
+  readonly resourceIcon = resourceIcon;
   readonly draft = signal<ListingFilters>(emptyFilters());
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);

@@ -67,7 +67,7 @@ const letter = /\p{L}/u;
 // A translation key, or the prefix of one completed at run time: dotted
 // identifiers beginning with a capital, such as `ResourceActions.Open` or
 // `ResourceTypes.`. A literal of this shape is a lookup, not text.
-const keyShape = /^[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9_]+)*\.[A-Za-z0-9_]*$/;
+const keyShape = /^[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9_]+)*\.(?:[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*)?$/;
 
 async function sources(dir) {
   const found = [];
@@ -379,6 +379,13 @@ async function findings() {
 
 const matches = (entry, finding) =>
   entry.file === finding.file && entry.text === finding.text;
+
+test("resource type keys may end with a hyphenated identifier", () => {
+  assert.match("ResourceTypes.value-constraint", keyShape);
+  assert.match("ResourceTypes.", keyShape);
+  assert.doesNotMatch("ResourceTypes.-", keyShape);
+  assert.doesNotMatch("Value constraint", keyShape);
+});
 
 test("every user-visible string is stated through the translation files", async () => {
   const found = await findings();

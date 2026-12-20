@@ -221,11 +221,12 @@ test("Tab out of the New menu closes it, and moving within it does not", async (
   await page.getByRole("button", { name: "New", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(menu).toHaveAttribute("open");
-  expect(await tabSequence(page, 4)).toEqual([
+  expect(await tabSequence(page, 5)).toEqual([
     'button "Folder"',
-    'link "Field"',
-    'link "Element"',
     'link "Template"',
+    'link "Element"',
+    'link "Field"',
+    'link "Value constraint"',
   ]);
   await expect(menu).toHaveAttribute("open");
   expect(await tabSequence(page, 1)).toEqual(['link "Home"']);
@@ -693,7 +694,7 @@ test("Tab leaves an open resource menu for the control after the listing, and Sh
   await page.keyboard.press("Enter");
   await expect.poll(() => focusedControl(page)).toBe('button "Open"');
   expect(await tabSequence(page, 6)).toEqual([
-    'button "Permissions…"',
+    'button "Permissions"',
     'button "Copy"',
     'button "Move"',
     'button "Rename"',

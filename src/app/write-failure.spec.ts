@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HttpError } from "./backend.service";
 import {
+  refusedByFeatureSwitch,
   refusedToNonOwner,
   uncertainWrite,
   writeRequiresRecovery,
@@ -43,5 +44,23 @@ describe("Write failure classification", () => {
   it("does not require recovery after a refusal that settles the outcome", () => {
     expect(writeRequiresRecovery(http(400))).toBe(false);
     expect(writeRequiresRecovery(http(422))).toBe(false);
+  });
+  // Each value-constraint switch defaults on. A deployment that turns one off refuses the write with a
+  // 403 under that switch's reason, and nothing was written.
+  const switched = (status: number, reason?: string) =>
+    new HttpError(status, "refused", "valueConstraintNotCreated", undefined, false, {}, reason);
+  it.each(["definitionWritesDisabled", "bindingWritesDisabled", "compositionDisabled"])(
+    "knows a 403 under %s settles the outcome",
+    (reason) => {
+      expect(refusedByFeatureSwitch(switched(403, reason))).toBe(true);
+      expect(writeRequiresRecovery(switched(403, reason))).toBe(false);
+    },
+  );
+  it("recognizes a switch only from a 403 under one of its reasons", () => {
+    expect(refusedByFeatureSwitch(switched(400, "compositionDisabled"))).toBe(false);
+    expect(refusedByFeatureSwitch(switched(403, "compositionUnavailable"))).toBe(false);
+    expect(refusedByFeatureSwitch(switched(403))).toBe(false);
+    expect(refusedByFeatureSwitch({ status: 403, reason: "compositionDisabled" })).toBe(false);
+    expect(writeRequiresRecovery(switched(403))).toBe(true);
   });
 });
