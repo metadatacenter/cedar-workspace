@@ -463,7 +463,7 @@ describe("Value constraint Workspace display support", () => {
     expect(infoText).toContain("Specimen Intake");
   });
 
-  it("submits publish and make-open ResourceDialog actions on value-constraint", async () => {
+  it.each(["publish", "make-open"] as const)("submits %s for a value constraint with its revision", async (action) => {
     useDeploymentApi("https://resource.metadatacenter.org");
     const request = vi.fn<RequestFn>(async () => ({ data: specimenConstraint, etag: '"rev-2"' }));
     const snapshot = vi.fn<
@@ -485,18 +485,25 @@ describe("Value constraint Workspace display support", () => {
         },
       ],
     });
-    const dialog = TestBed.runInInjectionContext(() => new ResourceDialog());
-    dialog.action = "publish";
-    dialog.resource = specimenConstraint;
-    dialog.folder = homeFolder["@id"];
-    dialog.ngOnInit();
-    await vi.waitFor(() => expect(dialog.busy()).toBe(false));
-    dialog.version = [2, 0, 0];
+    const fixture = TestBed.createComponent(ResourceDialog);
+    fixture.componentRef.setInput("action", action);
+    fixture.componentRef.setInput("resource", action === "publish"
+      ? { ...specimenConstraint, "bibo:status": "bibo:draft" }
+      : specimenConstraint);
+    fixture.componentRef.setInput("folder", homeFolder["@id"]);
+    const modal = instance(host(fixture).querySelector("dialog"), HTMLDialogElement, "resource dialog");
+    modal.showModal = () => { modal.open = true; };
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const dialog = fixture.componentInstance;
+    expect(dialog.preparing()).toBe(false);
+    if (action === "publish") dialog.version = [2, 0, 0];
     await dialog.submit();
-    expect(request).toHaveBeenCalledWith(
-      expect.stringContaining("/value-constraints/10000000-0000-4000-8000-000000000001/publication"),
+    const path = "/value-constraints/10000000-0000-4000-8000-000000000001";
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      action === "publish" ? path + "/publication" : path,
       "PATCH",
-      { newVersion: "2.0.0" },
+      action === "publish" ? { newVersion: "2.0.0" } : { isOpen: true },
       '"rev-1"',
     );
   });
