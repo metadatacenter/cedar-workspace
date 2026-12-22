@@ -1,6 +1,6 @@
 import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { ResourceDialog } from "./resource-dialog";
+import { ResourceDialog, publicationSources } from "./resource-dialog";
 import { Backend, HttpError } from "./backend.service";
 import { Confirmation } from "./confirmation";
 import { Resource } from "./resource";
@@ -700,4 +700,44 @@ describe("Publish and Create Draft refused by the server", () => {
       expect(d.alert()).toBe(message);
       d.fixture.destroy();
     });
+});
+
+describe("Unversioned publication notices", () => {
+  it("identifies each affected source once in repeated fields and composed rules", () => {
+    const source = {
+      sourceSystem: "bioportal-current",
+      sourceAcronym: "HHEARVS",
+    };
+    expect(
+      publicationSources({
+        properties: {
+          a: {
+            items: { _valueConstraints: { branches: [{ acronym: "GAZ" }] } },
+          },
+          b: {
+            _valueConstraints: {
+              values: [{ of: [source] }],
+              exclude: [{ resolved: { values: [source] } }],
+            },
+          },
+        },
+      }),
+    ).toEqual(["GAZ", "HHEARVS"]);
+    expect(publicationSources({
+      _valueConstraints: { branches: [{ acronym: "GAZ" }], values: [source] },
+    }, true)).toEqual(["HHEARVS"]);
+  });
+  it("does not warn for pins, unrelated providers or ordinary sources", () => {
+    expect(
+      publicationSources({
+        _valueConstraints: {
+          ontologies: [
+            { acronym: "GAZ", version: { id: "old" } },
+            { acronym: "HHEARVS", sourceSystem: "other" },
+            { acronym: "CL" },
+          ],
+        },
+      }),
+    ).toEqual([]);
+  });
 });

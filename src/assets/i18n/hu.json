@@ -322,6 +322,10 @@
     "UnknownAction": "Ismeretlen művelet.",
     "JournalStorageFailed": "A böngésző nem tudta megőrizni a művelet nyilvántartását. Tartsa nyitva ezt a párbeszédablakot, amíg a művelet be nem fejeződik.",
     "NameRequired": "Adjon meg egy nevet.",
+    "FloatingSource": "{{sources}} nincs verzióhoz kötve. Verzió nélküli szolgáltatás esetén a kifejezések közzététel után változhatnak.",
+    "UnversionedSources": "Verzió nélküli · {{sources}}. A választható kifejezések közzététel után változhatnak.",
+    "GAZCoverage": "GAZ · Az ágak csak az alosztályokat követik, a földrajzi elhelyezkedést nem.",
+    "HHEARVSCoverage": "HHEARVS · A lefedettség részleges. Egyes intézmények és szülőkapcsolatok hiányoznak.",
     "ChoosePublicationVersion": "Kérjük, válassza ki a közzététel verzióját.",
     "VersionAfter": "Adjon meg a(z) {{version}} verziónál későbbi verziót.",
     "VersionNotBefore": "Adjon meg {{version}} vagy annál későbbi verziót."
