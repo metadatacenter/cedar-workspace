@@ -219,8 +219,8 @@ deployment and authenticated smokes before accepting the release in an environme
 
 ## Confirmations and success feedback
 
-Use `WorkspaceReturn` for the Workspace back control on instance, Groups and
-account pages. It owns the localized label, arrow, typography and spacing; editors
+Use `WorkspaceReturn` for the Workspace back control on instance, Groups,
+Categories and account pages. It owns the localized label, arrow, typography and spacing; editors
 use its guarded button mode to retain unsaved-change confirmation and disable it
 while saving. Instance save status uses an outlined yellow circle for Saved and a
 filled circle for Modified, with localized text as well as the visual indicator.
@@ -271,6 +271,10 @@ overlap a write. Resource rebinding discards the previous ACL, revision and pend
 results. ACL responses must acknowledge the submitted identities and roles, and
 ownership responses must name the requested owner. Multi-step unit and browser
 matrices cover rejection and recovery.
+
+`/categories` is Angular as well. It shows the category tree, and for the selected
+category its details, a field that adds a category beneath it, and who has a role on
+it. What it offers follows the capabilities `GET /categories/tree` states.
 
 Groups uses the same coordinator for directory loads, selection, membership, details,
 creation and deletion. Group and membership ETags remain independent. Incoming rosters
