@@ -26,9 +26,12 @@ export function uniquePrincipals(value: unknown): value is Principal[] {
   }
   return true;
 }
+/** `roles` are those a grant may hold, and `everyoneRoles` those the Everyone group may hold. */
 export function validPermissions(
   value: unknown,
   groups: Principal[],
+  roles = ["viewer", "editor", "manager"],
+  everyoneRoles = ["viewer"],
 ): value is Permissions {
   if (
     !record(value) ||
@@ -52,14 +55,14 @@ export function validPermissions(
       if (
         !validPrincipal(node) ||
         ids.has(node["@id"]) ||
-        !["viewer", "editor", "manager"].includes(grant.role as string)
+        !roles.includes(grant.role as string)
       )
         return false;
       ids.add(node["@id"]);
       const special =
         kind === "group" &&
         (node.specialGroup || specialGroupIds.has(node["@id"]));
-      return !special || grant.role === "viewer";
+      return !special || everyoneRoles.includes(grant.role as string);
     }),
   );
 }

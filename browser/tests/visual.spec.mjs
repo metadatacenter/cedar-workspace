@@ -267,6 +267,7 @@ for (const route of ["dashboard", "groups"]) {
             ]
           : [
               ["Groups", "groups"],
+              ["Categories", "field-attribute-value"],
               ["Privacy", "permissions"],
               ["Monitoring", "activity"],
               ["Help", "external"],

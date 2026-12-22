@@ -18,6 +18,7 @@ for (const [address, title] of [
   ["/profile", "Profile – CEDAR Workspace"],
   ["/settings", "Settings – CEDAR Workspace"],
   ["/groups", "Groups – CEDAR Workspace"],
+  ["/categories", "Categories – CEDAR Workspace"],
   ["/privacy", "Privacy – CEDAR Workspace"],
   ["/instances/edit/instance", "Metadata Editor – CEDAR Workspace"],
   ["/instances/create/template", "Metadata Editor – CEDAR Workspace"],

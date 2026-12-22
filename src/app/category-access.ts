@@ -1,0 +1,269 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from "@angular/core";
+import { FormsModule } from "@angular/forms";
+import { TranslatePipe } from "@ngx-translate/core";
+import { samePermissions, validPermissions } from "./access-validation";
+import { Backend, HttpError } from "./backend.service";
+import { CategoryNode, mayWith } from "./category";
+import { Confirmation } from "./confirmation";
+import { focusTakenFrom } from "./focus-return";
+import { GroupPicker } from "./group-picker";
+import { I18n } from "./i18n";
+import { Icon } from "./icon";
+import { Grant, Permissions, Principal, principalName } from "./permissions-dialog";
+import { RevisionCoordinator } from "./revision-coordinator";
+import { ServerLanguage } from "./server-text";
+import { Tooltip } from "./tooltip";
+
+/** A user or group that a category's roles can name. */
+export type Person = Principal & { kind: "user" | "group" };
+
+/**
+ * Everyone may see every category, so Viewer is never offered here. A Viewer role already stored is
+ * still shown, and is kept until someone changes it.
+ */
+const offeredRoles = ["classifier", "editor", "manager"];
+
+/** Who owns a category and who has a role on it. Each change is saved as it is made. */
+@Component({
+  selector: "cedar-category-access",
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, GroupPicker, Icon, ServerLanguage, Tooltip, TranslatePipe],
+  templateUrl: "./category-access.html",
+  styleUrl: "./category-access.scss",
+})
+export class CategoryAccess {
+  readonly category = input.required<CategoryNode>();
+  readonly people = input.required<Person[]>();
+  /** A role or the owner changed, which may change what the person themselves may do. */
+  readonly changed = output<string>();
+  private readonly api = inject(Backend);
+  private readonly i18n = inject(I18n);
+  private readonly injector = inject(Injector);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly confirmation = inject(Confirmation);
+  readonly coordinator = new RevisionCoordinator();
+  readonly stale = this.coordinator.reloadRequired;
+  readonly permissions = signal<Permissions | null>(null);
+  readonly busy = signal(false);
+  readonly error = signal("");
+  readonly personId = signal("");
+  readonly role = signal("classifier");
+  private etag: string | null = null;
+
+  readonly canManage = computed(() => mayWith(this.category(), "manageGrants"));
+  readonly canTransfer = computed(() => mayWith(this.category(), "transferOwnership"));
+  readonly principalName = (p: Principal) => principalName(p, this.i18n);
+  readonly roleName = (role: string) => this.i18n.known("Roles." + role, role);
+  readonly grants = computed((): Grant[] => {
+    const p = this.permissions();
+    if (!p) return [];
+    const groups = new Map(this.people().filter((x) => x.kind === "group").map((g) => [g["@id"], g]));
+    return [
+      ...p.userPermissions.map((g) => ({ node: g.user, role: g.role, kind: "user" as const })),
+      // Permission extracts omit specialGroup; the directory owns that identity.
+      ...p.groupPermissions.map((g) => ({
+        node: { ...g.group, ...groups.get(g.group["@id"]) },
+        role: g.role,
+        kind: "group" as const,
+      })),
+    ];
+  });
+  readonly rows = computed(() => {
+    this.i18n.version();
+    return this.grants().map((grant) => {
+      const name = this.principalName(grant.node);
+      const roles = this.rolesFor(grant.node);
+      return {
+        grant,
+        name,
+        isGroup: grant.kind === "group",
+        roles: roles.includes(grant.role) ? roles : [grant.role, ...roles],
+        roleAria: this.i18n.t("Permissions.RoleFor", { name }),
+        ownerAria: this.i18n.t("Permissions.MakeOwner", { name }),
+        removeAria: this.i18n.t("Permissions.RemoveAccessFor", { name }),
+      };
+    });
+  });
+  readonly options = computed(() => {
+    this.i18n.version();
+    const present = new Set(this.grants().map((g) => g.node["@id"]));
+    const owner = this.permissions()?.owner["@id"];
+    if (owner !== undefined) present.add(owner);
+    const order = new Intl.Collator(this.i18n.locale(undefined));
+    return this.people()
+      .filter((p) => !present.has(p["@id"]))
+      .map((p) => {
+        const name = this.principalName(p);
+        return {
+          id: p["@id"],
+          label: p.kind === "group" ? this.i18n.t("Permissions.GroupSuffix", { name }) : name,
+        };
+      })
+      .sort((a, b) => order.compare(a.label, b.label));
+  });
+  readonly person = computed(() => this.people().find((p) => p["@id"] === this.personId()));
+  /** Everyone may only be a Classifier, which opens the category to every user. */
+  rolesFor(principal: Principal | undefined) {
+    return principal?.specialGroup ? ["classifier"] : offeredRoles;
+  }
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.coordinator.dispose());
+    const id = computed(() => this.category()["@id"]);
+    effect(() => {
+      id();
+      untracked(() => {
+        this.coordinator.reset();
+        this.permissions.set(null);
+        this.pick("");
+        void this.load();
+      });
+    });
+  }
+
+  private get path() {
+    return "/categories/" + encodeURIComponent(this.category()["@id"]) + "/permissions";
+  }
+  pick(id: string) {
+    this.personId.set(id);
+    this.role.set("classifier");
+  }
+  private accept(reply: { data: unknown; etag: string | null }) {
+    const groups = this.people().filter((p) => p.kind === "group");
+    if (!validPermissions(reply.data, groups, ["viewer", ...offeredRoles], ["viewer", "classifier"]))
+      throw new Error(this.i18n.t("Permissions.InvalidResponse"));
+    this.permissions.set(reply.data);
+    this.etag = reply.etag;
+    return reply.data;
+  }
+  private revision() {
+    if (!this.etag?.trim()) throw new Error(this.i18n.t("Permissions.NoRevision"));
+    return this.etag;
+  }
+  private fail(e: unknown) {
+    this.error.set(e instanceof Error ? e.message : String(e));
+    if (e instanceof HttpError && e.status === 412) this.stale.set(true);
+  }
+  async load() {
+    const operation = this.coordinator.read();
+    if (!operation) return;
+    this.busy.set(true);
+    this.error.set("");
+    try {
+      const reply = await this.api.request<unknown>(this.path, "GET", undefined, undefined, operation.signal);
+      if (!operation.current()) return;
+      this.accept(reply);
+      operation.finish();
+    } catch (e) {
+      if (!operation.current()) return;
+      operation.fail(e);
+      this.permissions.set(null);
+      this.fail(e);
+    } finally {
+      if (operation.current()) this.busy.set(false);
+    }
+  }
+  async add() {
+    const person = this.person();
+    if (!person || !this.options().some((o) => o.id === person["@id"])) return;
+    const role = this.role();
+    if (!this.rolesFor(person).includes(role)) return;
+    if (await this.save([...this.grants(), { node: person, kind: person.kind, role }])) this.pick("");
+  }
+  changeRole(grant: Grant, role: string) {
+    if (!this.rolesFor(grant.node).includes(role)) return;
+    return this.save(this.grants().map((g) => (g.node["@id"] === grant.node["@id"] ? { ...g, role } : g)));
+  }
+  async remove(grant: Grant) {
+    if (!this.canManage() || !(await this.confirmed("Categories.Access.ConfirmRemove", grant, "delete"))) return;
+    await this.save(this.grants().filter((g) => g.node["@id"] !== grant.node["@id"]));
+  }
+  async transfer(grant: Grant) {
+    if (!this.canTransfer() || grant.kind !== "user") return;
+    if (!(await this.confirmed("Categories.Access.ConfirmTransfer", grant))) return;
+    const newOwnerId = grant.node["@id"];
+    await this.write(
+      "PATCH",
+      { newOwnerId },
+      (actual) => actual.owner["@id"] === newOwnerId,
+      this.i18n.t("Permissions.Transferred", { name: this.principalName(grant.node) }),
+    );
+  }
+  /** Ask first, and give up if what was asked about has changed by the time of the answer. */
+  private async confirmed(key: string, grant: Grant, heading = "") {
+    if (this.busy() || this.stale()) return false;
+    const decision = this.coordinator.checkpoint();
+    const permissions = this.permissions();
+    const answer = await this.confirmation.confirm(
+      this.i18n.t(key, { name: this.principalName(grant.node), category: this.category()["schema:name"] }),
+      "permissions",
+      heading,
+    );
+    return answer && decision() && this.permissions() === permissions;
+  }
+  private save(grants: Grant[]) {
+    const current = this.permissions();
+    if (!current || !this.canManage()) return Promise.resolve(false);
+    const expected: Permissions = {
+      owner: { "@id": current.owner["@id"] },
+      userPermissions: grants
+        .filter((g) => g.kind === "user")
+        .map((g) => ({ user: { "@id": g.node["@id"] }, role: g.role })),
+      groupPermissions: grants
+        .filter((g) => g.kind === "group")
+        .map((g) => ({ group: { "@id": g.node["@id"] }, role: g.role })),
+    };
+    const { userPermissions, groupPermissions } = expected;
+    return this.write(
+      "PUT",
+      { userPermissions, groupPermissions },
+      (actual) => samePermissions(actual, expected),
+      this.i18n.t("Permissions.Saved"),
+    );
+  }
+  private async write(
+    method: "PUT" | "PATCH",
+    body: object,
+    acknowledges: (actual: Permissions) => boolean,
+    notice: string,
+  ) {
+    if (this.busy() || this.stale()) return false;
+    const operation = this.coordinator.write();
+    if (!operation) return false;
+    const refocus = focusTakenFrom(this.host.nativeElement, this.injector);
+    this.busy.set(true);
+    this.error.set("");
+    try {
+      const reply = await this.api.request<unknown>(this.path, method, body, this.revision());
+      if (!operation.current()) return false;
+      if (!acknowledges(this.accept(reply))) throw new Error(this.i18n.t("Permissions.InvalidResponse"));
+      operation.finish();
+      this.changed.emit(notice);
+      return true;
+    } catch (e) {
+      if (operation.current()) {
+        operation.fail(e);
+        this.fail(e);
+      }
+      return false;
+    } finally {
+      if (operation.current()) {
+        this.busy.set(false);
+        refocus();
+      }
+    }
+  }
+}

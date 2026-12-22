@@ -36,6 +36,11 @@ const screens = {
     await find.press("Enter");
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Research team");
   },
+  categories: async (page) => {
+    await page.goto("/categories");
+    await page.getByRole("treeitem", { name: "Biology", exact: true }).click();
+    await expect(page.getByRole("table")).toBeVisible();
+  },
   profile: (page) => account(page, "/profile"),
   settings: (page) => account(page, "/settings"),
   privacy: (page) => account(page, "/privacy"),
@@ -247,6 +252,10 @@ const fields = {
   "dashboard list": [screens["dashboard list"], ["Search", "No description"]],
   "filter popover": [screens["filter popover"], ["Search"]],
   groups: [screens.groups, ["Search", "Search for a group", "Optional description", "Search for a user"]],
+  categories: [
+    screens.categories,
+    ["Search", "Search categories", "Optional description", "Name of the new category", "Search by name"],
+  ],
   "Create group": [
     async (page) => {
       await page.goto("/groups");

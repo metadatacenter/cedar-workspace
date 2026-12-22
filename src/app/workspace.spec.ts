@@ -206,10 +206,13 @@ describe("Angular Workspace", () => {
     f.detectChanges();
     expect(f.componentInstance.selected()).toBeUndefined();
     expect(el.querySelector(".information h2")).toBeNull();
-    expect(el.textContent).not.toMatch(/Categories|Tile view|Filter by type/);
+    // The header's menu links to the Categories page.
+    const page = [...el.children].filter((child) => !child.matches("header")).map((child) => child.textContent);
+    expect(page.join(" ")).toContain("Select an item to see its details");
+    expect(page.join(" ")).not.toMatch(/Categories|Tile view|Filter by type/);
   });
   it.each(["folder", "instance", "template", "element", "field"] as const)(
-    "shows Version only for versioned schema resources: %s",
+    "shows Version only for versioned schema resources, and Categories for every artifact: %s",
     async (resourceType) => {
       const f = await render();
       const r: Resource = { ...template, resourceType };

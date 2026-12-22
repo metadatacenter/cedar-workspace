@@ -1,0 +1,150 @@
+<h3>{{'Categories.Access.Heading' | translate}}</h3>
+<p>{{'Categories.Access.Intro' | translate}}</p>
+@if(error()){
+<p role="alert" [attr.lang]="error() | serverLanguage">{{error()}}</p>
+@if(!permissions() || stale()){
+<button type="button" [disabled]="busy()" (click)="load()">{{'Permissions.Reload' | translate}}</button>
+} } @if(permissions(); as p){ @if(canManage()){
+<form class="add-controls" (ngSubmit)="add()">
+  <cedar-group-picker
+    class="principal-picker"
+    id="category-principal"
+    [label]="'Permissions.UserOrGroup' | translate"
+    [placeholder]="'Permissions.SearchByName' | translate"
+    [options]="options()"
+    [value]="personId()"
+    (valueChange)="pick($event)"
+    [disabled]="busy() || stale()"
+  />
+  <div class="role-picker">
+    <label for="category-role">{{'Permissions.Role' | translate}}</label>
+    <select
+      id="category-role"
+      name="role"
+      [ngModel]="role()"
+      (ngModelChange)="role.set($event)"
+      [disabled]="!person() || busy() || stale()"
+    >
+      @for(role of rolesFor(person()); track role){
+      <option [value]="role">{{roleName(role)}}</option>
+      }
+    </select>
+  </div>
+  <button class="primary add-button" [disabled]="!person() || busy() || stale()">
+    {{'Permissions.Add' | translate}}
+  </button>
+</form>
+}
+<div class="role-help" role="group" [attr.aria-label]="'Permissions.RoleDescriptions' | translate">
+  <span><strong>{{roleName('classifier')}}</strong> {{'Categories.Access.Classifier' | translate}}</span>
+  <span><strong>{{roleName('editor')}}</strong> {{'Categories.Access.Editor' | translate}}</span>
+  <span><strong>{{roleName('manager')}}</strong> {{'Categories.Access.Manager' | translate}}</span>
+</div>
+@if(canManage()){
+<p>{{'Categories.Access.Everyone' | translate}}</p>
+}
+<div class="access-list" role="table" [attr.aria-label]="'Categories.Access.Label' | translate">
+  <div class="access-row access-header" role="row">
+    <span class="principal-cell" role="columnheader"
+      ><span class="sr-only">{{'Permissions.UserOrGroup' | translate}}</span></span
+    >
+    <span class="type-cell" role="columnheader">{{'Common.Type' | translate}}</span
+    ><span class="role-cell" role="columnheader">{{'Permissions.Role' | translate}}</span>
+    <span class="owner-cell" role="columnheader">{{'Common.Owner' | translate}}</span
+    ><span class="action-cell" role="columnheader"
+      ><span class="sr-only">{{'Permissions.RemoveAccess' | translate}}</span></span
+    >
+  </div>
+  <div class="access-row" role="row">
+    <div class="principal-cell" role="cell">
+      <span class="avatar"><cedar-icon name="user" /></span
+      ><span class="principal-name">{{principalName(p.owner)}}</span>
+    </div>
+    <span class="type-cell" role="cell">{{'Common.User' | translate}}</span>
+    <span class="role-cell" role="cell" [attr.aria-label]="'Permissions.OwnershipSeparate' | translate"></span>
+    <span
+      class="owner-cell"
+      role="cell"
+      [attr.data-label]="'Common.Owner' | translate"
+      [cedarTooltip]="'Categories.Access.OwnerHelp' | translate"
+      ><!-- As in the Permissions dialog, a stand-in that takes focus, so that its help can be reached. -->
+      <span
+        class="owner-refused"
+        role="checkbox"
+        tabindex="0"
+        aria-checked="true"
+        aria-disabled="true"
+        [attr.aria-label]="'Permissions.IsOwner' | translate: {name: principalName(p.owner)}"
+        aria-describedby="category-owner-help"
+        (keydown.space)="$event.preventDefault()"
+        ><input spellcheck="false" type="checkbox" checked disabled tabindex="-1" aria-hidden="true" /></span
+    ></span>
+    <span class="action-cell" role="cell"></span>
+  </div>
+  @for(row of rows(); track row.grant.node['@id']){
+  <div class="access-row" role="row">
+    <div class="principal-cell" role="cell">
+      <span class="avatar" [class.group]="row.isGroup"><cedar-icon [name]="row.isGroup ? 'group' : 'user'" /></span
+      ><span class="principal-name" [cedarTooltip]="row.name">{{row.name}}</span>
+    </div>
+    <span class="type-cell" role="cell">{{(row.isGroup ? 'Common.Group' : 'Common.User') | translate}}</span>
+    <span class="role-cell" role="cell">
+      <select
+        [class.readonly-role]="!canManage()"
+        (change)="changeRole(row.grant, $any($event.target).value); $any($event.target).value = row.grant.role"
+        [disabled]="!canManage() || busy() || stale()"
+        [attr.aria-label]="row.roleAria"
+      >
+        @for(role of row.roles; track role){
+        <option [value]="role" [selected]="row.grant.role === role">{{roleName(role)}}</option>
+        }
+      </select>
+    </span>
+    <span
+      class="owner-cell"
+      role="cell"
+      [attr.data-label]="'Common.Owner' | translate"
+      [cedarTooltip]="(row.isGroup ? 'Categories.Access.GroupCannotOwn' : 'Permissions.MakeUserOwner') | translate"
+    >
+      @if(row.isGroup){
+      <span
+        class="owner-refused"
+        role="checkbox"
+        tabindex="0"
+        aria-checked="false"
+        aria-disabled="true"
+        [attr.aria-label]="row.ownerAria"
+        aria-describedby="category-group-owner-help"
+        (keydown.space)="$event.preventDefault()"
+        ><input spellcheck="false" type="checkbox" disabled tabindex="-1" aria-hidden="true"
+      /></span>
+      } @else {
+      <input
+        spellcheck="false"
+        type="checkbox"
+        [checked]="false"
+        (click)="$event.preventDefault(); transfer(row.grant)"
+        [disabled]="!canTransfer() || busy() || stale()"
+        [attr.aria-label]="row.ownerAria"
+      />
+      }
+    </span>
+    <span class="action-cell" role="cell">
+      @if(canManage()){
+      <button
+        type="button"
+        [disabled]="busy() || stale()"
+        (click)="remove(row.grant)"
+        [attr.aria-label]="row.removeAria"
+        [cedarTooltip]="'Permissions.RemoveAccess' | translate"
+      >
+        <cedar-icon name="trash" />
+      </button>
+      }
+    </span>
+  </div>
+  }
+</div>
+<span hidden id="category-owner-help">{{'Categories.Access.OwnerHelp' | translate}}</span
+><span hidden id="category-group-owner-help">{{'Categories.Access.GroupCannotOwn' | translate}}</span>
+}

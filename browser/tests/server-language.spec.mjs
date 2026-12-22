@@ -44,7 +44,7 @@ test("a role Workspace does not know is marked English, and a known one is trans
   page,
   api,
 }) => {
-  let role = "classifier";
+  let role = "steward";
   await page.route("**/templates/template/report", (route) =>
     route.fulfill({
       json: { ...resource, currentUserPermissions: { role, capabilities: ["readResource"] } },
@@ -53,7 +53,7 @@ test("a role Workspace does not know is marked English, and a known one is trans
   await hungarianDashboard(page);
   const access = page.locator(".information dt:has-text('Az Ön hozzáférése') + dd > span");
   for (const [stated, shown, lang] of [
-    ["classifier", "classifier", "en"],
+    ["steward", "steward", "en"],
     ["viewer", "Megtekintő", "hu"],
   ]) {
     role = stated;

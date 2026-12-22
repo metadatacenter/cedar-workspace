@@ -173,6 +173,15 @@ const states = {
       "Research team",
     );
   },
+  categories: (page) => route(page, "/categories"),
+  "selected category": async (page) => {
+    await route(page, "/categories");
+    const biology = page.getByRole("treeitem", { name: "Biology", exact: true });
+    await biology.click();
+    await biology.press("ArrowRight");
+    await expect(page.getByRole("treeitem", { name: "Assays", exact: true })).toBeVisible();
+    await expect(page.getByRole("table")).toBeVisible();
+  },
   profile: (page) => route(page, "/profile"),
   settings: (page) => route(page, "/settings"),
   privacy: (page) => route(page, "/privacy"),
@@ -290,6 +299,7 @@ for (const name of [
   "resource menu",
   "user menu",
   "selected group",
+  "selected category",
   "profile",
   "privacy",
   "permissions",
@@ -677,6 +687,22 @@ const settled = [
     measured: "16.10:1",
     reason:
       "The role select draws its chevron with gradients in its right padding. Measured where its glyphs are, its text meets 4.5:1 against the select.",
+  },
+  {
+    rule: "color-contrast",
+    target: 'select[aria-label="Role for Sam Curator"]',
+    text: "ClassifierEditorManager",
+    states: ["selected category", "narrow selected category"],
+    measured: "16.10:1",
+    reason: "As the role select in the permissions dialog.",
+  },
+  {
+    rule: "color-contrast",
+    target: 'select[aria-label="Role for Research team"]',
+    text: "ClassifierEditorManager",
+    states: ["selected category", "narrow selected category"],
+    measured: "16.10:1",
+    reason: "As the role select in the permissions dialog.",
   },
   // A popup button that names its popup.
   popupButton("Type", "type", typeFilterStates),

@@ -196,8 +196,9 @@ for (const route of ["dashboard", "groups"])
     await page.locator('summary[aria-label="Actions menu"]').focus();
     await page.keyboard.press("Enter");
     await expect(actions).toHaveAttribute("open");
-    expect(await tabSequence(page, 4)).toEqual([
+    expect(await tabSequence(page, 5)).toEqual([
       'link "Groups"',
+      'link "Categories"',
       'link "Privacy"',
       'link "Help"',
       'link "About"',

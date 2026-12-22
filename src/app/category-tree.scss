@@ -1,0 +1,31 @@
+@use "@org.metadatacenter/cedar-design-tokens/spacing";
+
+:host {
+  display: block;
+}
+[role="treeitem"] {
+  display: flex;
+  align-items: center;
+  gap: var(--cedar-space-1);
+  min-height: spacing.$icon-button-small;
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  padding-inline-start: calc(var(--cedar-space-2) + var(--level) * var(--cedar-space-4));
+  border-radius: var(--cedar-radius);
+  cursor: pointer;
+}
+[role="treeitem"][aria-selected="true"] {
+  background: var(--cedar-surface-selected);
+}
+.toggle {
+  display: inline-flex;
+  flex: 0 0 var(--cedar-icon-size-default);
+  color: var(--cedar-text-muted);
+}
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+p {
+  margin: var(--cedar-space-2) 0 0;
+  color: var(--cedar-text-muted);
+}
