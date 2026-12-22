@@ -69,6 +69,15 @@
         ></textarea></label
       >} @if(action==='publish'){
       <p>{{'ResourceDialog.ChoosePublicationVersion' | translate}}</p>
+      @if(currentSources.length){
+        <div role="status">
+          @for (source of currentSources; track source) {
+            <p><strong>{{ (legacySources.includes(source) ? 'ResourceDialog.FloatingSource' : 'ResourceDialog.UnversionedSources') | translate: { sources: source } }}</strong></p>
+          }
+          @if(currentSources.includes('GAZ')){ <p>{{ 'ResourceDialog.GAZCoverage' | translate }}</p> }
+          @if(currentSources.includes('HHEARVS')){ <p>{{ 'ResourceDialog.HHEARVSCoverage' | translate }}</p> }
+        </div>
+      }
       } @if(['publish','draft'].includes(action)){<div class="field"
         ><span id="version-label" class="field-label">{{'Common.Version' | translate}}</span><cedar-version-picker
           labelledBy="version-label"

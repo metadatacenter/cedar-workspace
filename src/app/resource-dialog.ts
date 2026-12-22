@@ -136,6 +136,8 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   name = "";
   description = "";
   version: Version = [0, 0, 1];
+  currentSources: string[] = [];
+  legacySources: string[] = [];
   target = "";
   targetResource?: Resource;
   targetOffset = 0;
@@ -285,6 +287,11 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
             const capability = recoveryCapabilities[this.action];
             if (!capability || !validAccessReport(report.data, r) || !can(report.data, capability))
               throw new Error(this.i18n.t("ResourceDialog.RecoveryDenied"));
+          }
+          if (this.action === "publish") {
+            const explicit = publicationSources(reply.data, true);
+            this.currentSources = publicationSources(reply.data);
+            this.legacySources = this.currentSources.filter((key) => !explicit.includes(key));
           }
           this.etag = reply.etag;
           this.openViewPath = reply.data.pathInfo;
@@ -827,4 +834,70 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       this.inspectionRequired.set(true);
     }
   }
+}
+
+/** Inspect the actual revision being published, including bound caches and nested rules.
+ * The two legacy floating BioPortal keys are candidates for current-only service.
+ * Explicit pins and similarly named sources at other providers stay independent. */
+export function publicationSources(document: unknown, explicitOnly = false): string[] {
+  const found = new Set<string>();
+  const visit = (value: unknown, rules: boolean) => {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item, rules);
+      return;
+    }
+    const node = value as Record<string, unknown>;
+    if (rules) {
+      const name = node["sourceAcronym"] ?? node["acronym"] ?? node["source"];
+      const acronym =
+        typeof name === "string"
+          ? name.replace(/^https?:\/\/data\.bioontology\.org\/ontologies\//, "")
+          : "";
+      const system = String(node["sourceSystem"] ?? "bioportal")
+        .trim()
+        .toLowerCase();
+      const pin = node["version"];
+      if (
+        (system === "bioportal-current" || (!explicitOnly && system === "bioportal")) &&
+        (acronym === "GAZ" || acronym === "HHEARVS") &&
+        (pin == null ||
+          (typeof pin === "string" && pin.toLowerCase() === "latest"))
+      )
+        found.add(acronym);
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (key === "_valueConstraints") visit(child, true);
+      else if (
+        rules &&
+        [
+          "ontologies",
+          "classes",
+          "branches",
+          "values",
+          "exclude",
+          "of",
+          "resolved",
+        ].includes(key)
+      )
+        visit(child, true);
+      else if (
+        !rules &&
+        (key === "properties" || key === "items" || key === "oneOf")
+      )
+        visit(child, false);
+      else if (
+        !rules &&
+        typeof child === "object" &&
+        child !== null &&
+        !Array.isArray(child) &&
+        ("_valueConstraints" in child ||
+          "properties" in child ||
+          "items" in child)
+      )
+        visit(child, false);
+    }
+  };
+  visit(document, false);
+  return [...found].sort();
 }

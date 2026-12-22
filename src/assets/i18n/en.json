@@ -322,6 +322,10 @@
     "UnknownAction": "Unknown action.",
     "JournalStorageFailed": "The browser could not keep a record of this action. Keep this dialog open until the action is complete.",
     "NameRequired": "Enter a name.",
+    "FloatingSource": "{{sources}} has no pin. If served unversioned, its terms can change after publication.",
+    "UnversionedSources": "Unversioned · {{sources}}. Available terms may change after publication.",
+    "GAZCoverage": "GAZ · Branches follow subclasses only. Geographic containment is excluded.",
+    "HHEARVSCoverage": "HHEARVS · Coverage is partial. Some institutions and parent links are missing.",
     "ChoosePublicationVersion": "Please select the publication version.",
     "VersionAfter": "Use a version later than {{version}}.",
     "VersionNotBefore": "Use version {{version}} or later."
