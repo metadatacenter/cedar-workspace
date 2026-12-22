@@ -4,7 +4,7 @@ import { defined } from "../testing/defined";
 import { host as rendered } from "../testing/host";
 import { Backend, HttpError } from "./backend.service";
 import { Categories } from "./categories";
-import { CategoryAccess, Person } from "./category-access";
+import { CategoryAccess } from "./category-access";
 import { CategoryNode, findCategory } from "./category";
 import { Confirmation } from "./confirmation";
 import { Permissions } from "./permissions-dialog";
@@ -26,12 +26,8 @@ const tree = (biology = manager) =>
     node("archive", "Archive", ["readCategory"]),
   ]);
 const everyone = { "@id": "everyone", "schema:name": "Everyone", specialGroup: "everybody" };
-const people: Person[] = [
-  { "@id": "ann", firstName: "Ann", kind: "user" },
-  { "@id": "bob", firstName: "Bob", kind: "user" },
-  { "@id": "team", "schema:name": "Team", kind: "group" },
-  { ...everyone, kind: "group" },
-];
+const team = { "@id": "team", "schema:name": "Team" };
+const users = [{ "@id": "ann", firstName: "Ann" }, { "@id": "bob", firstName: "Bob" }];
 
 /** A server that answers from `state`, unless `state.answer` answers first. */
 function server(root = tree()) {
@@ -45,8 +41,8 @@ function server(root = tree()) {
     const data: unknown = await state.answer?.(path, method ?? "GET", body);
     if (data !== undefined) return { data, etag: state.etag };
     if (path === "/categories/tree") return { data: structuredClone(state.root), etag: null };
-    if (path.includes("/groups?")) return { data: { groups: [everyone, { "@id": "team", "schema:name": "Team" }] }, etag: null };
-    if (path.startsWith("/users?")) return { data: { users: [{ "@id": "ann" }, { "@id": "bob" }] }, etag: null };
+    if (path.includes("/groups?")) return { data: { groups: [everyone, team] }, etag: null };
+    if (path.startsWith("/users?")) return { data: { users }, etag: null };
     if (path.endsWith("/permissions")) return { data: state.permissions, etag: state.etag };
     const id = decodeURIComponent(path.replace("/categories/", ""));
     return { data: findCategory(state.root, id)?.node, etag: state.etag };
@@ -81,13 +77,10 @@ describe("the categories page", () => {
     return { ...from, host, confirm };
   }
 
-  it.each([
-    ["everyone's groups, and no users, for someone who manages no category", ["readCategory", "attachCategory"], 0],
-    ["the users as well for someone who may give one a role", manager, 1],
-  ])("reads %s", async (_name, capabilities, userReads) => {
-    const { host, request } = await page(server(tree(capabilities)), "");
-    expect(request.mock.calls.filter(([path]) => path.startsWith("/users"))).toHaveLength(userReads);
-    expect(host.people().filter((p) => p.kind === "group")).toHaveLength(2);
+  it("reads everyone's groups and no users", async () => {
+    const { host, request } = await page();
+    expect(request.mock.calls.filter(([path]) => path.startsWith("/users"))).toEqual([]);
+    expect(host.groups()).toEqual([everyone, team]);
     expect(host.error()).toBe("");
   });
 
@@ -220,7 +213,7 @@ describe("a category's people and groups", () => {
     const confirm = provide(from);
     const fixture = TestBed.createComponent(CategoryAccess);
     fixture.componentRef.setInput("category", node("biology", "Biology", capabilities));
-    fixture.componentRef.setInput("people", people);
+    fixture.componentRef.setInput("groups", [team, everyone]);
     const notices: string[] = [];
     fixture.componentInstance.changed.subscribe((notice) => notices.push(notice));
     fixture.detectChanges();
@@ -228,6 +221,9 @@ describe("a category's people and groups", () => {
     fixture.detectChanges();
     return { ...from, fixture, confirm, notices, host: fixture.componentInstance };
   }
+  /** The users the picker offers for a text. Only a user it has offered can be chosen. */
+  const search = (host: CategoryAccess, text: string) =>
+    host.findUsers()(text, new AbortController().signal);
   /** Accept whatever is sent, as the server does. */
   const accepting = (from: Server) => {
     from.state.answer = (_path, method, body) => {
@@ -257,7 +253,27 @@ describe("a category's people and groups", () => {
     expect(notices).toEqual(["Permissions saved."]);
     expect(host.personId()).toBe("");
     // The owner and those who have a role already are not offered again.
-    expect(host.options().map((o) => o.id)).toEqual(["bob", "team"]);
+    expect(host.options().map((o) => o.id)).toEqual(["team"]);
+    expect(await search(host, "n")).toEqual([]);
+    expect(await search(host, "b")).toEqual([{ id: "bob", label: "Bob" }]);
+  });
+
+  it("shows why a search for a user failed", async () => {
+    const from = server();
+    from.state.answer = (path) => {
+      if (path.startsWith("/users?")) throw new HttpError(503, "Search unavailable");
+      return undefined;
+    };
+    const { fixture } = await access(from);
+    const el = rendered(fixture);
+    const field = defined(el.querySelector<HTMLInputElement>("#category-principal-input"));
+    field.value = "Bob";
+    field.dispatchEvent(new Event("input"));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[role="alert"]')?.textContent).toBe("Search unavailable");
+    });
+    expect(el.textContent).not.toContain("No matches");
   });
 
   it("shows a Viewer role already stored and keeps it through another change", async () => {
@@ -266,6 +282,7 @@ describe("a category's people and groups", () => {
     const { host, sent } = await access(from);
     expect(host.error()).toBe("");
     expect(host.rows()[0]?.roles).toEqual(["viewer", "classifier"]);
+    await search(host, "Bob");
     host.pick("bob");
     await host.add();
     expect(sent()[0]?.[2]).toEqual({
@@ -296,6 +313,7 @@ describe("a category's people and groups", () => {
     const from = server();
     from.state.answer = (_path, method) => (method === "PUT" ? from.state.permissions : undefined);
     const { host, notices } = await access(from);
+    await search(host, "Bob");
     host.pick("bob");
     await host.add();
     expect(notices).toEqual([]);

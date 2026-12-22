@@ -45,10 +45,19 @@ describe("Groups", () => {
     vi.spyOn(TestBed.inject(Confirmation), "confirm").mockResolvedValue(true);
   });
   afterEach(() => vi.restoreAllMocks());
+  /** What the member picker offers for `text` when the server's matches are `users`. */
+  const search = async (text: string, ...users: unknown[]) => {
+    request.mockResolvedValueOnce({ data: { users } });
+    const options = await host.findUsers()(text, new AbortController().signal);
+    request.mockClear();
+    return options;
+  };
+  /** Have the member picker find `other`, so that it can be chosen. */
+  const offer = () => search("Other", other.user);
   it.each(["unchanged", "wrong-role", "extra-user"])(
     "requires membership acknowledgement for a %s response",
     async (outcome) => {
-      host.users.set([other.user]);
+      await offer();
       host.newMember = "other";
       const before = host.members();
       request.mockResolvedValue({
@@ -77,7 +86,7 @@ describe("Groups", () => {
     },
   );
   it("accepts reordered membership acknowledgements with updated extracts", async () => {
-    host.users.set([other.user]);
+    await offer();
     host.newMember = "other";
     request.mockResolvedValue({
       data: {
@@ -138,7 +147,7 @@ describe("Groups", () => {
     expect(host.recoveryGroup()).toEqual(g);
   });
   it("sends identifiers only and the membership revision", async () => {
-    host.users.set([other.user]);
+    await offer();
     host.newMember = "other";
     request.mockResolvedValue({
       data: { users: [me, other] },
@@ -160,7 +169,7 @@ describe("Groups", () => {
     expect(host.groupEtag).toBe('"group1"');
   });
   it("keeps the persisted membership on failure and retains the requested new member", async () => {
-    host.users.set([other.user]);
+    await offer();
     host.newMember = "other";
     request.mockRejectedValue(new HttpError(412, "changed"));
     await host.addMember();
@@ -304,15 +313,15 @@ describe("Groups", () => {
     expect(host.selected()).toBeNull();
     expect(host.groups()).toEqual([]);
   });
-  it("starts in Manage, sorts user names, and calls the built-in group Everyone", async () => {
-    request
-      .mockResolvedValueOnce({
-        data: { groups: [{ ...g, specialGroup: true }] },
-      })
-      .mockResolvedValueOnce({ data: { users: [other.user, me.user] } });
+  it("starts in Manage, reads no users, and calls the built-in group Everyone", async () => {
+    request.mockResolvedValueOnce({
+      data: { groups: [{ ...g, specialGroup: true }] },
+    });
     await host.ngOnInit();
     expect(host.activeTab).toBe("manage");
-    expect(host.users().map(host.userName)).toEqual(["Me", "Other"]);
+    expect(request.mock.calls.map(([path]: unknown[]) => path)).toEqual([
+      "https://group.example/groups?limit=500",
+    ]);
     expect(defined(host.groupOptions[0], "first group option").label).toBe("Everyone");
   });
   it("adds descriptions to group choices only when they contain text", () => {
@@ -339,9 +348,7 @@ describe("Groups", () => {
     await host.create();
     expect(request).toHaveBeenCalledTimes(1);
     expect(host.uncertainCreation()).toBe(true);
-    request
-      .mockResolvedValueOnce({ data: { groups: [g] } })
-      .mockResolvedValueOnce({ data: { users: [me.user] } });
+    request.mockResolvedValueOnce({ data: { groups: [g] } });
     await host.ngOnInit();
     expect(host.uncertainCreation()).toBe(false);
     expect(host.newName).toBe("Researchers");
@@ -477,15 +484,17 @@ describe("Groups", () => {
     expect(host.error()).toBe("Changed");
   });
   it("offers only nonmembers and refuses duplicate member additions", async () => {
-    host.users.set([me.user, other.user]);
-    expect(host.availableUsers).toEqual([other.user]);
-    host.newMember = "me";
+    // A page of people who are all members already does not end the search.
+    request.mockResolvedValueOnce({ data: { users: [me.user], paging: { next: "/users?q=e&offset=1" } } });
+    expect(await search("e", other.user)).toEqual([{ id: "other", label: "Other" }]);
+    host.members.set([me, other]);
+    host.newMember = "other";
     await host.addMember();
     expect(request).not.toHaveBeenCalled();
   });
   it("removes a member once confirmed, updates the roster, and restores that user to the picker", async () => {
-    host.users.set([me.user, other.user]);
     host.members.set([me, other]);
+    expect(await search("Other", other.user)).toEqual([]);
     request.mockResolvedValue({ data: { users: [me] }, etag: '"m2"' });
     await host.removeMember(other);
     expect(TestBed.inject(Confirmation).confirm).toHaveBeenCalledWith(
@@ -494,8 +503,8 @@ describe("Groups", () => {
       "delete",
     );
     expect(host.members()).toEqual([me]);
-    expect(host.availableUsers).toEqual([other.user]);
     expect(host.notice()).toBe("Group members saved.");
+    expect(await search("Other", other.user)).toEqual([{ id: "other", label: "Other" }]);
   });
   it("asks nothing and writes nothing when a member is removed during another write", async () => {
     host.members.set([me, other]);
@@ -505,8 +514,8 @@ describe("Groups", () => {
     expect(request).not.toHaveBeenCalled();
   });
   it("serializes membership edits and prevents a tab or selection change while saving", async () => {
+    await offer();
     host.members.set([me, other]);
-    host.users.set([me.user, other.user]);
     const removal = deferredCall<unknown>("removal request");
     request.mockImplementationOnce(removal.answer);
     const pending = host.removeMember(other);
@@ -547,7 +556,7 @@ describe("Groups", () => {
     expect(request.mock.calls.at(-1)?.[3]).toBe('"new-members"');
   });
   it("advances the membership revision on every save without changing the group revision", async () => {
-    host.users.set([me.user, other.user]);
+    await offer();
     for (let revision = 2; revision <= 5; revision++) {
       if (revision % 2 === 0) {
         host.newMember = "other";
@@ -574,7 +583,7 @@ describe("Groups", () => {
     for (const action of ["details", "members", "delete"]) {
       it(`${action}: HTTP ${status} retains the draft and coordinates recovery`, async () => {
         host.editName = "Local draft";
-        host.users.set([other.user]);
+        await offer();
         host.newMember = "other";
         const run = () =>
           action === "details"
@@ -607,7 +616,7 @@ describe("Groups", () => {
       });
     }
   }
-  for (const boundary of ["detail", "roster", "directory", "users"]) {
+  for (const boundary of ["detail", "roster", "directory"]) {
     for (const invalid of [
       null,
       {},
@@ -615,19 +624,11 @@ describe("Groups", () => {
       [{ "@id": "duplicate" }, { "@id": "duplicate" }],
     ]) {
       it(`rejects malformed ${boundary}: ${JSON.stringify(invalid)} and recovers`, async () => {
-        if (boundary === "directory" || boundary === "users") {
-          request
-            .mockResolvedValueOnce({
-              data: { groups: boundary === "directory" ? invalid : [g] },
-            })
-            .mockResolvedValueOnce({
-              data: { users: boundary === "users" ? invalid : [me.user] },
-            });
+        if (boundary === "directory") {
+          request.mockResolvedValueOnce({ data: { groups: invalid } });
           await host.ngOnInit();
           expect(host.ready()).toBe(false);
-          request
-            .mockResolvedValueOnce({ data: { groups: [g] } })
-            .mockResolvedValueOnce({ data: { users: [me.user] } });
+          request.mockResolvedValueOnce({ data: { groups: [g] } });
           await host.ngOnInit();
           expect(host.ready()).toBe(true);
         } else {
@@ -657,7 +658,7 @@ describe("Groups", () => {
     for (const outcome of ["success", "failure"]) {
       it(`ignores ${action} ${outcome} after destruction`, async () => {
         host.newName = "New";
-        host.users.set([other.user]);
+        await offer();
         host.newMember = "other";
         const write = deferredCall<unknown>("write request");
         request.mockImplementationOnce(write.answer);
@@ -762,7 +763,7 @@ describe("Groups", () => {
     ]) {
       it(`${action} refuses an invalid acknowledgement ${JSON.stringify(payload)}`, async () => {
         host.newName = "New";
-        host.users.set([other.user]);
+        await offer();
         host.newMember = "other";
         request.mockResolvedValue({ data: payload, etag: '"next"' });
         if (action === "details") await host.save();
@@ -783,9 +784,7 @@ describe("Groups", () => {
     }
   }
   it("accepts empty directories and rosters as empty, never as malformed data", async () => {
-    request
-      .mockResolvedValueOnce({ data: { groups: [] } })
-      .mockResolvedValueOnce({ data: { users: [] } });
+    request.mockResolvedValueOnce({ data: { groups: [] } });
     await host.ngOnInit();
     expect(host.ready()).toBe(true);
     expect(host.groups()).toEqual([]);
@@ -807,9 +806,7 @@ describe("Groups", () => {
         expect(host.recoveryGroup()).toBeNull();
         expect(host.selected()).toBe(g);
       } else {
-        request
-          .mockResolvedValueOnce({ data: { groups: [g] } })
-          .mockResolvedValueOnce({ data: { users: [me.user] } });
+        request.mockResolvedValueOnce({ data: { groups: [g] } });
         await host.ngOnInit();
         await host.selectTab("create");
       }

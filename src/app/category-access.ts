@@ -25,10 +25,8 @@ import { Icon } from "./icon";
 import { Grant, Permissions, Principal, principalName } from "./permissions-dialog";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { ServerLanguage } from "./server-text";
+import { UserSearch } from "./user-search";
 import { Tooltip } from "./tooltip";
-
-/** A user or group that a category's roles can name. */
-export type Person = Principal & { kind: "user" | "group" };
 
 /**
  * Everyone may see every category, so Viewer is never offered here. A Viewer role already stored is
@@ -46,7 +44,7 @@ const offeredRoles = ["classifier", "editor", "manager"];
 })
 export class CategoryAccess {
   readonly category = input.required<CategoryNode>();
-  readonly people = input.required<Person[]>();
+  readonly groups = input.required<Principal[]>();
   /** A role or the owner changed, which may change what the person themselves may do. */
   readonly changed = output<string>();
   private readonly api = inject(Backend);
@@ -59,6 +57,8 @@ export class CategoryAccess {
   readonly permissions = signal<Permissions | null>(null);
   readonly busy = signal(false);
   readonly error = signal("");
+  /** Why the last search for a user failed. */
+  readonly searchError = signal("");
   readonly personId = signal("");
   readonly role = signal("classifier");
   private etag: string | null = null;
@@ -66,6 +66,9 @@ export class CategoryAccess {
   readonly canManage = computed(() => mayWith(this.category(), "manageGrants"));
   readonly canTransfer = computed(() => mayWith(this.category(), "transferOwnership"));
   readonly principalName = (p: Principal) => principalName(p, this.i18n);
+  private readonly userSearch = new UserSearch<Principal>(this.api, this.principalName, () =>
+    this.i18n.t("Permissions.InvalidResponse"),
+  );
   /** What each role allows, in the order the dialog explains them. */
   readonly roleHelp = [
     { role: "classifier", key: "Categories.Access.Classifier" },
@@ -76,7 +79,7 @@ export class CategoryAccess {
   readonly grants = computed((): Grant[] => {
     const p = this.permissions();
     if (!p) return [];
-    const groups = new Map(this.people().filter((x) => x.kind === "group").map((g) => [g["@id"], g]));
+    const groups = new Map(this.groups().map((g) => [g["@id"], g]));
     return [
       ...p.userPermissions.map((g) => ({ node: g.user, role: g.role, kind: "user" as const })),
       // Permission extracts omit specialGroup; the directory owns that identity.
@@ -103,24 +106,34 @@ export class CategoryAccess {
       };
     });
   });
-  readonly options = computed(() => {
-    this.i18n.version();
+  /** The owner and everyone who has a role, who are not offered again. */
+  private readonly present = computed(() => {
     const present = new Set(this.grants().map((g) => g.node["@id"]));
     const owner = this.permissions()?.owner["@id"];
     if (owner !== undefined) present.add(owner);
+    return present;
+  });
+  readonly findUsers = computed(() => this.userSearch.excluding(this.present()));
+  readonly options = computed(() => {
+    this.i18n.version();
     const order = new Intl.Collator(this.i18n.locale(undefined));
-    return this.people()
-      .filter((p) => !present.has(p["@id"]))
-      .map((p) => {
-        const name = this.principalName(p);
-        return {
-          id: p["@id"],
-          label: p.kind === "group" ? this.i18n.t("Permissions.GroupSuffix", { name }) : name,
-        };
-      })
+    return this.groups()
+      .filter((group) => !this.present().has(group["@id"]))
+      .map((group) => ({
+        id: group["@id"],
+        label: this.i18n.t("Permissions.GroupSuffix", { name: this.principalName(group) }),
+      }))
       .sort((a, b) => order.compare(a.label, b.label));
   });
-  readonly person = computed(() => this.people().find((p) => p["@id"] === this.personId()));
+  /** The user or group chosen in the picker, unless they have come to have a role. */
+  readonly person = computed((): (Principal & { kind: "user" | "group" }) | undefined => {
+    const id = this.personId();
+    if (!id || this.present().has(id)) return undefined;
+    const group = this.groups().find((g) => g["@id"] === id);
+    if (group) return { ...group, kind: "group" };
+    const user = this.userSearch.user(id);
+    return user && { ...user, kind: "user" };
+  });
   /** Everyone may only be a Classifier, which opens the category to every user. */
   rolesFor(principal: Principal | undefined) {
     return principal?.specialGroup ? ["classifier"] : offeredRoles;
@@ -148,8 +161,7 @@ export class CategoryAccess {
     this.role.set("classifier");
   }
   private accept(reply: { data: unknown; etag: string | null }) {
-    const groups = this.people().filter((p) => p.kind === "group");
-    if (!validPermissions(reply.data, groups, ["viewer", ...offeredRoles], ["viewer", "classifier"]))
+    if (!validPermissions(reply.data, this.groups(), ["viewer", ...offeredRoles], ["viewer", "classifier"]))
       throw new Error(this.i18n.t("Permissions.InvalidResponse"));
     this.permissions.set(reply.data);
     this.etag = reply.etag;
@@ -168,6 +180,7 @@ export class CategoryAccess {
     if (!operation) return;
     this.busy.set(true);
     this.error.set("");
+    this.searchError.set("");
     try {
       const reply = await this.api.request<unknown>(this.path, "GET", undefined, undefined, operation.signal);
       if (!operation.current()) return;
@@ -184,7 +197,7 @@ export class CategoryAccess {
   }
   async add() {
     const person = this.person();
-    if (!person || !this.options().some((o) => o.id === person["@id"])) return;
+    if (!person) return;
     const role = this.role();
     if (!this.rolesFor(person).includes(role)) return;
     if (await this.save([...this.grants(), { node: person, kind: person.kind, role }])) this.pick("");

@@ -1,8 +1,8 @@
-import { groupDirectory, principalPages, userDirectory } from "./principal-pages";
+import { groupDirectory, principalPages } from "./principal-pages";
+import { UserSearch } from "./user-search";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { uncertainWrite } from "./write-failure";
 import { Operation } from "./operation-coordinator";
-import { uniquePrincipals } from "./access-validation";
 import {
   sameMembers,
   validGroup,
@@ -101,6 +101,8 @@ export class Groups implements OnInit, OnDestroy {
   readonly ready = signal(false);
   readonly busy = signal(false);
   readonly error = signal("");
+  /** Why the last search for a user to add failed. */
+  readonly searchError = signal("");
   readonly recoveryGroup = signal<Group | null>(null);
   readonly coordinator = new RevisionCoordinator();
   readonly stale = this.coordinator.reloadRequired;
@@ -115,7 +117,6 @@ export class Groups implements OnInit, OnDestroy {
   readonly announcement = signal("");
   private readonly announcements = new NoticeRepeater(this.announcement);
   readonly groups = signal<Group[]>([]);
-  readonly users = signal<GroupUser[]>([]);
   readonly selected = signal<Group | null>(null);
   readonly members = signal<Member[] | null>(null);
   readonly callerMembership = signal<CallerMembership | null>(null);
@@ -160,32 +161,15 @@ export class Groups implements OnInit, OnDestroy {
           : ""),
     }));
   });
-  private readonly sortedUsers = computed(() => {
-    this.i18n.version();
-    const collator = new Intl.Collator(this.i18n.locale(undefined));
-    return [...this.users()].sort((a, b) =>
-      collator.compare(this.userName(a), this.userName(b)),
-    );
-  });
-  private readonly availableUserList = computed(() => {
-    const memberIds = new Set((this.members() ?? []).map((m) => m.user["@id"]));
-    return this.sortedUsers().filter((u) => !memberIds.has(u["@id"]));
-  });
-  private readonly memberOptionList = computed(() => {
-    this.i18n.version();
-    return this.availableUserList().map((u) => ({
-      id: u["@id"],
-      label: this.userName(u),
-    }));
-  });
+  private readonly memberIds = computed(
+    () => new Set((this.members() ?? []).map((m) => m.user["@id"])),
+  );
+  readonly findUsers = computed(() => this.userSearch.excluding(this.memberIds()));
   private readonly adminCount = computed(
     () => (this.members() ?? []).filter((u) => u.administrator).length,
   );
   get groupOptions() {
     return this.groupOptionList();
-  }
-  get memberOptions() {
-    return this.memberOptionList();
   }
   async chooseGroup(id: string) {
     const group = this.groups().find((g) => g["@id"] === id);
@@ -244,6 +228,9 @@ export class Groups implements OnInit, OnDestroy {
   }
   readonly groupName = (g: Group) => groupName(g, this.i18n);
   readonly userName = (u: GroupUser) => userName(u, this.i18n);
+  private readonly userSearch = new UserSearch<GroupUser>(this.api, this.userName, () =>
+    this.i18n.t("Groups.InvalidResponse"),
+  );
   readonly memberRows = computed(() => {
     this.i18n.version();
     const list = this.members();
@@ -273,9 +260,6 @@ export class Groups implements OnInit, OnDestroy {
   }
   get filteredGroups() {
     return this.sortedGroups();
-  }
-  get availableUsers() {
-    return this.availableUserList();
   }
   private readonly canAdminComputed = computed(() => {
     const g = this.selected();
@@ -335,29 +319,18 @@ export class Groups implements OnInit, OnDestroy {
     this.callerMembership.set(null);
     this.ready.set(false);
     this.error.set("");
+    this.searchError.set("");
     try {
       if (!(await this.api.init()) || !operation.current()) return;
-      const [groups, users] = await Promise.all([
-        principalPages<{ groups: Group[] }>(
-          this.api,
-          groupDirectory(this.api.config),
-          "groups",
-          this.i18n.t("Groups.InvalidResponse"),
-          operation.signal,
-        ),
-        principalPages<{ users: GroupUser[] }>(
-          this.api,
-          userDirectory,
-          "users",
-          this.i18n.t("Groups.InvalidResponse"),
-          operation.signal,
-        ),
-      ]);
+      const groups = await principalPages<{ groups: Group[] }>(
+        this.api,
+        groupDirectory(this.api.config),
+        "groups",
+        this.i18n.t("Groups.InvalidResponse"),
+        operation.signal,
+      );
       if (!operation.current()) return;
-      if (
-        !validGroups(groups.data?.groups) ||
-        !uniquePrincipals(users.data?.users)
-      )
+      if (!validGroups(groups.data?.groups))
         throw new Error(this.i18n.t("Groups.InvalidResponse"));
       this.groups.set(groups.data.groups);
       if (
@@ -365,12 +338,6 @@ export class Groups implements OnInit, OnDestroy {
         !groups.data.groups.some((g) => g["@id"] === this.createdGroup!["@id"])
       )
         this.createdGroup = null;
-      const collator = new Intl.Collator(this.i18n.locale(undefined));
-      this.users.set(
-        (users.data.users || []).sort((a, b) =>
-          collator.compare(this.userName(a), this.userName(b)),
-        ),
-      );
       this.ready.set(true);
       this.uncertainCreation.set(false);
       this.selected.set(null);
@@ -429,6 +396,7 @@ export class Groups implements OnInit, OnDestroy {
       this.selecting.set(true);
     }
     this.error.set("");
+    this.searchError.set("");
     this.recoveryGroup.set(null);
     this.newMember = "";
     try {
@@ -704,8 +672,8 @@ export class Groups implements OnInit, OnDestroy {
     }, this.i18n.t("Groups.Deleted"));
   }
   async addMember() {
-    const u = this.availableUsers.find((u) => u["@id"] === this.newMember);
-    if (!u || !this.canAdmin) return;
+    const u = this.userSearch.user(this.newMember);
+    if (!u || this.memberIds().has(u["@id"]) || !this.canAdmin) return;
     await this.saveMembers(
       [
         ...(this.members() || []),

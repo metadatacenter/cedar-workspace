@@ -2,7 +2,6 @@ import { TestBed } from "@angular/core/testing";
 import { describe, expect, it, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { Groups } from "./groups";
-import { userDirectory } from "./principal-pages";
 import { defined } from "../testing/defined";
 const group = {
   "@id": "team",
@@ -50,7 +49,7 @@ describe("Group draft recovery", () => {
         };
         request.mockImplementation(async (path: string) => ({
           data:
-            path === userDirectory || path.endsWith("/users")
+            path.endsWith("/users")
               ? { users: [me] }
               : fresh,
           etag: '"fresh"',
@@ -80,7 +79,7 @@ describe("Group draft recovery", () => {
   it("retains the draft but disables saving when recovery revokes administration", async () => {
     const request = vi.fn(async (path: string) => ({
       data:
-        path === userDirectory || path.endsWith("/users")
+        path.endsWith("/users")
         ? { users: [{ ...me, administrator: false }] }
         : group,
       etag: '"fresh"',

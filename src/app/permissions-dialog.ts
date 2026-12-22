@@ -1,4 +1,5 @@
-import { groupDirectory, principalPages, userDirectory } from "./principal-pages";
+import { groupDirectory, principalPages } from "./principal-pages";
+import { UserSearch } from "./user-search";
 import { RevisionCoordinator } from "./revision-coordinator";
 import {
   samePermissions,
@@ -100,10 +101,11 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     this.coordinator.reset();
     this.current.set(null);
     this.permissions.set(null);
-    this.people.set([]);
+    this.groups.set([]);
     this.etag = null;
     this.selectPerson("");
     this.error.set("");
+    this.searchError.set("");
     this.notice.set("");
     this.failedChange.set("");
     this.busy.set(false);
@@ -118,6 +120,8 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   private readonly injector = inject(Injector);
   readonly busy = signal(true);
   readonly error = signal("");
+  /** Why the last search for a user failed. */
+  readonly searchError = signal("");
   readonly notice = signal("");
   private readonly notices = new NoticeRepeater(this.notice);
   readonly failedChange = signal("");
@@ -125,10 +129,13 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   readonly stale = this.coordinator.reloadRequired;
   readonly current = signal<Resource | null>(null);
   readonly permissions = signal<Permissions | null>(null);
-  readonly people = signal<(Principal & { kind: "user" | "group" })[]>([]);
+  readonly groups = signal<Principal[]>([]);
   readonly title = (r: Resource) => title(r, this.i18n.t("Common.Untitled"));
   readonly resourceIcon = resourceIcon;
   readonly principalName = (p: Principal) => principalName(p, this.i18n);
+  private readonly userSearch = new UserSearch<Principal>(this.api, this.principalName, () =>
+    this.i18n.t("Permissions.InvalidResponse"),
+  );
   private roleName(role: string) {
     return this.i18n.known("Roles." + role, role);
   }
@@ -172,17 +179,12 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       ? "Permissions.CanManage"
       : "Permissions.CannotManage";
   }
-  // The grants and the people who can be added follow the permissions and the directory, and are
-  // computed again only when those change. A manager's directory holds every user of the
-  // deployment, and the template reads both on every check of the page.
+  // The grants and the groups that can be added follow the permissions and the group directory, and
+  // are computed again only when those change, since the template reads both on every check of the page.
   private readonly grantList = computed((): Grant[] => {
     const p = this.permissions();
     if (!p) return [];
-    const groups = new Map(
-      this.people()
-        .filter((person) => person.kind === "group")
-        .map((group) => [group["@id"], group]),
-    );
+    const groups = new Map(this.groups().map((group) => [group["@id"], group]));
     return [
       ...p.userPermissions.map((g) => ({
         node: g.user,
@@ -215,32 +217,38 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   private readonly sortedOptions = computed(() => {
     this.i18n.version();
     const collator = new Intl.Collator(this.i18n.locale(undefined));
-    return this.people()
-      .map((p) => ({
-        id: p["@id"],
-        label:
-          p.kind === "group"
-            ? this.i18n.t("Permissions.GroupSuffix", {
-                name: this.principalName(p),
-              })
-            : this.principalName(p),
+    return this.groups()
+      .map((group) => ({
+        id: group["@id"],
+        label: this.i18n.t("Permissions.GroupSuffix", { name: this.principalName(group) }),
       }))
       .sort((a, b) => collator.compare(a.label, b.label));
   });
-  private readonly optionList = computed(() => {
-    const excluded = new Set(this.grantList().map((g) => g.node["@id"]));
+  /** The owner and everyone who has a role, who are not offered again. */
+  private readonly present = computed(() => {
+    const present = new Set(this.grantList().map((g) => g.node["@id"]));
     const owner = this.permissions()?.owner["@id"];
-    if (owner !== undefined) excluded.add(owner);
-    return this.sortedOptions().filter((option) => !excluded.has(option.id));
+    if (owner !== undefined) present.add(owner);
+    return present;
   });
+  private readonly optionList = computed(() =>
+    this.sortedOptions().filter((option) => !this.present().has(option.id)),
+  );
+  readonly findUsers = computed(() => this.userSearch.excluding(this.present()));
   get grants(): Grant[] {
     return this.grantList();
   }
   get options() {
     return this.optionList();
   }
-  get selectedPerson() {
-    return this.people().find((p) => p["@id"] === this.personId);
+  /** The user or group chosen in the picker, unless they have come to have a role. */
+  get selectedPerson(): (Principal & { kind: "user" | "group" }) | undefined {
+    const id = this.personId;
+    if (!id || this.present().has(id)) return undefined;
+    const group = this.groups().find((g) => g["@id"] === id);
+    if (group) return { ...group, kind: "group" };
+    const user = this.userSearch.user(id);
+    return user && { ...user, kind: "user" };
   }
   ngOnInit() {
     this.initialized = true;
@@ -268,9 +276,10 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     this.notice.set("");
     this.failedChange.set("");
     this.permissions.set(null);
-    this.people.set([]);
+    this.groups.set([]);
     this.busy.set(true);
     this.error.set("");
+    this.searchError.set("");
     this.current.set(null);
     this.etag = null;
     try {
@@ -298,35 +307,11 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
         !validPermissions(permissions.data, groups.data.groups)
       )
         throw new Error(this.i18n.t("Permissions.InvalidResponse"));
-      let people = groups.data.groups.map((p) => ({
-        ...p,
-        kind: "group" as "group" | "user",
-      }));
-      if (can(report.data, "manageGrants")) {
-        const users = await principalPages<{ users: Principal[] }>(
-          this.api,
-          userDirectory,
-          "users",
-          this.i18n.t("Permissions.InvalidResponse"),
-          operation.signal,
-        );
-        if (!operation.current()) return;
-        if (
-          !uniquePrincipals(users.data?.users) ||
-          !uniquePrincipals([...users.data.users, ...people])
-        )
-          throw new Error(this.i18n.t("Permissions.InvalidResponse"));
-        people = [
-          ...users.data.users.map((p) => ({ ...p, kind: "user" as const })),
-          ...people,
-        ];
-      }
       this.current.set(report.data);
       this.permissions.set(permissions.data);
       this.etag = permissions.etag;
-      this.people.set(people);
-      if (this.personId && !this.options.some((p) => p.id === this.personId))
-        this.selectPerson("");
+      this.groups.set(groups.data.groups);
+      if (this.personId && !this.selectedPerson) this.selectPerson("");
       if (this.selectedPerson?.specialGroup) this.role = "viewer";
       operation.finish();
       if ((this.canManage || this.canTransfer) && !this.etag?.trim()) {
@@ -369,7 +354,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   async add() {
     const resource = this.resource;
     const person = this.selectedPerson;
-    if (!person || !this.options.some((p) => p.id === person["@id"])) return;
+    if (!person) return;
     if (
       (await this.save(
         [...this.grants, { node: person, kind: person.kind, role: this.role }],
@@ -379,7 +364,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
         }),
       )) &&
       this.resource === resource &&
-      this.selectedPerson === person
+      this.personId === person["@id"]
     )
       this.personId = "";
   }
@@ -547,10 +532,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       const reply = await action();
       if (!operation.current()) return false;
       if (
-        !validPermissions(
-          reply.data,
-          this.people().filter((p) => p.kind === "group"),
-        ) ||
+        !validPermissions(reply.data, this.groups()) ||
         !acknowledges(reply.data)
       )
         throw new Error(this.i18n.t("Permissions.InvalidResponse"));

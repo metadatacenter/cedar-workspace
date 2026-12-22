@@ -6,11 +6,28 @@ import {
   EventEmitter,
   OnChanges,
   SimpleChanges,
+  OnDestroy,
+  inject,
+  signal,
   viewChild,
 } from "@angular/core";
 import { FormsModule, NgModel } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
+import { I18n } from "./i18n";
 import { StatusRegion } from "./status-region";
+
+export interface PickerOption {
+  id: string;
+  label: string;
+}
+/** Finds the options whose label contains the text. The signal aborts once the answer is not needed. */
+export type FindOptions = (text: string, signal: AbortSignal) => Promise<PickerOption[]>;
+
+/** The most options a picker lists. */
+export const pickerOptionLimit = 10;
+
+/** How long typing must pause before a search is sent. */
+export const searchDelay = 200;
 
 @Component({
   selector: "cedar-group-picker",
@@ -19,7 +36,7 @@ import { StatusRegion } from "./status-region";
   template: `
     <cedar-status
       [text]="
-        open && query.trim() && !matches.length
+        open && query.trim() && !matches.length && lookup() === 'settled'
           ? ('GroupPicker.NoMatches' | translate)
           : ''
       "
@@ -48,8 +65,8 @@ import { StatusRegion } from "./status-region";
       [ngModel]="query"
       (ngModelChange)="search($event)"
       (keydown)="key($event)"
-      (focus)="open = !!query"
-      (blur)="open = false"
+      (focus)="focused()"
+      (blur)="blurred()"
     />
     @if (open && matches.length) {
       <div
@@ -67,7 +84,7 @@ import { StatusRegion } from "./status-region";
             [id]="id + '-option-' + i"
             [attr.aria-selected]="i === active"
             [class.active]="i === active"
-            (pointermove)="active = i"
+            (pointermove)="point(i)"
             (mousedown)="$event.preventDefault()"
             (click)="choose(option)"
           >
@@ -75,7 +92,7 @@ import { StatusRegion } from "./status-region";
           </button>
         }
       </div>
-    } @else if (open && query.trim()) {
+    } @else if (open && query.trim() && lookup() === 'settled') {
       <p>{{ "GroupPicker.NoMatches" | translate }}</p>
     }
   `,
@@ -132,60 +149,160 @@ import { StatusRegion } from "./status-region";
     `,
   ],
 })
-export class GroupPicker implements OnChanges {
+export class GroupPicker implements OnChanges, OnDestroy {
   @Input() id = "";
   @Input() label = "";
   @Input() labelledBy = "";
   @Input() placeholder = "";
-  @Input() options: { id: string; label: string }[] = [];
+  @Input() options: PickerOption[] = [];
+  /** Finds more options as the person types, for a list too long to be given whole in `options`. */
+  @Input() find?: FindOptions;
   @Input() value = "";
   @Input() clearOnPick = false;
   @Input() disabled = false;
   @Output() valueChange = new EventEmitter<string>();
   @Output() picked = new EventEmitter<string>();
+  /** Why the last search failed, or nothing once another begins. */
+  @Output() failed = new EventEmitter<string>();
   query = "";
   private readonly inputModel = viewChild(NgModel);
   open = false;
   active = 0;
+  private readonly i18n = inject(I18n);
+  /** What the last completed search found. */
+  private readonly found = signal<PickerOption[]>([]);
+  /** Whether the matches are complete for the query. "No matches" is said only when they are. */
+  readonly lookup = signal<"settled" | "searching" | "failed">("settled");
+  /** Whether the person moved to an option themselves, which a search's answer then leaves active. */
+  private moved = false;
+  /** Whether Enter was pressed before the search answered, which then chooses the best match. */
+  private chooseBest = false;
+  private wait?: ReturnType<typeof setTimeout>;
+  private running?: AbortController;
   private matchCache?: {
     query: string;
-    options: { id: string; label: string }[];
-    result: { id: string; label: string }[];
+    options: PickerOption[];
+    found: PickerOption[];
+    result: PickerOption[];
   };
   ngOnChanges(changes: SimpleChanges) {
-    if (changes["value"] && !this.value && !this.open) this.query = "";
+    if (changes["value"] && !this.value && !this.open) {
+      this.query = "";
+      this.cancel();
+      this.found.set([]);
+      this.lookup.set("settled");
+    }
     if (changes["options"]) {
       const count = this.matches.length;
       if (this.active >= count) this.active = Math.max(0, count - 1);
     }
+    // Another search leaves out other people, so what the last one found no longer stands.
+    if (changes["find"] && !changes["find"].firstChange) {
+      this.cancel();
+      this.found.set([]);
+      if (this.query.trim()) this.lookup.set("searching");
+      if (this.open) this.lookUp();
+    }
+  }
+  ngOnDestroy() {
+    this.cancel();
   }
   get matches() {
+    const found = this.found();
     if (
       this.matchCache &&
       this.matchCache.query === this.query &&
-      this.matchCache.options === this.options
+      this.matchCache.options === this.options &&
+      this.matchCache.found === found
     )
       return this.matchCache.result;
     const trimmed = this.query.trim();
     const lowered = this.query.toLowerCase();
-    const result: { id: string; label: string }[] = [];
+    let result: PickerOption[] = [];
     if (trimmed) {
       for (const option of this.options) {
         if (!option.label.toLowerCase().includes(lowered)) continue;
         result.push(option);
-        if (result.length === 10) break;
+        if (result.length === pickerOptionLimit) break;
+      }
+      // While a longer query is searched for, what a shorter one found is narrowed to it.
+      const people = found.filter((option) => option.label.toLowerCase().includes(lowered));
+      if (people.length) {
+        const order = new Intl.Collator(this.i18n.locale(undefined));
+        result = [...result, ...people]
+          .sort((a, b) => order.compare(a.label, b.label))
+          .slice(0, pickerOptionLimit);
       }
     }
-    this.matchCache = { query: this.query, options: this.options, result };
+    this.matchCache = { query: this.query, options: this.options, found, result };
     return result;
   }
   search(value: string) {
     this.query = value;
     this.open = true;
     this.active = 0;
+    this.moved = false;
     this.valueChange.emit("");
+    this.lookUp();
   }
-  choose(option: { id: string; label: string }) {
+  focused() {
+    this.open = !!this.query;
+    if (this.open && this.lookup() !== "settled") this.lookUp();
+  }
+  blurred() {
+    this.open = false;
+    this.cancel();
+  }
+  point(index: number) {
+    this.active = index;
+    this.moved = true;
+  }
+  /** Drop the search waiting or under way. Its answer, if one still comes, is ignored. */
+  private cancel() {
+    clearTimeout(this.wait);
+    this.running?.abort();
+    this.running = undefined;
+    this.chooseBest = false;
+  }
+  /** Search for the query once typing pauses, in place of any search before it. */
+  private lookUp() {
+    this.cancel();
+    const find = this.find;
+    if (!find) return;
+    this.failed.emit("");
+    if (!this.query.trim()) {
+      this.found.set([]);
+      this.lookup.set("settled");
+      return;
+    }
+    this.lookup.set("searching");
+    const running = (this.running = new AbortController());
+    this.wait = setTimeout(() => void this.run(find, this.query, running.signal), searchDelay);
+  }
+  private async run(find: FindOptions, text: string, signal: AbortSignal) {
+    try {
+      const found = await find(text, signal);
+      if (signal.aborted) return;
+      const chosen = this.moved ? this.matches[this.active]?.id : undefined;
+      this.found.set(found);
+      this.lookup.set("settled");
+      this.active = Math.max(
+        0,
+        this.matches.findIndex((option) => option.id === chosen),
+      );
+      const best = this.chooseBest ? this.matches[this.active] : undefined;
+      if (best) this.choose(best);
+    } catch (e) {
+      if (signal.aborted) return;
+      this.found.set([]);
+      this.lookup.set("failed");
+      this.chooseBest = false;
+      this.active = 0;
+      this.failed.emit(e instanceof Error ? e.message : String(e));
+    }
+  }
+  choose(option: PickerOption) {
+    this.cancel();
     this.query = option.label;
     this.open = false;
     this.valueChange.emit(option.id);
@@ -206,11 +323,14 @@ export class GroupPicker implements OnChanges {
       event.preventDefault();
       event.stopPropagation();
       this.open = false;
+      this.chooseBest = false;
       return;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       this.open = true;
+      this.moved = true;
+      this.chooseBest = false;
       this.active = Math.max(
         0,
         Math.min(
@@ -219,6 +339,12 @@ export class GroupPicker implements OnChanges {
         ),
       );
     } else if (event.key === "Enter" && this.open) {
+      // The best match may still be on its way, so only an option the person moved to is chosen now.
+      if (this.lookup() === "searching" && !this.moved) {
+        event.preventDefault();
+        this.chooseBest = true;
+        return;
+      }
       const match = this.matches[this.active];
       if (!match) return;
       event.preventDefault();

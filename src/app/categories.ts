@@ -16,7 +16,7 @@ import { nonempty, record, uniquePrincipals } from "./access-validation";
 import { AppHeader } from "./app-header";
 import { Backend, HttpError } from "./backend.service";
 import { CategoryNode, categoryPath, findCategory, mayWith, validCategoryTree } from "./category";
-import { CategoryAccess, Person } from "./category-access";
+import { CategoryAccess } from "./category-access";
 import { CategoryTree } from "./category-tree";
 import { Confirmation } from "./confirmation";
 import { focusTakenFrom } from "./focus-return";
@@ -25,7 +25,7 @@ import { Icon } from "./icon";
 import { NoticeRepeater } from "./notice-repeater";
 import type { Operation } from "./operation-coordinator";
 import type { Principal } from "./permissions-dialog";
-import { groupDirectory, principalPages, userDirectory } from "./principal-pages";
+import { groupDirectory, principalPages } from "./principal-pages";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { ServerLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
@@ -63,7 +63,7 @@ export class Categories implements OnInit, OnDestroy {
   readonly coordinator = new RevisionCoordinator();
   readonly stale = this.coordinator.reloadRequired;
   readonly root = signal<CategoryNode | null>(null);
-  readonly people = signal<Person[]>([]);
+  readonly groups = signal<Principal[]>([]);
   readonly query = signal("");
   readonly selectedId = signal("");
   readonly loading = signal(true);
@@ -120,22 +120,18 @@ export class Categories implements OnInit, OnDestroy {
     if (!validCategoryTree(data)) throw new Error(this.i18n.t("Categories.InvalidTree"));
     return data;
   }
-  /** The groups, by which Everyone is known, and the users for someone who may give a role to one. */
-  private async readPeople(tree: CategoryNode, signal: AbortSignal): Promise<Person[]> {
+  /** The groups, by which Everyone is known. */
+  private async readGroups(signal: AbortSignal): Promise<Principal[]> {
     const invalid = this.i18n.t("Permissions.InvalidResponse");
-    const managesAny = (node: CategoryNode): boolean =>
-      mayWith(node, "manageGrants") || node.children.some(managesAny);
-    const [groups, users] = await Promise.all([
-      principalPages<{ groups: Principal[] }>(this.api, groupDirectory(this.api.config), "groups", invalid, signal),
-      managesAny(tree)
-        ? principalPages<{ users: Principal[] }>(this.api, userDirectory, "users", invalid, signal)
-        : { data: { users: [] as Principal[] } },
-    ]);
-    if (!uniquePrincipals(groups.data?.groups) || !uniquePrincipals(users.data?.users)) throw new Error(invalid);
-    return [
-      ...users.data.users.map((p) => ({ ...p, kind: "user" as const })),
-      ...groups.data.groups.map((p) => ({ ...p, kind: "group" as const })),
-    ];
+    const { data } = await principalPages<{ groups: Principal[] }>(
+      this.api,
+      groupDirectory(this.api.config),
+      "groups",
+      invalid,
+      signal,
+    );
+    if (!uniquePrincipals(data?.groups)) throw new Error(invalid);
+    return data.groups;
   }
   /** Read a category's revision, which a change to it states. The root is never changed. */
   private async readRevision(root: CategoryNode, id: string, signal?: AbortSignal) {
@@ -172,12 +168,12 @@ export class Categories implements OnInit, OnDestroy {
       if (!(await this.api.init()) || !operation.current()) return;
       const root = await this.readTree(operation.signal);
       const id = findCategory(root, this.selectedId()) ? this.selectedId() : "";
-      const [people, etag] = await Promise.all([
-        this.readPeople(root, operation.signal),
+      const [groups, etag] = await Promise.all([
+        this.readGroups(operation.signal),
         this.readRevision(root, id, operation.signal),
       ]);
       if (!operation.current()) return;
-      this.people.set(people);
+      this.groups.set(groups);
       this.show(root, id, etag);
       operation.finish();
     } catch (e) {

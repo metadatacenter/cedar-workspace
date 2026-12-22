@@ -10,7 +10,6 @@ import {
 } from "./permissions-dialog";
 import { Backend, HttpError } from "./backend.service";
 import { Resource } from "./resource";
-import { userDirectory } from "./principal-pages";
 const owner: Principal = { "@id": "owner", firstName: "Owner" };
 const user: Principal = { "@id": "user", firstName: "Other" };
 const everyone: Principal = {
@@ -51,7 +50,7 @@ describe("Permissions dialog", () => {
       path: () => "/templates/artifact",
       config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" },
       request: vi.fn<Request>(async (path) => {
-        if (path === userDirectory) return { data: { users: [owner, user] } };
+        if (path.startsWith("/users?")) return { data: { users: [owner, user] } };
         if (path.endsWith("/groups?limit=500")) return { data: { groups: [everyone] } };
         return { data: structuredClone(initial), etag: '"revision-1"' };
       }),
@@ -62,10 +61,13 @@ describe("Permissions dialog", () => {
     host = TestBed.runInInjectionContext(() => new PermissionsDialog());
     host.resource = resource;
     await host.load();
+    // The picker finds a user before the person can choose one.
+    await search("Other");
     api.request.mockClear();
     vi.spyOn(TestBed.inject(Confirmation), "confirm").mockResolvedValue(true);
   });
   afterEach(() => vi.restoreAllMocks());
+  const search = (text: string) => host.findUsers()(text, new AbortController().signal);
   it.each(["unchanged", "wrong-role", "wrong-owner"])(
     "rejects a valid but %s ACL acknowledgement",
     async (outcome) => {
@@ -319,7 +321,7 @@ describe("Permissions dialog", () => {
     await host.transfer(defined(host.grants[0], "grant 0"));
     expect(api.request).not.toHaveBeenCalled();
   });
-  it("does not fetch users or allow mutations for a viewer", async () => {
+  it("does not allow mutations for a viewer", async () => {
     api.report.mockResolvedValue({
       data: {
         ...resource,
@@ -328,7 +330,6 @@ describe("Permissions dialog", () => {
     });
     await host.load();
     expect(api.request).toHaveBeenCalledTimes(2);
-    expect(api.request).not.toHaveBeenCalledWith(userDirectory);
     expect(host.canManage).toBe(false);
     host.permissions.set({
       ...initial,
@@ -399,23 +400,34 @@ describe("Permissions dialog", () => {
     await previous;
     expect(host.current()?.["@id"]).toBe("next");
   });
-  it("ignores an old user-directory response after a new load", async () => {
-    const directory = deferredCall<Reply>("user directory request");
-    api.request
-      .mockImplementationOnce(async () => ({ data: initial, etag: '"old"' }))
-      .mockImplementationOnce(async () => ({ data: { groups: [] } }))
-      .mockImplementationOnce(directory.answer);
-    const previous = host.load();
-    await vi.waitFor(() => expect(directory.called()).toBe(true));
-    api.request
-      .mockResolvedValueOnce({ data: initial, etag: '"next"' })
-      .mockResolvedValueOnce({ data: { groups: [] } })
-      .mockResolvedValueOnce({ data: { users: [] } });
+  it("reads no users when it opens, for a person who may give a role to one", async () => {
     await host.load();
-    directory.resolve({ data: { users: [user] } });
-    await previous;
-    expect(host.people()).toEqual([]);
-    expect(host.etag).toBe('"next"');
+    expect(host.canManage).toBe(true);
+    expect(api.request.mock.calls.map(([path]) => path)).toEqual([
+      "/templates/artifact/permissions",
+      "https://groups.example/groups?limit=500",
+    ]);
+  });
+  it("offers neither the owner nor anyone who has a role", async () => {
+    expect(await search("o")).toEqual([{ id: "user", label: "Other" }]);
+    host.permissions.set({ ...initial, userPermissions: [{ user, role: "viewer" }] });
+    expect(await search("o")).toEqual([]);
+    host.selectPerson("user");
+    expect(host.selectedPerson).toBeUndefined();
+    api.request.mockClear();
+    await host.add();
+    expect(api.request).not.toHaveBeenCalled();
+  });
+  it("keeps a chosen user through a reload until they have a role", async () => {
+    host.selectPerson("user");
+    await host.load();
+    expect(host.selectedPerson).toEqual({ ...user, kind: "user" });
+    api.request.mockResolvedValueOnce({
+      data: { ...initial, userPermissions: [{ user, role: "viewer" }] },
+      etag: '"2"',
+    });
+    await host.load();
+    expect(host.personId).toBe("");
   });
   it("does not update a destroyed dialog when a late read completes", async () => {
     const report = deferredCall<{ data: unknown }>("report");
@@ -578,8 +590,7 @@ describe("Permissions dialog", () => {
         data: { ...initial, userPermissions: [{ user, role: "viewer" }] },
         etag: '"reloaded"',
       })
-      .mockResolvedValueOnce({ data: { groups: [everyone] } })
-      .mockResolvedValueOnce({ data: { users: [owner, user] } });
+      .mockResolvedValueOnce({ data: { groups: [everyone] } });
     const recovery = host.load();
     await host.remove(grant);
     expect(api.request).toHaveBeenCalledTimes(3);
@@ -677,11 +688,9 @@ describe("Permissions dialog", () => {
           [400, 422].includes(status) ? 2 : 1,
         );
         api.request.mockImplementation(async (path: string) =>
-          path === userDirectory
-            ? { data: { users: [owner, user] } }
-            : path.endsWith("/groups?limit=500")
-              ? { data: { groups: [everyone] } }
-              : { data: initial, etag: '"fresh"' },
+          path.endsWith("/groups?limit=500")
+            ? { data: { groups: [everyone] } }
+            : { data: initial, etag: '"fresh"' },
         );
         await host.load();
         expect(host.stale()).toBe(false);
@@ -691,7 +700,7 @@ describe("Permissions dialog", () => {
       });
     }
   }
-  for (const boundary of ["permissions", "groups", "users", "report"]) {
+  for (const boundary of ["permissions", "groups", "report"]) {
     for (const bad of [null, {}, [], { "@id": "wrong" }]) {
       it(`rejects malformed ${boundary}: ${JSON.stringify(bad)} atomically and recovers`, async () => {
         const original = defined(api.request.getMockImplementation(), "server");
@@ -701,7 +710,6 @@ describe("Permissions dialog", () => {
           api.request.mockImplementation(async (path: string) => {
             if (
               (boundary === "groups" && path.endsWith("/groups?limit=500")) ||
-              (boundary === "users" && path === userDirectory) ||
               (boundary === "permissions" && path.endsWith("/permissions"))
             )
               return { data: bad };

@@ -38,6 +38,10 @@
       <button (click)="load()" [disabled]="busy()">{{'Permissions.Reload' |
         translate}}</button>
     </div>
+    } @else if(searchError()) {
+    <div role="alert" class="alert">
+      <span [attr.lang]="searchError() | serverLanguage">{{searchError()}}</span>
+    </div>
     }
     <!-- The toast and the status region stay in the dialog while empty, so that a screen reader announces each message that arrives in them. -->
     <cedar-toast [message]="notice()" />
@@ -68,6 +72,8 @@
           [label]="'Permissions.UserOrGroup' | translate"
           [placeholder]="'Permissions.SearchByName' | translate"
           [options]="options"
+          [find]="findUsers()"
+          (failed)="searchError.set($event)"
           [value]="personId"
           (valueChange)="selectPerson($event)"
           [disabled]="busy() || stale()"

@@ -312,7 +312,21 @@ export const test = base.extend({
       }
       else if (path.endsWith("/groups"))
         body = request.method() === "POST" ? group : { groups: [group] };
-      else if (path.endsWith("/users")) body = { users: [owner, collaborator] };
+      else if (path.endsWith("/users")) {
+        // As the server does, find the users by name and page them.
+        const text = (url.searchParams.get("q") ?? "").toLowerCase();
+        const limit = Number(url.searchParams.get("limit") ?? 100);
+        const offset = Number(url.searchParams.get("offset") ?? 0);
+        const found = (state.users ?? [owner, collaborator]).filter((user) =>
+          `${user.firstName} ${user.lastName}`.toLowerCase().includes(text));
+        const next = new URL(url);
+        next.searchParams.set("offset", offset + limit);
+        body = {
+          users: found.slice(offset, offset + limit),
+          totalCount: found.length,
+          paging: offset + limit < found.length ? { next: next.href } : {},
+        };
+      }
       else if (path.endsWith("/contents") || path.endsWith("/search"))
         body = {
           resources: url.searchParams.has("is_based_on") || state.emptyFolder
