@@ -42,6 +42,14 @@ test("a category is added by search and removed, and each change is saved at onc
   expect(changes(api).at(-1).path).toBe("/api/resource/command/detach-categories");
 });
 
+test("removing one category leaves focus on the search, not on another category's button", async ({ page, api }) => {
+  api.categories = ["biology", "assays"];
+  const panel = (await open(page)).getByRole("tabpanel");
+  await panel.getByRole("button", { name: "Remove category Biology", exact: true }).press("Enter");
+  await expect(panel.getByRole("listitem")).toHaveText(["Biology / Assays"]);
+  await expect(panel.getByRole("combobox", { name: "Add a category", exact: true })).toBeFocused();
+});
+
 test("someone who may not edit the artifact sees its categories and no control", async ({ page, api }) => {
   api.readonly = true;
   api.categories = ["biology"];

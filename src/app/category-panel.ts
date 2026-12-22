@@ -175,12 +175,12 @@ export class CategoryPanel {
     } finally {
       if (operation.current()) {
         this.busy.set(false);
-        // Removing a category removes the button that did it, and Retry replaces both controls.
-        returnFocus(
-          focused,
-          () => this.host.nativeElement.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)"),
-          this.injector,
-        );
+        // Removing a category removes the button that did it, and Retry replaces both controls. Focus
+        // goes to the search rather than to another category's button, where a second press of the
+        // key would remove that category too.
+        const usable = (control: string) =>
+          this.host.nativeElement.querySelector<HTMLElement>(`${control}:not(:disabled)`);
+        returnFocus(focused, () => usable("input") ?? usable("button"), this.injector);
       }
     }
   }
