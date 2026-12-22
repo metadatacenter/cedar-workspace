@@ -33,6 +33,7 @@ p {
   color: var(--cedar-text-muted);
 }
 .alert {
+  margin-top: var(--cedar-space-3);
   @include patterns.notice(error, $inset: var(--cedar-space-3));
 }
 .columns {
