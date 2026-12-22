@@ -66,6 +66,12 @@ export class CategoryAccess {
   readonly canManage = computed(() => mayWith(this.category(), "manageGrants"));
   readonly canTransfer = computed(() => mayWith(this.category(), "transferOwnership"));
   readonly principalName = (p: Principal) => principalName(p, this.i18n);
+  /** What each role allows, in the order the dialog explains them. */
+  readonly roleHelp = [
+    { role: "classifier", key: "Categories.Access.Classifier" },
+    { role: "editor", key: "Categories.Access.Editor" },
+    { role: "manager", key: "Categories.Access.Manager" },
+  ];
   readonly roleName = (role: string) => this.i18n.known("Roles." + role, role);
   readonly grants = computed((): Grant[] => {
     const p = this.permissions();
@@ -196,8 +202,7 @@ export class CategoryAccess {
     if (!(await this.confirmed("Categories.Access.ConfirmTransfer", grant))) return;
     const newOwnerId = grant.node["@id"];
     await this.write(
-      "PATCH",
-      { newOwnerId },
+      (revision) => this.api.request<unknown>(this.path, "PATCH", { newOwnerId }, revision),
       (actual) => actual.owner["@id"] === newOwnerId,
       this.i18n.t("Permissions.Transferred", { name: this.principalName(grant.node) }),
     );
@@ -228,15 +233,13 @@ export class CategoryAccess {
     };
     const { userPermissions, groupPermissions } = expected;
     return this.write(
-      "PUT",
-      { userPermissions, groupPermissions },
+      (revision) => this.api.request<unknown>(this.path, "PUT", { userPermissions, groupPermissions }, revision),
       (actual) => samePermissions(actual, expected),
       this.i18n.t("Permissions.Saved"),
     );
   }
   private async write(
-    method: "PUT" | "PATCH",
-    body: object,
+    request: (revision: string) => Promise<{ data: unknown; etag: string | null }>,
     acknowledges: (actual: Permissions) => boolean,
     notice: string,
   ) {
@@ -247,7 +250,7 @@ export class CategoryAccess {
     this.busy.set(true);
     this.error.set("");
     try {
-      const reply = await this.api.request<unknown>(this.path, method, body, this.revision());
+      const reply = await request(this.revision());
       if (!operation.current()) return false;
       if (!acknowledges(this.accept(reply))) throw new Error(this.i18n.t("Permissions.InvalidResponse"));
       operation.finish();

@@ -36,9 +36,9 @@
 </form>
 }
 <div class="role-help" role="group" [attr.aria-label]="'Permissions.RoleDescriptions' | translate">
-  <span><strong>{{roleName('classifier')}}</strong> {{'Categories.Access.Classifier' | translate}}</span>
-  <span><strong>{{roleName('editor')}}</strong> {{'Categories.Access.Editor' | translate}}</span>
-  <span><strong>{{roleName('manager')}}</strong> {{'Categories.Access.Manager' | translate}}</span>
+  @for(help of roleHelp; track help.role){
+  <span><strong>{{roleName(help.role)}}</strong> {{help.key | translate}}</span>
+  }
 </div>
 @if(canManage()){
 <p>{{'Categories.Access.Everyone' | translate}}</p>
