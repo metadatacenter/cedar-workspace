@@ -252,6 +252,36 @@ describe("Group picker that searches", () => {
     await settle();
     expect(active()).toBe("Adam");
   });
+  it("drops a move and an Enter that came before it, each when the other key follows", async () => {
+    const { find, type, settle, key, active, chosen } = rig();
+    find.mockResolvedValue([ann]);
+    // Arrows after Enter: the person is looking through the list, so the answer chooses nobody.
+    type("ann");
+    key("Enter");
+    key("ArrowDown");
+    await settle();
+    expect(chosen).toEqual([]);
+    expect(active()).toBe("Mannheim (group)");
+    // Typing after an arrow: Enter waits for the new text's best match again.
+    type("an");
+    key("ArrowDown");
+    type("ann");
+    find.mockResolvedValue([{ id: "abe", label: "Abe Hanna" }, { id: "anna", label: "Aanna" }]);
+    key("Enter");
+    expect(chosen).toEqual([]);
+    await settle();
+    expect(chosen).toEqual(["anna"]);
+  });
+  it("drops the people an earlier search found when a later one fails, and keeps the groups", async () => {
+    const { find, type, settle, listed } = rig();
+    find.mockResolvedValueOnce([ann]).mockRejectedValueOnce(new Error("unavailable"));
+    type("an");
+    await settle();
+    expect(listed()).toEqual(["Ann Abbott", "Mannheim (group)"]);
+    type("ann");
+    await settle();
+    expect(listed()).toEqual(["Mannheim (group)"]);
+  });
   it("drops a search when the person chooses, clears the text, leaves or closes the screen", async () => {
     for (const leave of ["choose", "clear", "blur", "destroy"]) {
       const { find, type, settle, input, fixture, text } = rig();

@@ -296,7 +296,6 @@ export class GroupPicker implements OnChanges, OnDestroy {
       if (signal.aborted) return;
       this.found.set([]);
       this.lookup.set("failed");
-      this.chooseBest = false;
       this.active = 0;
       this.failed.emit(e instanceof Error ? e.message : String(e));
     }
