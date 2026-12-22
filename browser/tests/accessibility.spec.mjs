@@ -207,6 +207,20 @@ const states = {
       page.getByRole("dialog", { name: "Filter by last modified" }),
     ).toBeVisible();
   },
+  "category filter": async (page) => {
+    await dashboard(page);
+    await page
+      .locator("cedar-filter-chip")
+      .nth(2)
+      .getByRole("button")
+      .first()
+      .click();
+    await expect(
+      page
+        .getByRole("dialog", { name: "Filter by category" })
+        .getByRole("treeitem"),
+    ).toHaveCount(3);
+  },
   "resource menu": async (page) => {
     await dashboard(page);
     await page
@@ -522,7 +536,7 @@ const typeFilterStates = [
   "focused checkbox",
   "narrow type filter",
 ];
-const filters = [...typeFilterStates, "date filter"];
+const filters = [...typeFilterStates, "date filter", "category filter"];
 const newMenu = "The open New menu";
 const datePopover = "The open date filter";
 /**
@@ -623,14 +637,16 @@ const settled = [
     ["date filter"],
     datePopover,
   ),
-  covered(".column-label", "Version", ["date filter"], datePopover),
+  {
+    rule: "color-contrast",
+    target: ".column-label",
+    text: "Version",
+    states: ["date filter"],
+    measured: "at least 4.5:1",
+    reason:
+      "The open date filter lies over part of the column's name, and its shadow falls across the rest, which meets 4.5:1.",
+  },
   covered("time", "1 day ago", ["date filter"], datePopover),
-  covered(
-    "td:nth-child(3) > span:nth-child(2)",
-    "·",
-    ["date filter"],
-    datePopover,
-  ),
   covered(
     ".paging > span:nth-child(2)",
     "Displaying 1–1 of 1",
@@ -707,6 +723,7 @@ const settled = [
   // A popup button that names its popup.
   popupButton("Type", "type", typeFilterStates),
   popupButton("Last modified", "date", ["date filter"]),
+  popupButton("Category", "category", ["category filter"]),
 ];
 
 /** Fail on any undecided result `state` leaves that the settled list does not name, and measure the rest. */

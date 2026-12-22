@@ -17,6 +17,15 @@
     (toggle)="toggle('date')"
     (clear)="clear('date')"
   />
+  <cedar-filter-chip
+    [text]="categoryLabel()"
+    [label]="'Filters.Category' | translate"
+    [controls]="id + '-category'"
+    [active]="!!value().category"
+    [expanded]="open() === 'category'"
+    (toggle)="toggle('category')"
+    (clear)="clear('category')"
+  />
   <label class="version-filter">
     <span class="version-choice">
       <span class="version-choice-label" aria-hidden="true"
@@ -36,7 +45,7 @@
       <cedar-icon name="chevron-down" size="small" />
     </span>
   </label>
-  @if(value().types.length || value().modified) {
+  @if(value().types.length || value().modified || value().category) {
   <button type="button" (click)="clear()">
     {{'Filters.ClearFilters' | translate}}
   </button>
@@ -49,9 +58,10 @@
 <section
   class="popover"
   [class.date]="open() === 'date'"
+  [class.category]="open() === 'category'"
   role="dialog"
-  [attr.id]="id + (open() === 'type' ? '-type' : '-date')"
-  [attr.aria-label]="(open() === 'type' ? 'Filters.ByType' : 'Filters.ByLastModified') | translate"
+  [attr.id]="id + '-' + open()"
+  [attr.aria-label]="(open() === 'type' ? 'Filters.ByType' : open() === 'date' ? 'Filters.ByLastModified' : 'Filters.ByCategory') | translate"
 >
   @if(open() === 'type') {
   <div class="type-options">
@@ -63,6 +73,33 @@
         [checked]="draft().types.includes(type.value)"
         (change)="selectType(type.value)" />
     </label>
+    }
+  </div>
+  } @else if(open() === 'category') {
+  <div class="category-search">
+    <input
+      type="text"
+      spellcheck="false"
+      autocomplete="off"
+      [attr.aria-label]="'Categories.Search' | translate"
+      [placeholder]="'Categories.Search' | translate"
+      [ngModel]="categoryQuery()"
+      (ngModelChange)="categoryQuery.set($event)"
+    />
+  </div>
+  <div class="category-body">
+    @if(categories(); as root) {
+    <cedar-category-tree
+      [root]="root"
+      [query]="categoryQuery()"
+      [selected]="draft().category || root['@id']"
+      (picked)="selectCategory($event)"
+    />
+    } @else if(categoryError()) {
+    <p class="error" role="alert" [attr.lang]="categoryError() | serverLanguage">{{categoryError()}}</p>
+    <button type="button" (click)="retryCategories()">{{'Common.Retry' | translate}}</button>
+    } @else {
+    <p>{{'Common.Loading' | translate}}</p>
     }
   </div>
   } @else {

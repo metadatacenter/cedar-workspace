@@ -17,6 +17,12 @@
   min-width: 0;
   margin: 0;
 }
+// Delete's place is kept while nothing is selected. Were it not, selecting an item could wrap the
+// toolbar and move the listing under the pointer, and a second click would reach another item.
+.selection-delete-space {
+  flex: none;
+  width: calc(var(--cedar-icon-size-default) + 2 * var(--cedar-space-3));
+}
 .explorer-view-controls {
   display: flex;
   flex-shrink: 0;

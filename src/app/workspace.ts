@@ -1452,13 +1452,17 @@ export class Workspace {
     entries: Map<string, Record<string, string | null>>;
   };
   navigationQuery(destination: Record<string, string> = {}) {
-    // The listing preferences go wherever a link inside the Workspace goes. Location, search and
-    // paging do not.
+    // The listing preferences go wherever a link inside the Workspace goes, and so does the category
+    // filter, which the profile does not keep: a category can be deleted, and the next visit would
+    // then open on nothing. Location, search and paging do not.
     const baseKey = `${this.paramsKey}\0${this.grid() ? "g" : "l"}`;
     if (this.navQueryCache?.key !== baseKey) {
       this.navQueryCache = {
         key: baseKey,
-        base: preferenceQuery(this.preferences()),
+        base: {
+          ...preferenceQuery(this.preferences()),
+          ...(this.filters.category ? { category: this.filters.category } : {}),
+        },
         entries: new Map(),
       };
     }

@@ -189,6 +189,8 @@
       <button class="selection-delete" [class.explorer-drop-eligible]="dragging().length > 0 && !deleteDrop()" [class.explorer-delete-target]="deleteDrop()" [attr.aria-label]="'SelectionDeletion.Action' | translate: {count: selection().length}" type="button" (click)="openSelectionDeletion($event)" [disabled]="loading() || moving()">
         <cedar-icon name="delete" />
       </button>
+      } @else {
+      <span class="selection-delete-space" aria-hidden="true"></span>
       }
       <div class="explorer-view-controls">
         <div

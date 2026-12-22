@@ -32,8 +32,12 @@
 .date {
   width: 640px;
 }
+.category {
+  width: 360px;
+}
 .type-options,
-.date-body {
+.date-body,
+.category-body {
   min-height: 0;
   overflow-y: auto;
 }
@@ -59,6 +63,17 @@ input[type="checkbox"] {
 .date-body {
   display: grid;
   grid-template-columns: 1fr 1fr;
+}
+// The search stays in place while the categories below it scroll.
+.category-search {
+  flex: none;
+}
+.category-search input {
+  width: 100%;
+  min-width: 0;
+}
+.category-body > p {
+  margin: 0;
 }
 .presets {
   display: grid;

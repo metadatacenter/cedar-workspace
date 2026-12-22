@@ -1,5 +1,5 @@
 import { comparePixels } from "./browser-tags.mjs";
-import { test, expect, dashboard } from "./fixtures.mjs";
+import { categoryTree, test, expect, dashboard } from "./fixtures.mjs";
 import AxeBuilder from "@axe-core/playwright";
 
 /**
@@ -9,7 +9,7 @@ import AxeBuilder from "@axe-core/playwright";
 const chip = (page, filter) =>
   page
     .locator("cedar-filter-chip")
-    .nth(filter === "type" ? 0 : 1)
+    .nth(["type", "date", "category"].indexOf(filter))
     .getByRole("button")
     .first();
 
@@ -88,6 +88,7 @@ test("an active chip's name begins with its choice in Hungarian too", async ({
     "Mappa, Sablon (szűrő: típus)",
   );
   await expect(chip(page, "date")).toHaveAccessibleName("Utolsó módosítás");
+  await expect(chip(page, "category")).toHaveAccessibleName("Kategória");
 });
 
 test("date presets and inclusive custom ranges are sent to the listing API, including after reload", async ({
@@ -188,6 +189,20 @@ for (const width of [1440, 375]) {
         exact: true,
       }),
     ).toHaveText("Folder, Instance");
+    await chip(page, "category").click();
+    const categories = page.getByRole("dialog", { name: "Filter by category" });
+    await categories.getByRole("treeitem", { name: "Biology", exact: true }).click();
+    await page.keyboard.press("ArrowRight");
+    await expect(categories.getByRole("treeitem", { name: "Assays", exact: true })).toBeVisible();
+    await expect(
+      categories.getByRole("button", { name: "Apply", exact: true }),
+    ).toBeInViewport();
+    if (comparePixels())
+      await expect(page).toHaveScreenshot(`category-filter-${width}.png`, {
+        fullPage: true,
+      });
+    await categories.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(chip(page, "category")).toHaveText("Biology");
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -265,3 +280,197 @@ test("clicking label text or non-focusable popover content keeps filter popovers
   await expect(typePopup).toBeHidden();
   await expect(page).toHaveURL(/version=latest/);
 });
+
+/** The addresses the listing was read from, which the page's own address does not show. */
+const listings = (page) => {
+  const read = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (/\/contents$|\/search$/.test(url.pathname)) read.push(url);
+  });
+  return {
+    category: () => read.at(-1)?.searchParams.get("category_id") ?? null,
+    path: () => read.at(-1)?.pathname,
+  };
+};
+
+test("Category narrows a folder, a search and a shared view, and survives a reload", async ({ page, api }) => {
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+  await dashboard(page);
+  const read = listings(page);
+  const category = chip(page, "category");
+  await expect(category).toHaveAccessibleName("Category");
+  await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toBeHidden();
+  await category.click();
+  const popup = page.getByRole("dialog", { name: "Filter by category" });
+  const row = (name) => popup.getByRole("treeitem", { name, exact: true });
+  // Every category is offered, whether or not the person may add it to an artifact.
+  await expect(popup.getByRole("treeitem")).toHaveText(["All categories", "Archive", "Biology"]);
+  await expect(row("All categories")).toHaveAttribute("aria-selected", "true");
+  await expect(popup.getByRole("textbox", { name: "Search categories" })).toBeFocused();
+  // Opening a category redraws its row, which leaves the popover open.
+  await row("Biology").locator(".toggle").click();
+  await expect(row("Assays")).toBeVisible();
+  await row("Assays").click();
+  await expect(row("Assays")).toHaveAttribute("aria-selected", "true");
+  expect(
+    (await new AxeBuilder({ page }).include("cedar-resource-filters").analyze())
+      .violations,
+  ).toEqual([]);
+  await popup.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(popup).toBeHidden();
+  await expect(category).toBeFocused();
+  await expect(category).toHaveText("Biology / Assays");
+  await expect(category).toHaveAccessibleName("Biology / Assays (category filter)");
+  await expect(page).toHaveURL(/[?&]category=assays/);
+  await expect.poll(read.category).toBe("assays");
+  expect(read.path()).toMatch(/\/contents$/);
+
+  await page.reload();
+  await expect(category).toHaveText("Biology / Assays");
+  expect(read.category()).toBe("assays");
+
+  // The chosen category is shown again within its closed parent, and Cancel changes nothing.
+  await category.click();
+  await expect(row("Assays")).toHaveAttribute("aria-selected", "true");
+  await row("Archive").click();
+  await popup.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(category).toHaveText("Biology / Assays");
+
+  const search = page.getByRole("banner").getByRole("textbox").or(page.getByRole("banner").getByRole("searchbox"));
+  await search.fill("study");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/search=study/);
+  await expect.poll(read.path).toMatch(/\/search$/);
+  expect(read.category()).toBe("assays");
+  await page.getByRole("link", { name: "Shared with Me", exact: true }).click();
+  await expect(page).toHaveURL(/sharing=shared-with-me/);
+  await expect(category).toHaveText("Biology / Assays");
+  expect(read.category()).toBe("assays");
+
+  await page.getByRole("button", { name: "Clear category filter" }).click();
+  await expect(page).not.toHaveURL(/category=/);
+  await expect(category).toHaveText("Category");
+  await expect(category).toBeFocused();
+  await expect.poll(read.category).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test("the keyboard finds a category by name and applies it", async ({ page, api }) => {
+  await dashboard(page);
+  const read = listings(page);
+  await chip(page, "category").focus();
+  await page.keyboard.press("Enter");
+  const popup = page.getByRole("dialog", { name: "Filter by category" });
+  await expect(popup.getByRole("textbox")).toBeFocused();
+  await page.keyboard.type("ass");
+  await expect(popup.getByRole("treeitem")).toHaveText(["All categories", "Biology", "Assays"]);
+  await page.keyboard.press("Tab");
+  await expect(popup.getByRole("treeitem", { name: "All categories" })).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Space");
+  await expect(popup.getByRole("treeitem", { name: "Assays" })).toHaveAttribute("aria-selected", "true");
+  for (const name of ["Clear all", "Cancel", "Apply"]) {
+    await page.keyboard.press("Tab");
+    await expect(popup.getByRole("button", { name, exact: true })).toBeFocused();
+  }
+  // Tab stays within the popover.
+  await page.keyboard.press("Tab");
+  await expect(popup.getByRole("textbox")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(chip(page, "category")).toHaveText("Biology / Assays");
+  await expect.poll(read.category).toBe("assays");
+  await page.keyboard.press("Enter");
+  await expect(popup).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
+  await expect(chip(page, "category")).toBeFocused();
+});
+
+test("Category combines with the other filters, and the profile keeps only those", async ({ page, api }) => {
+  await dashboard(page);
+  const read = listings(page);
+  await chip(page, "type").click();
+  await page.getByRole("checkbox", { name: "Field", exact: true }).check();
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await chip(page, "category").click();
+  const popup = page.getByRole("dialog", { name: "Filter by category" });
+  await popup.getByRole("treeitem", { name: "Archive", exact: true }).click();
+  await popup.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page).toHaveURL(/resource_types=field/);
+  await expect(page).toHaveURL(/category=archive/);
+  await expect.poll(read.category).toBe("archive");
+  expect(JSON.stringify(api.profileWrites)).toContain("field");
+  expect(JSON.stringify(api.profileWrites)).not.toContain("archive");
+  // Clearing the choice inside the popover asks for every category again.
+  await chip(page, "category").click();
+  await popup.getByRole("button", { name: "Clear all", exact: true }).click();
+  await expect(popup.getByRole("treeitem", { name: "All categories" })).toHaveAttribute("aria-selected", "true");
+  await popup.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page).not.toHaveURL(/category=/);
+  await expect(chip(page, "type")).toHaveText("Field");
+});
+
+test("a category that is gone lists nothing, says so, and can be cleared", async ({ page, api }) => {
+  await page.route("**/contents?*", (route) =>
+    new URL(route.request().url()).searchParams.has("category_id")
+      ? route.fulfill({ json: { resources: [], totalCount: 0, pathInfo: [] } })
+      : route.fallback(),
+  );
+  await page.goto("/dashboard?view=list&category=deleted");
+  await expect(chip(page, "category")).toHaveText("Unknown category");
+  await expect(page.locator("main")).toContainText("No items found.");
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(chip(page, "category")).toHaveText("Category");
+  await expect(page.getByRole("link", { name: "Study metadata", exact: true })).toBeVisible();
+});
+
+test("categories that cannot be read can be read again", async ({ page, api }) => {
+  await dashboard(page);
+  let refused = true;
+  await page.route("**/api/resource/categories/tree", (route) =>
+    refused
+      ? route.fulfill({ status: 503, json: { message: "Categories are not available." } })
+      : route.fulfill({ json: categoryTree }),
+  );
+  await chip(page, "category").click();
+  const popup = page.getByRole("dialog", { name: "Filter by category" });
+  await expect(popup.getByRole("alert")).toBeVisible();
+  refused = false;
+  await popup.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(popup.getByRole("treeitem")).toHaveCount(3);
+  await expect(popup.getByRole("alert")).toBeHidden();
+  await expect(popup.getByRole("textbox")).toBeFocused();
+});
+
+for (const width of [1440, 375])
+  test(`many long categories scroll within the popover at ${width}`, async ({ page, api }) => {
+    const child = (id, name, children = []) => ({
+      "@id": id, resourceType: "category", "schema:name": name, children,
+      currentUserPermissions: { owner: false, capabilities: ["readCategory"] },
+    });
+    const long = "Longitudinal cohort studies of environmental exposure in early childhood";
+    api.categoryTree = child("categories", "CEDAR", [
+      child("long", long, [child("nested", `${long} and adolescence`)]),
+      ...Array.from({ length: 60 }, (_, i) => child(`c${i}`, `Category ${i + 1}`)),
+    ]);
+    await page.setViewportSize({ width, height: 700 });
+    await dashboard(page);
+    await chip(page, "category").click();
+    const popup = page.getByRole("dialog", { name: "Filter by category" });
+    await expect(popup.getByRole("treeitem")).toHaveCount(62);
+    await expect(popup.getByRole("textbox")).toBeInViewport({ ratio: 1 });
+    await expect(popup.getByRole("button", { name: "Apply", exact: true })).toBeInViewport({ ratio: 1 });
+    expect(await popup.locator(".category-body").evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await popup.getByRole("textbox").fill("adolescence");
+    await popup.getByRole("treeitem", { name: `${long} and adolescence` }).click();
+    await popup.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(chip(page, "category")).toHaveText(`${long} / ${long} and adolescence`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (comparePixels()) await expect(page.locator("cedar-resource-filters")).toHaveScreenshot(`long-category-${width}.png`);
+  });

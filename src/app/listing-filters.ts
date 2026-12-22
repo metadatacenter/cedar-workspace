@@ -15,6 +15,8 @@ export interface ListingFilters {
   modified?: DatePreset;
   after?: string;
   before?: string;
+  /** The category whose artifacts are listed, with those of every category beneath it. */
+  category?: string;
 }
 export const emptyFilters = (): ListingFilters => ({ types: [] });
 export function parseDate(value: string | undefined): Date | undefined {
@@ -83,6 +85,7 @@ export function filtersFromParams(params: URLSearchParams): ListingFilters {
     before: parseDate(params.get("before") || undefined)
       ? params.get("before")!
       : undefined,
+    category: params.get("category") || undefined,
   };
 }
 export function filterQuery(
@@ -93,6 +96,7 @@ export function filterQuery(
     modified: filter.modified || null,
     after: filter.modified === "custom" ? filter.after || null : null,
     before: filter.modified === "custom" ? filter.before || null : null,
+    category: filter.category || null,
     offset: null,
   };
 }
@@ -111,4 +115,5 @@ export function applyListingFilters(
     before.setDate(before.getDate() + 1);
     query.set("modified_before", before.toISOString());
   }
+  if (filter.category) query.set("category_id", filter.category);
 }
