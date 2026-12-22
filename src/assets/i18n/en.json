@@ -51,6 +51,7 @@
   },
   "Roles": {
     "viewer": "Viewer",
+    "classifier": "Classifier",
     "editor": "Editor",
     "manager": "Manager"
   },
@@ -100,6 +101,52 @@
   },
   "Description": {
     "Empty": "No description"
+  },
+  "Categories": {
+    "Title": "Categories",
+    "None": "No categories",
+    "Add": "Add a category",
+    "Search": "Search categories",
+    "NoneUsable": "You do not have access to add any category.",
+    "Remove": "Remove category",
+    "RemoveNamed": "Remove category {{name}}",
+    "Added": "Category “{{name}}” added.",
+    "Removed": "Category “{{name}}” removed.",
+    "InvalidTree": "The server returned an invalid category list.",
+    "Intro": "Categories classify artifacts. Everyone can see them. A person needs a role on a category to add it to artifacts or change it, and a role also applies to every category beneath it.",
+    "Find": "Find a category",
+    "All": "All categories",
+    "NoMatches": "No category matches.",
+    "SelectPrompt": "Select a category to view its details and who can use it.",
+    "Path": "In {{path}}",
+    "TopLevel": "Top-level category",
+    "RootHelp": "Every category is beneath this one. Only administrators can add a category here.",
+    "OptionalDescription": "Optional description",
+    "NewChild": "Add a subcategory",
+    "NewTop": "Add a category",
+    "NewName": "Name of the new category",
+    "AddButton": "Add",
+    "Delete": "Delete category",
+    "ConfirmDelete": "Delete category “{{name}}”?",
+    "Created": "Category “{{name}}” added.",
+    "DetailsSaved": "Category saved.",
+    "Deleted": "Category “{{name}}” deleted.",
+    "Reload": "Reload categories",
+    "NoRevision": "The server did not return a revision. Reload before making changes.",
+    "InvalidResponse": "The server returned incomplete category data. Reload before making changes.",
+    "Access": {
+      "Heading": "People and groups",
+      "Intro": "These roles apply to this category and every category beneath it.",
+      "Label": "People and groups with a role on this category",
+      "Classifier": "can add this category to artifacts they can edit, and remove it.",
+      "Editor": "can also change or delete the category and add subcategories.",
+      "Manager": "can also manage people and groups.",
+      "Everyone": "Give Everyone the Classifier role to let any user add this category to artifacts they can edit.",
+      "OwnerHelp": "The owner can manage the category and transfer ownership.",
+      "GroupCannotOwn": "A group cannot own a category.",
+      "ConfirmRemove": "Remove the role of {{name}} on “{{category}}”?",
+      "ConfirmTransfer": "Make {{name}} the owner of “{{category}}”? You will no longer own it and may lose the ability to change it. Only the new owner can transfer ownership."
+    }
   },
   "GroupPicker": {
     "NoMatches": "No matches found."

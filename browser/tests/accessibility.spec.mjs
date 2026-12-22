@@ -233,6 +233,16 @@ const states = {
       page.getByRole("tab", { name: "Version", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
   },
+  "categories tab": async (page) => {
+    await selected(page);
+    await page.getByRole("tab", { name: "Categories", exact: true }).click();
+    const search = page.getByRole("combobox", { name: "Add a category", exact: true });
+    await search.fill("biology");
+    await page.getByRole("option", { name: "Biology", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Remove category Biology", exact: true })).toBeEnabled();
+    await search.fill("assays");
+    await expect(page.getByRole("option", { name: "Biology / Assays", exact: true })).toBeVisible();
+  },
   // CEE renders the form, and its own gate assesses it.
   "metadata editor": async (page) => {
     await page.goto("/instances/edit/instance");

@@ -1,6 +1,7 @@
 import { TitleCasePipe } from "@angular/common";
 import { resourceSelector, resourcePathId } from "./resource-address";
 import { applyListingFilters } from "./listing-filters";
+import type { Category } from "./category";
 import type { I18n } from "./i18n";
 import { serverLanguage } from "./server-text";
 export type ResourceType =
@@ -30,6 +31,8 @@ export interface Resource {
   isLatestVersion?: boolean;
   // What everyone may do with the resource, when it is shared with everyone.
   everybodyPermission?: "read" | "write" | "none" | null;
+  // For each category of the artifact, the path from the root category to it.
+  categories?: Category[][];
   numberOfInstances?: number;
   derivedFrom?: Resource;
   isBasedOn?: Resource;

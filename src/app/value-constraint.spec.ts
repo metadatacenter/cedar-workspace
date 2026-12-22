@@ -341,7 +341,7 @@ describe("Value constraint Workspace display support", () => {
 
     const el = host(fixture);
     const tabs = instances(el.querySelectorAll('[role="tab"]'), HTMLElement, "info tab");
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(["Details", "Version"]);
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(["Details", "Version", "Categories"]);
     expect(el.querySelector(".information h2 svg")?.getAttribute("data-cedar-icon")).toBe(
       "field-multi-list",
     );

@@ -13,6 +13,8 @@ import {
 import { ExplorerSelection } from "./explorer-selection";
 import { ResourceMoves, validMoveShape } from "./resource-moves";
 import { CopyButton } from "./copy-button";
+import { categorized } from "./category";
+import { CategoryChange, CategoryPanel } from "./category-panel";
 import { DescriptionChange, DescriptionEditor } from "./description-editor";
 import { SortMenu } from "./sort-menu";
 import { CloseOnFocusOut, focusLeaves } from "./menu-focus";
@@ -100,8 +102,11 @@ const TAB_PARAM = "tab";
  * address carries the choice, as it carries sorting, so a return from an editor and a reload keep it.
  */
 const VIEW_PARAM = "view";
-/** The Info panel's tabs: the artifact's details, and its version and its history. */
-type InfoTab = "info" | "version";
+/** The Info panel's tabs: the artifact's details, its version and its history, and its categories. */
+type InfoTab = "info" | "version" | "categories";
+/** The tab a query parameter names, which is Details for a value that names none. */
+const infoTab = (value: string | null): InfoTab =>
+  value === "version" || value === "categories" ? value : "info";
 
 const emptyStringSet = new Set<string>();
 
@@ -165,6 +170,7 @@ class ReportOrder {
     AppHeader,
     CloseOnFocusOut,
     TabList,
+    CategoryPanel,
     DescriptionEditor,
     CopyButton,
     FormsModule,
@@ -197,6 +203,7 @@ export class Workspace {
   readonly resourceIcon = resourceIcon;
   readonly offeredInOpenView = offeredInOpenView;
   readonly versioned = versioned;
+  readonly categorized = categorized;
   readonly actions = (r: Resource) => actions(r, this.i18n);
   attribution(userId?: string, name?: string): string {
     if (this.isCurrentUser(userId))
@@ -448,12 +455,12 @@ export class Workspace {
   set tab(value: InfoTab) {
     this._tab.set(value);
   }
-  /** The artifact whose Info panel stays in place, hidden, while its Version tab is open. */
+  /** The artifact whose Info panel stays in place, hidden, while another of its tabs is open. */
   infoKept = "";
-  /** Open the Version tab. An Info panel open until now stays in place behind it. */
-  openVersionTab(r: Resource) {
+  /** Open a tab other than Info. An Info panel open until now stays in place behind it. */
+  openTab(r: Resource, tab: InfoTab) {
     if (this.tab === "info") this.infoKept = r["@id"];
-    this.tab = "version";
+    this.tab = tab;
   }
   private readonly _search = signal("");
   get search(): string {
@@ -562,7 +569,7 @@ export class Workspace {
           const selected = map.get(SELECTED_PARAM);
           if (selected) {
             this.reselect = resourceIri(selected, this.api.profile.homeFolderId);
-            this.reselectTab = map.get(TAB_PARAM) === "version" ? "version" : "info";
+            this.reselectTab = infoTab(map.get(TAB_PARAM));
           }
           const listingKey = nextParams.toString();
           if (listingKey === this.listingKey && !selected) return;
@@ -1041,8 +1048,9 @@ export class Workspace {
     this.vcDetails.set(null);
     this.vcDatatype.set(undefined);
     this.vcReferences.set(null);
-    // Only an artifact with versions has the Version tab.
-    this.tab = tab === "version" && versioned(r) ? "version" : "info";
+    // Only an artifact with versions has the Version tab, and only an artifact has Categories.
+    this.tab =
+      (tab === "version" && versioned(r)) || (tab === "categories" && categorized(r)) ? tab : "info";
     try {
       const { data } = await this.api.report(r, operation.signal);
       if (operation.current()) {
@@ -1547,6 +1555,12 @@ export class Workspace {
     // The description editor says this outcome in its own status region.
     this.saidNotice.set(this.i18n.t("Dashboard.DescriptionSaved"));
     this.notify(this.saidNotice());
+  }
+  categoriesChanged({ resource, notice }: CategoryChange) {
+    if (!this.state.active) return;
+    this.reports.begin(resource["@id"]).published();
+    this.publishReports(new Map([[resource["@id"], resource]]));
+    if (notice) this.notify(notice);
   }
   private checkReport(expected: Resource, data: unknown) {
     if (!validResourceReport(data, expected)) throw new Error(this.i18n.t("Errors.InvalidResourceReport"));

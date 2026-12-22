@@ -51,6 +51,7 @@
   },
   "Roles": {
     "viewer": "Megtekintő",
+    "classifier": "Osztályozó",
     "editor": "Szerkesztő",
     "manager": "Kezelő"
   },
@@ -100,6 +101,52 @@
   },
   "Description": {
     "Empty": "Nincs leírás"
+  },
+  "Categories": {
+    "Title": "Kategóriák",
+    "None": "Nincsenek kategóriák",
+    "Add": "Kategória hozzáadása",
+    "Search": "Kategóriák keresése",
+    "NoneUsable": "Nincs jogosultsága egyetlen kategória hozzáadásához sem.",
+    "Remove": "Kategória eltávolítása",
+    "RemoveNamed": "{{name}} kategória eltávolítása",
+    "Added": "A(z) „{{name}}” kategória hozzáadva.",
+    "Removed": "A(z) „{{name}}” kategória eltávolítva.",
+    "InvalidTree": "A kiszolgáló érvénytelen kategórialistát küldött.",
+    "Intro": "A kategóriák osztályozzák az artefaktumokat. Mindenki láthatja őket. Egy kategória artefaktumokhoz adásához vagy módosításához szerepkör szükséges, amely minden alatta lévő kategóriára is érvényes.",
+    "Find": "Kategória keresése",
+    "All": "Összes kategória",
+    "NoMatches": "Nincs megfelelő kategória.",
+    "SelectPrompt": "Válasszon ki egy kategóriát a részleteinek és a használatára jogosultak megtekintéséhez.",
+    "Path": "Itt: {{path}}",
+    "TopLevel": "Legfelső szintű kategória",
+    "RootHelp": "Minden kategória ez alatt található. Itt csak rendszergazdák adhatnak hozzá kategóriát.",
+    "OptionalDescription": "Nem kötelező leírás",
+    "NewChild": "Alkategória hozzáadása",
+    "NewTop": "Új kategória hozzáadása",
+    "NewName": "Az új kategória neve",
+    "AddButton": "Hozzáadás",
+    "Delete": "Kategória törlése",
+    "ConfirmDelete": "Törli a(z) „{{name}}” kategóriát?",
+    "Created": "A(z) „{{name}}” kategória létrehozva.",
+    "DetailsSaved": "Kategória mentve.",
+    "Deleted": "A(z) „{{name}}” kategória törölve.",
+    "Reload": "Kategóriák újratöltése",
+    "NoRevision": "A kiszolgáló nem küldött változatazonosítót. Módosítás előtt töltse be újra.",
+    "InvalidResponse": "A kiszolgáló hiányos kategóriaadatokat küldött. Módosítás előtt töltse be újra.",
+    "Access": {
+      "Heading": "Személyek és csoportok",
+      "Intro": "Ezek a szerepkörök erre a kategóriára és minden alatta lévőre érvényesek.",
+      "Label": "A kategóriához szerepkörrel rendelkező személyek és csoportok",
+      "Classifier": "hozzáadhatja ezt a kategóriát az általa szerkeszthető artefaktumokhoz, és eltávolíthatja azt.",
+      "Editor": "módosíthatja vagy törölheti is a kategóriát, és alkategóriákat adhat hozzá.",
+      "Manager": "a személyeket és csoportokat is kezelheti.",
+      "Everyone": "Adja a Mindenki csoportnak az Osztályozó szerepkört, hogy bármely felhasználó hozzáadhassa ezt a kategóriát az általa szerkeszthető artefaktumokhoz.",
+      "OwnerHelp": "A tulajdonos kezelheti a kategóriát, és átruházhatja a tulajdonjogot.",
+      "GroupCannotOwn": "Csoport nem lehet kategória tulajdonosa.",
+      "ConfirmRemove": "Eltávolítja {{name}} szerepkörét a(z) „{{category}}” kategóriáról?",
+      "ConfirmTransfer": "Biztosan {{name}} legyen a(z) „{{category}}” tulajdonosa? Ön többé nem lesz a tulajdonosa, és elveszítheti a módosítás lehetőségét. A tulajdonjogot csak az új tulajdonos ruházhatja át."
+    }
   },
   "GroupPicker": {
     "NoMatches": "Nincs találat."

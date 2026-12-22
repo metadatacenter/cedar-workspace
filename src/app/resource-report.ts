@@ -1,4 +1,5 @@
 import { nonempty, record, validAccessReport } from "./access-validation";
+import { validCategoryPaths } from "./category";
 import { Resource, collections } from "./resource";
 
 const textFields = [
@@ -55,6 +56,7 @@ function fields(value: unknown, depth = 0): boolean {
       (value.numberOfInstances as number) < 0)
   )
     return false;
+  if (value.categories != null && !validCategoryPaths(value.categories)) return false;
   const permissions = value.currentUserPermissions;
   if (
     permissions != null &&

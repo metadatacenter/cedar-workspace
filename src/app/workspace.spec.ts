@@ -222,12 +222,14 @@ describe("Angular Workspace", () => {
         instance(tab, HTMLElement, "tab"),
       );
       expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(
-        resourceType === "folder" || resourceType === "instance"
+        resourceType === "folder"
           ? ["Details"]
-          : ["Details", "Version"],
+          : resourceType === "instance"
+            ? ["Details", "Categories"]
+            : ["Details", "Version", "Categories"],
       );
       expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
-      if (tabs.length === 2) {
+      if (tabs.length === 3) {
         const versionTab = defined(tabs[1], "Version tab");
         versionTab.click();
         f.detectChanges();
