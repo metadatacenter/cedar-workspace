@@ -100,7 +100,11 @@ test("a manager renames a category, adds one beneath it and deletes that", async
   // A category that still holds another is refused, and the page stays usable.
   await page.getByRole("button", { name: "Delete category", exact: true }).click();
   await page.locator("dialog.confirmation-dialog").getByRole("button", { name: "Yes", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("can not be deleted");
+  const refused = page.getByRole("alert");
+  await expect(refused).toContainText("can not be deleted");
+  const introduction = await page.locator("main > header").boundingBox();
+  const message = await refused.boundingBox();
+  expect(message.y - (introduction.y + introduction.height), "the message stands apart from the introduction").toBeGreaterThanOrEqual(8);
   await expect(page.getByRole("button", { name: "Reload categories", exact: true })).toHaveCount(0);
 
   await item(page, "Life sciences").press("ArrowRight");
