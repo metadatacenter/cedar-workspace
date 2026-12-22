@@ -70,7 +70,7 @@
     flex: 0 0 34px;
     align-items: center;
     justify-content: center;
-    height: 34px;
+    aspect-ratio: 1;
     margin-right: var(--cedar-space-3);
     border-radius: 50%;
     background: transparent;
@@ -98,8 +98,9 @@
   }
   .owner-cell input {
     width: 13px;
-    height: 13px;
+    height: auto;
     min-height: 0;
+    aspect-ratio: 1;
     margin: 0;
     padding: 0;
   }
@@ -137,11 +138,7 @@
     gap: var(--cedar-space-2);
   }
   .access-header {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    @include patterns.visually-hidden;
   }
   .principal-cell {
     grid-column: 1 / 3;

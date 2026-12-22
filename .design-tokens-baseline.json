@@ -8,27 +8,6 @@
       "value": "44px",
       "count": 1
     },
-    "600bd7631ff3d2cc2c03": {
-      "file": "src/app/permissions-dialog.scss",
-      "rule": "geometry",
-      "property": "height",
-      "value": "34px",
-      "count": 1
-    },
-    "668097378640cc7e2af2": {
-      "file": "src/app/permissions-dialog.scss",
-      "rule": "geometry",
-      "property": "height",
-      "value": "13px",
-      "count": 1
-    },
-    "83401d2f75884e06f84b": {
-      "file": "src/app/permissions-dialog.scss",
-      "rule": "geometry",
-      "property": "height",
-      "value": "1px",
-      "count": 1
-    },
     "9a92494e68bf377e5fee": {
       "file": "src/app/groups.scss",
       "rule": "geometry",
