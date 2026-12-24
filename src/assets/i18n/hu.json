@@ -157,8 +157,7 @@
     "CanAttachBody": "Rendelkezik az Osztályozó szerepkörrel itt (közvetlenül vagy egy szülőkategórián keresztül). Csatolhatja és eltávolíthatja bármely szerkeszthető artefaktumáról.",
     "CannotAttachTitle": "Nem csatolhatja ezt a kategóriát artefaktumokhoz",
     "CannotAttachBody": "Ezt a kategóriát böngészheti, de nincs Osztályozó szerepköre sem rajta, sem szülőkategóriáján. Lépjen kapcsolatba a kategória tulajdonosával, ha engedélyt szeretne kérni a kategória elemekhez való csatolásához.",
-    "NoDescription": "Nincs megadva leírás.",
-    "Replaced": "A(z) „{{previous}}” kategória lecserélve erre: „{{name}}”."
+    "NoDescription": "Nincs megadva leírás."
   },
   "GroupPicker": {
     "NoMatches": "Nincs találat."

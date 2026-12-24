@@ -22,8 +22,6 @@ export interface CategoryChoice {
   id: string;
   label: string;
   capabilities: string[];
-  /** Every ancestor below the internal root, used to prevent attaching an ancestor of an attached category. */
-  ancestorIds: string[];
 }
 
 /** Every artifact can have categories. Folders have none. */
@@ -78,7 +76,6 @@ export function categoryChoices(root: CategoryNode, language: string): CategoryC
         id: child["@id"],
         label: categoryPath(own),
         capabilities: child.currentUserPermissions.capabilities,
-        ancestorIds: path.slice(1).map((c) => c["@id"]),
       });
       add(child, own);
     }

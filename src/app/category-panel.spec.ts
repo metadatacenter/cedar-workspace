@@ -59,7 +59,7 @@ async function render(resource = artifact(), request = vi.fn().mockResolvedValue
 }
 
 describe("the category panel", () => {
-  it("names each category by its path below the root and excludes ancestors of attached categories", async () => {
+  it("names each category by its path below the root and offers those not yet attached", async () => {
     const widerTree = node("root", "CEDAR", ["readCategory"], [
       node("biology", "Biology", all, [node("assay", "Assay", all)]),
       node("clinical", "Clinical", all),
@@ -72,8 +72,8 @@ describe("the category panel", () => {
     expect(f.tags()).toEqual(["Archive", "Biology / Assay"]);
     // Archive may be read and not used, so it stays on the artifact and has no Remove.
     expect(f.removals().map((b) => b.getAttribute("aria-label"))).toEqual(["Remove category Biology / Assay"]);
-    // Biology is an ancestor of attached Biology / Assay, so only Clinical is offered.
-    expect(f.panel.offered().map((c) => c.label)).toEqual(["Clinical"]);
+    // Biology is above an attached category and can still be added in its own right.
+    expect(f.panel.offered().map((c) => c.label)).toEqual(["Biology", "Clinical"]);
   });
 
   it("adds the category picked and shows what the report then says", async () => {
@@ -92,17 +92,27 @@ describe("the category panel", () => {
     expect(f.changes[0]?.notice).toBe("Category “Biology / Assay” added.");
     f.fixture.detectChanges();
     expect(f.tags()).toEqual(["Archive", "Biology / Assay"]);
-    expect(f.panel.offered().map((c) => c.label)).toEqual([]);
+    expect(f.panel.offered().map((c) => c.label)).toEqual(["Biology"]);
   });
 
-  it("offers descendants of an attached category and reports when attaching one replaces the ancestor", async () => {
+  it("adds a subcategory beside its attached category", async () => {
     const f = await render(artifact({ categories: [pathTo("Biology")] }));
     expect(f.panel.offered().map((c) => c.label)).toEqual(["Biology / Assay"]);
-    f.report.mockResolvedValue({ data: artifact({ categories: [pathTo("Biology", "Assay")] }) });
+    f.report.mockResolvedValue({ data: artifact({ categories: [pathTo("Biology"), pathTo("Biology", "Assay")] }) });
     await f.panel.add("assay");
-    expect(f.changes[0]?.notice).toBe("Replaced “Biology” with “Biology / Assay”.");
+    expect(f.changes[0]?.notice).toBe("Category “Biology / Assay” added.");
     f.fixture.detectChanges();
-    expect(f.tags()).toEqual(["Biology / Assay"]);
+    expect(f.tags()).toEqual(["Biology", "Biology / Assay"]);
+  });
+
+  it("adds a category above an attached subcategory", async () => {
+    const f = await render(artifact({ categories: [pathTo("Biology", "Assay")] }));
+    expect(f.panel.offered().map((c) => c.label)).toEqual(["Biology"]);
+    f.report.mockResolvedValue({ data: artifact({ categories: [pathTo("Biology"), pathTo("Biology", "Assay")] }) });
+    await f.panel.add("biology");
+    expect(f.changes[0]?.notice).toBe("Category “Biology” added.");
+    f.fixture.detectChanges();
+    expect(f.tags()).toEqual(["Biology", "Biology / Assay"]);
   });
 
   it("removes a category", async () => {

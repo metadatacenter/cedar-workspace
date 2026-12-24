@@ -79,7 +79,7 @@ test("removing one category leaves focus on the search, not on another category'
   await expect(panel.getByRole("combobox", { name: "Add a category", exact: true })).toBeFocused();
 });
 
-test("attaching a subcategory replaces its attached ancestor and excludes ancestors from the picker", async ({ page, api }) => {
+test("a category and its subcategory can both be added, and removing one leaves the other", async ({ page, api }) => {
   api.categoryTree = {
     "@id": "categories",
     resourceType: "category",
@@ -105,12 +105,15 @@ test("attaching a subcategory replaces its attached ancestor and excludes ancest
   await search.fill("assays");
   await expect(panel.getByRole("option")).toHaveText(["Biology / Assays"]);
   await search.press("Enter");
+  await expect(panel.getByRole("listitem")).toHaveText(["Biology", "Biology / Assays"]);
+  await expect(page.locator(".toast")).toContainText("Category “Biology / Assays” added.");
+  await panel.getByRole("button", { name: "Remove category Biology", exact: true }).click();
   await expect(panel.getByRole("listitem")).toHaveText(["Biology / Assays"]);
-  await expect(page.locator(".toast")).toContainText("Replaced “Biology” with “Biology / Assays”.");
+  // The category above an attached one is offered again.
   await search.fill("biology");
-  await expect(panel.getByRole("option")).toHaveCount(0);
-  await search.fill("clinical");
-  await expect(panel.getByRole("option")).toHaveText(["Clinical"]);
+  await expect(panel.getByRole("option")).toHaveText(["Biology"]);
+  await search.press("Enter");
+  await expect(panel.getByRole("listitem")).toHaveText(["Biology", "Biology / Assays"]);
 });
 
 test("someone who may not edit the artifact sees its categories and no control", async ({ page, api }) => {

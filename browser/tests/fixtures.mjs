@@ -347,15 +347,7 @@ export const test = base.extend({
       else if (path.includes("/templates/template")) body = item;
       else if (path.endsWith("/command/attach-categories") || path.endsWith("/command/detach-categories")) {
         const changed = request.postDataJSON().categoryIds;
-        const tree = state.categoryTree ?? categoryTree;
-        const paths = buildCategoryPaths(tree);
-        const replacedAncestors = new Set();
-        if (path.endsWith("/attach-categories")) {
-          for (const id of changed) {
-            for (const step of (paths[id] ?? []).slice(0, -1)) replacedAncestors.add(step["@id"]);
-          }
-        }
-        const kept = (state.categories ?? []).filter((id) => !changed.includes(id) && !replacedAncestors.has(id));
+        const kept = (state.categories ?? []).filter((id) => !changed.includes(id));
         state.categories = path.endsWith("/attach-categories") ? [...kept, ...changed] : kept;
         // The server answers with the artifact as it was before the change.
         body = item;

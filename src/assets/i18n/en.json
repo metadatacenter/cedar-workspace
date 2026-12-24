@@ -157,8 +157,7 @@
     "CanAttachBody": "You hold the Classifier role here (directly or through a parent category). You can attach or remove it on any artifact you have edit permission for.",
     "CannotAttachTitle": "You cannot attach this category to artifacts",
     "CannotAttachBody": "You can browse this category, but you do not have the Classifier role on it or any parent category. Contact the category owner if you want permission to attach this category to artifacts.",
-    "NoDescription": "No description provided.",
-    "Replaced": "Replaced “{{previous}}” with “{{name}}”."
+    "NoDescription": "No description provided."
   },
   "GroupPicker": {
     "NoMatches": "No matches found."
