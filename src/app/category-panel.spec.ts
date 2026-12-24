@@ -59,12 +59,21 @@ async function render(resource = artifact(), request = vi.fn().mockResolvedValue
 }
 
 describe("the category panel", () => {
-  it("names each category by its path below the root and offers only those the person may use", async () => {
-    const f = await render(artifact({ categories: [pathTo("Biology", "Assay"), pathTo("Archive")] }));
+  it("names each category by its path below the root and excludes ancestors of attached categories", async () => {
+    const widerTree = node("root", "CEDAR", ["readCategory"], [
+      node("biology", "Biology", all, [node("assay", "Assay", all)]),
+      node("clinical", "Clinical", all),
+      node("archive", "Archive", ["readCategory"]),
+    ]);
+    const f = await render(
+      artifact({ categories: [pathTo("Biology", "Assay"), pathTo("Archive")] }),
+      vi.fn().mockResolvedValue({ data: widerTree, etag: null }),
+    );
     expect(f.tags()).toEqual(["Archive", "Biology / Assay"]);
     // Archive may be read and not used, so it stays on the artifact and has no Remove.
     expect(f.removals().map((b) => b.getAttribute("aria-label"))).toEqual(["Remove category Biology / Assay"]);
-    expect(f.panel.offered().map((c) => c.label)).toEqual(["Biology"]);
+    // Biology is an ancestor of attached Biology / Assay, so only Clinical is offered.
+    expect(f.panel.offered().map((c) => c.label)).toEqual(["Clinical"]);
   });
 
   it("adds the category picked and shows what the report then says", async () => {
@@ -83,7 +92,29 @@ describe("the category panel", () => {
     expect(f.changes[0]?.notice).toBe("Category “Biology / Assay” added.");
     f.fixture.detectChanges();
     expect(f.tags()).toEqual(["Archive", "Biology / Assay"]);
-    expect(f.panel.offered().map((c) => c.label)).toEqual(["Biology"]);
+    expect(f.panel.offered().map((c) => c.label)).toEqual([]);
+  });
+
+  it("offers descendants of an attached category and reports when attaching one replaces the ancestor", async () => {
+    const f = await render(artifact({ categories: [pathTo("Biology")] }));
+    expect(f.panel.offered().map((c) => c.label)).toEqual(["Biology / Assay"]);
+    f.report.mockResolvedValue({ data: artifact({ categories: [pathTo("Biology", "Assay")] }) });
+    await f.panel.add("assay");
+    expect(f.changes[0]?.notice).toBe("Replaced “Biology” with “Biology / Assay”.");
+    f.fixture.detectChanges();
+    expect(f.tags()).toEqual(["Biology / Assay"]);
+  });
+
+  it("excludes non-attachable categories from the picker while keeping retired attached categories removable", async () => {
+    const retiredTree = node("root", "CEDAR", ["readCategory"], [
+      { ...node("biology", "Biology", ["readCategory", "detachCategory"], [node("assay", "Assay", all)]), attachable: false },
+    ]);
+    const f = await render(
+      artifact({ categories: [pathTo("Biology")] }),
+      vi.fn().mockResolvedValue({ data: retiredTree, etag: null }),
+    );
+    expect(f.panel.offered().map((c) => c.label)).toEqual(["Biology / Assay"]);
+    expect(f.removals().map((b) => b.getAttribute("aria-label"))).toEqual(["Remove category Biology"]);
   });
 
   it("removes a category", async () => {

@@ -13,7 +13,7 @@ import {
   untracked,
 } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
-import { CategoryNode, findCategory } from "./category";
+import { CategoryNode, findCategory, isAttachable } from "./category";
 import { I18n } from "./i18n";
 import { Icon } from "./icon";
 
@@ -26,12 +26,14 @@ interface Row {
   parent: string;
   expandable: boolean;
   expanded: boolean;
+  grouping: boolean;
 }
 
 /**
- * The category tree. It is one Tab stop, and the arrow keys move through it as WAI-ARIA describes:
- * Up and Down between the rows, Right to open a category or enter it, and Left to close it or go to
- * its parent. While a search is typed it holds the categories that match and the ones above them.
+ * The independent category hierarchies beneath the internal root. It is one Tab stop, and the
+ * arrow keys move through it as WAI-ARIA describes: Up and Down between the rows, Right to open
+ * a category or enter it, and Left to close it or go to its parent. While a search is typed it
+ * holds the categories that match and the ones above them.
  */
 @Component({
   selector: "cedar-category-tree",
@@ -49,6 +51,7 @@ interface Row {
         @for (row of rows(); track row.id) {
           <div
             role="treeitem"
+            [class.is-root-entry]="row.level === 1"
             [attr.data-category]="row.id"
             [attr.aria-level]="row.level"
             [attr.aria-posinset]="row.position"
@@ -64,11 +67,16 @@ interface Row {
               }
             </span>
             <span class="name">{{ row.name }}</span>
+            @if (row.grouping) {
+              <span class="group-badge">{{ "Categories.GroupBadge" | translate }}</span>
+            }
           </div>
         }
       </div>
-    } @else {
+    } @else if (query().trim()) {
       <p>{{ "Categories.NoMatches" | translate }}</p>
+    } @else {
+      <p>{{ "Categories.Empty" | translate }}</p>
     }
   `,
   styleUrl: "./category-tree.scss",
@@ -87,7 +95,7 @@ export class CategoryTree {
   constructor() {
     // The categories above the selected one are opened, so that it is always in the tree.
     effect(() => {
-      const above = findCategory(this.root(), this.selected())?.path.slice(0, -1) ?? [];
+      const above = findCategory(this.root(), this.selected())?.path.slice(1, -1) ?? [];
       untracked(() => this.open.update((open) => new Set([...open, ...above.map((c) => c["@id"])])));
     });
   }
@@ -100,12 +108,14 @@ export class CategoryTree {
     const shown = new Set<string>();
     if (query) {
       const holds = (node: CategoryNode): boolean => {
-        let found = node !== root && node["schema:name"].toLocaleLowerCase(this.i18n.language).includes(query);
+        let found = node["schema:name"].toLocaleLowerCase(this.i18n.language).includes(query);
         for (const child of node.children) if (holds(child)) found = true;
         if (found) shown.add(node["@id"]);
         return found;
       };
-      if (!holds(root)) return [];
+      let any = false;
+      for (const top of root.children) if (holds(top)) any = true;
+      if (!any) return [];
     }
     const rows: Row[] = [];
     const add = (siblings: CategoryNode[], level: number, parent: string) => {
@@ -115,19 +125,22 @@ export class CategoryTree {
       visible.forEach((node, index) => {
         const id = node["@id"];
         const expandable = query ? node.children.some((c) => shown.has(c["@id"])) : node.children.length > 0;
-        const expanded = expandable && (node === root || !!query || this.open().has(id));
+        const expanded = expandable && (!!query || this.open().has(id));
         rows.push({
-          id, level, parent, expanded,
-          name: node === root ? this.i18n.t("Categories.All") : node["schema:name"],
+          id,
+          level,
+          parent,
+          expanded,
+          name: node["schema:name"],
           position: index + 1,
           siblings: visible.length,
-          // The root holds the whole tree and does not close.
-          expandable: expandable && node !== root,
+          expandable,
+          grouping: !isAttachable(node),
         });
         if (expanded) add(node.children, level + 1, id);
       });
     };
-    add([root], 1, "");
+    add(root.children, 1, "");
     return rows;
   });
   /** The row Tab reaches: the one last moved to, or else the selected one, or else the first. */
@@ -186,7 +199,7 @@ export class CategoryTree {
         break;
       case "ArrowLeft":
         if (row.expandable && row.expanded && !this.query().trim()) this.toggle(row);
-        else focus(rows.find((other) => other.id === row.parent));
+        else if (row.parent) focus(rows.find((other) => other.id === row.parent));
         break;
       case "Enter":
       case " ": this.choose(row); break;

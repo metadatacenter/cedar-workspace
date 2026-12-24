@@ -1,8 +1,5 @@
 import { TestBed } from "@angular/core/testing";
-import { TranslateService } from "@ngx-translate/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Backend } from "./backend.service";
-import type { CategoryNode } from "./category";
 import { ListingFilters, emptyFilters } from "./listing-filters";
 import { ResourceFilters } from "./resource-filters";
 import { host } from "../testing/host";
@@ -11,7 +8,7 @@ import { instance } from "../testing/instance";
 describe("Workspace filter popover", () => {
   afterEach(() => vi.useRealTimers());
 
-  for (const kind of ["type", "date", "category"] as const)
+  for (const kind of ["type", "date"] as const)
     it(`fits and focuses the ${kind} popover when it is drawn, without a timer`, async () => {
       const fixture = TestBed.createComponent(ResourceFilters);
       fixture.componentRef.setInput("value", emptyFilters());
@@ -105,217 +102,23 @@ describe("Workspace filter popover", () => {
   });
 });
 
-const node = (id: string, name: string, children: CategoryNode[] = []): CategoryNode => ({
-  "@id": id,
-  "schema:name": name,
-  currentUserPermissions: { capabilities: ["readCategory"] },
-  children,
-});
-const tree = () => node("root", "CEDAR", [node("biology", "Biology", [node("assay", "Assay")]), node("archive", "Archive")]);
-
-describe("the category filter", () => {
-  async function render(value: ListingFilters, request = vi.fn().mockResolvedValue({ data: tree(), etag: null })) {
-    TestBed.configureTestingModule({ providers: [{ provide: Backend, useValue: { request } }] });
-    const fixture = TestBed.createComponent(ResourceFilters);
-    fixture.componentRef.setInput("value", value);
-    const changes: ListingFilters[] = [];
-    fixture.componentInstance.filtersChange.subscribe((change) => changes.push(change));
-    await fixture.whenStable();
-    return { fixture, el: host(fixture), filters: fixture.componentInstance, request, changes };
-  }
-
-  it("reads the categories only when one is chosen or the filter is opened", async () => {
-    const f = await render({ types: ["field"], modified: "week" });
-    expect(f.request).not.toHaveBeenCalled();
-    f.filters.toggle("type");
-    expect(f.request).not.toHaveBeenCalled();
-    f.filters.toggle("category");
-    expect(f.request).toHaveBeenCalledOnce();
-  });
-
-  it("names a category from the address by its path", async () => {
-    const f = await render({ types: [], category: "assay" });
-    expect(f.filters.categoryLabel()).toBe("Biology / Assay");
-  });
-
-  it("is renamed when the translations change", async () => {
-    const f = await render(emptyFilters());
-    expect(f.filters.categoryLabel()).toBe("Category");
-    TestBed.inject(TranslateService).setTranslation("en", { Filters: { Category: "Subject" } }, true);
-    expect(f.filters.categoryLabel()).toBe("Subject");
-  });
-
-  it("says that a category which is gone is unknown", async () => {
-    const f = await render({ types: [], category: "deleted" });
-    expect(f.request).toHaveBeenCalledOnce();
-    expect(f.filters.categoryLabel()).toBe("Unknown category");
-  });
-
-  it("keeps the other filters when a category is applied, and when it is cleared", async () => {
-    const others: ListingFilters = { types: ["field"], modified: "week" };
-    const f = await render(others);
-    f.filters.toggle("category");
-    await f.fixture.whenStable();
-    f.filters.selectCategory("biology");
-    f.filters.apply();
-    expect(f.changes.at(-1)).toMatchObject({ ...others, category: "biology" });
-    f.fixture.componentRef.setInput("value", { ...others, category: "biology" });
-    f.filters.clear("category");
-    expect(f.changes.at(-1)).toEqual({ ...others, category: undefined });
-  });
-
-  it("keeps the category when the type or the date is cleared, and drops it with them all", async () => {
-    const f = await render({ types: ["field"], modified: "custom", after: "2026-01-01", category: "biology" });
-    f.filters.clear("date");
-    expect(f.changes.at(-1)).toEqual({ types: ["field"], category: "biology" });
-    f.filters.clear("type");
-    expect(f.changes.at(-1)).toMatchObject({ types: [], modified: "custom", category: "biology" });
-    f.filters.clear();
-    expect(f.changes.at(-1)).toEqual({ types: [] });
-  });
-
-  it("asks for no category when the whole tree is chosen", async () => {
-    const f = await render({ types: [], category: "biology" });
-    f.filters.toggle("category");
-    await f.fixture.whenStable();
-    f.filters.selectCategory("root");
-    f.filters.apply();
-    expect(f.changes.at(-1)?.category).toBeUndefined();
-  });
-
-  it.each([
-    ["refused", vi.fn().mockRejectedValue(new Error("Not now"))],
-    ["malformed", vi.fn().mockResolvedValue({ data: { "@id": "root" }, etag: null })],
-  ])("offers to read %s categories again and focuses the search", async (_, request) => {
-    const f = await render(emptyFilters(), request);
-    f.filters.toggle("category");
-    await f.fixture.whenStable();
-    expect(f.el.querySelector('[role="alert"]')?.textContent).toBeTruthy();
-    request.mockResolvedValue({ data: tree(), etag: null });
-    document.body.append(f.el);
-    const retry = instance(f.el.querySelector(".category-body button"), HTMLButtonElement, "retry");
-    retry.click();
-    await f.fixture.whenStable();
-    expect(f.el.querySelector('[role="alert"]')).toBeNull();
-    expect(f.el.querySelectorAll('[role="treeitem"]')).toHaveLength(3);
-    expect(document.activeElement).toBe(f.el.querySelector(".category-search input"));
-  });
-
-  /** A read of the categories that the test answers, as many times as the filter asks. */
-  function heldReads() {
-    const reads: { answer: (data: unknown) => void; refuse: (error: unknown) => void; signal: AbortSignal }[] = [];
-    const request = vi.fn(
-      (...[, , , , signal]: [string, string, undefined, undefined, AbortSignal]) =>
-        new Promise<{ data: unknown; etag: null }>((resolve, reject) =>
-          reads.push({ answer: (data) => resolve({ data, etag: null }), refuse: reject, signal }),
-        ),
-    );
-    return { reads, request };
-  }
-
-  it("says nothing of a category until the read that would place it is answered", async () => {
-    const { reads, request } = heldReads();
-    const f = await render({ types: [], category: "assay" }, request);
-    expect(request.mock.calls[0]?.slice(0, 4)).toEqual(["/categories/tree", "GET", undefined, undefined]);
-    expect(f.filters.categoryLabel()).toBe("Category");
-    reads[0]?.answer(node("root", "CEDAR"));
-    await f.fixture.whenStable();
-    expect(f.filters.categoryLabel()).toBe("Unknown category");
-    f.filters.toggle("category");
-    expect(f.filters.categoryLabel()).toBe("Category");
-    reads[1]?.answer(tree());
-    await f.fixture.whenStable();
-    expect(f.filters.categoryLabel()).toBe("Biology / Assay");
-  });
-
-  it("is called Category when none is chosen", async () => {
-    const f = await render(emptyFilters());
-    f.filters.toggle("category");
-    await f.fixture.whenStable();
-    expect(f.filters.categoryLabel()).toBe("Category");
-  });
-
-  it("is called Category when the read that would place the chosen one is refused", async () => {
-    const f = await render({ types: [], category: "assay" }, vi.fn().mockRejectedValue(new Error("Not now")));
-    expect(f.filters.categoryLabel()).toBe("Category");
-    expect(f.filters.categoryError()).toBe("Not now");
-    expect(f.filters.readingCategories()).toBe(false);
-  });
-
-  it("names the whole tree when the address names its root", async () => {
-    const f = await render({ types: [], category: "root" });
-    expect(f.filters.categoryLabel()).toBe("All categories");
-  });
-
-  it("uses the last read asked for, whatever an earlier one answers", async () => {
-    const { reads, request } = heldReads();
-    const f = await render(emptyFilters(), request);
-    f.filters.toggle("category");
-    f.filters.close();
-    f.filters.toggle("category");
-    expect(reads.map(({ signal }) => signal.aborted)).toEqual([true, false]);
-    reads[0]?.answer(node("root", "Older"));
-    await f.fixture.whenStable();
-    expect(f.filters.categories()).toBeNull();
-    expect(f.filters.readingCategories()).toBe(true);
-    reads[1]?.answer(tree());
-    await f.fixture.whenStable();
-    expect(f.filters.categories()?.["schema:name"]).toBe("CEDAR");
-    expect(f.filters.readingCategories()).toBe(false);
-  });
-
-  it("does not report the failure of a read that another replaced", async () => {
-    const { reads, request } = heldReads();
-    const f = await render(emptyFilters(), request);
-    f.filters.toggle("category");
-    f.filters.close();
-    f.filters.toggle("category");
-    reads[0]?.refuse(new Error("Older"));
-    await f.fixture.whenStable();
-    expect(f.filters.categoryError()).toBe("");
-    expect(f.filters.readingCategories()).toBe(true);
-  });
-
-  it("ends its read when the filters leave the page", async () => {
-    const { reads, request } = heldReads();
-    const f = await render(emptyFilters(), request);
-    f.filters.toggle("category");
-    f.fixture.destroy();
-    expect(reads[0]?.signal.aborted).toBe(true);
-  });
-
-  it("opens on every category, whatever was searched for before", async () => {
-    const f = await render(emptyFilters());
-    f.filters.toggle("category");
-    f.filters.categoryQuery.set("assay");
-    f.filters.close();
-    f.filters.toggle("category");
-    expect(f.filters.categoryQuery()).toBe("");
-  });
-});
-
-describe("the three filters together", () => {
+describe("the two filters together", () => {
   const applied: ListingFilters = {
-    types: ["field"], modified: "custom", after: "2026-01-01", before: "2026-02-01", category: "biology",
+    types: ["field"], modified: "custom", after: "2026-01-01", before: "2026-02-01",
   };
   const changed: ListingFilters = {
-    types: ["template"], modified: "custom", after: "2026-03-01", before: "2026-04-01", category: "archive",
+    types: ["template"], modified: "custom", after: "2026-03-01", before: "2026-04-01",
   };
-  const kinds = ["type", "date", "category"] as const;
+  const kinds = ["type", "date"] as const;
   const only = {
     type: { ...applied, types: changed.types },
     date: { ...applied, after: changed.after, before: changed.before },
-    category: { ...applied, category: changed.category },
   };
   const without = {
     type: { ...applied, types: [] },
     date: { ...applied, modified: undefined, after: undefined, before: undefined },
-    category: { ...applied, category: undefined },
   };
   async function render(value = applied) {
-    TestBed.configureTestingModule({
-      providers: [{ provide: Backend, useValue: { request: vi.fn().mockResolvedValue({ data: tree(), etag: null }) } }],
-    });
     const fixture = TestBed.createComponent(ResourceFilters);
     fixture.componentRef.setInput("value", value);
     const changes: ListingFilters[] = [];
@@ -325,7 +128,7 @@ describe("the three filters together", () => {
     return { fixture, filters: fixture.componentInstance, changes, chips };
   }
 
-  it.each(kinds)("applies the %s filter and leaves the others as they are", async (kind) => {
+  it.each(kinds)("applies the %s filter and leaves the other as it is", async (kind) => {
     const f = await render();
     f.filters.toggle(kind);
     f.filters.draft.set(changed);
@@ -366,14 +169,14 @@ describe("the three filters together", () => {
     const elsewhere = document.body.appendChild(document.createElement("button"));
     try {
       elsewhere.focus();
-      f.filters.clear("category");
+      f.filters.clear("type");
       expect(document.activeElement).toBe(elsewhere);
     } finally {
       elsewhere.remove();
     }
   });
 
-  it("refuses a range that ends before it starts, and lets the other filters apply beside one", async () => {
+  it("refuses a range that ends before it starts, and lets the other filter apply beside one", async () => {
     const f = await render();
     const backwards = { ...changed, after: "2026-04-01", before: "2026-03-01" };
     f.filters.toggle("date");
@@ -381,10 +184,10 @@ describe("the three filters together", () => {
     f.filters.apply();
     expect(f.changes).toEqual([]);
     expect(f.filters.open()).toBe("date");
-    f.filters.toggle("category");
+    f.filters.toggle("type");
     f.filters.draft.set(backwards);
     f.filters.apply();
-    expect(f.changes).toEqual([only.category]);
+    expect(f.changes).toEqual([only.type]);
   });
 
   it.each([

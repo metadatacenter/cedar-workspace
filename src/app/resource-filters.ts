@@ -1,24 +1,18 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   ElementRef,
   HostListener,
   Injector,
   afterNextRender,
   computed,
-  effect,
   inject,
   input,
   output,
   signal,
-  untracked,
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
-import { Backend } from "./backend.service";
-import { CategoryNode, categoryPath, findCategory, validCategoryTree } from "./category";
-import { CategoryTree } from "./category-tree";
 import { FilterChip } from "./filter-chip";
 import {
   ListingFilters,
@@ -31,13 +25,11 @@ import {
 import { Icon } from "./icon";
 import { I18n } from "./i18n";
 import { focusLeaves } from "./menu-focus";
-import { OperationCoordinator } from "./operation-coordinator";
 import { resourceIcon } from "./resource";
-import { ServerLanguage } from "./server-text";
 
-type FilterKind = "type" | "date" | "category";
+type FilterKind = "type" | "date";
 /** The filters, in the order their chips stand. */
-const filterKinds: FilterKind[] = ["type", "date", "category"];
+const filterKinds: FilterKind[] = ["type", "date"];
 const withoutDates = (filters: ListingFilters): ListingFilters => ({
   ...filters,
   modified: undefined,
@@ -48,7 +40,7 @@ const withoutDates = (filters: ListingFilters): ListingFilters => ({
 @Component({
   selector: "cedar-resource-filters",
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CategoryTree, FormsModule, FilterChip, Icon, ServerLanguage, TranslatePipe],
+  imports: [FormsModule, FilterChip, Icon, TranslatePipe],
   templateUrl: "./resource-filters.html",
   styleUrl: "./resource-filters.scss",
 })
@@ -66,48 +58,7 @@ export class ResourceFilters {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly i18n = inject(I18n);
-  private readonly api = inject(Backend);
-  /** The category tree, once it is read. Until then nothing says which category an address names. */
-  readonly categories = signal<CategoryNode | null>(null);
-  readonly categoryQuery = signal("");
-  readonly categoryError = signal("");
-  readonly readingCategories = signal(false);
-  private readonly state = new OperationCoordinator<"categories">();
   private trigger?: HTMLElement;
-  constructor() {
-    inject(DestroyRef).onDestroy(() => this.state.dispose());
-    // An address carries a category's identifier alone, so the tree is read to name it.
-    effect(() => {
-      const category = this.value().category;
-      untracked(() => {
-        if (category && !this.placed(category)) void this.readCategories();
-      });
-    });
-  }
-  private placed(category: string) {
-    const root = this.categories();
-    return root ? findCategory(root, category) : undefined;
-  }
-  /** Read the category tree. One already read stays in use until the new one arrives. */
-  async readCategories() {
-    const operation = this.state.begin("categories");
-    this.readingCategories.set(true);
-    this.categoryError.set("");
-    try {
-      const { data } = await this.api.request<unknown>(
-        "/categories/tree", "GET", undefined, undefined, operation.signal,
-      );
-      if (!operation.current()) return;
-      if (!validCategoryTree(data)) throw new Error(this.i18n.t("Categories.InvalidTree"));
-      this.categories.set(data);
-      operation.finish();
-    } catch (e) {
-      operation.fail(e);
-      if (operation.current()) this.categoryError.set(e instanceof Error ? e.message : String(e));
-    } finally {
-      if (operation.current()) this.readingCategories.set(false);
-    }
-  }
   private dateFormatter?: { key: string; format: Intl.DateTimeFormat };
   private formatDate(value: string): string {
     const locale = this.i18n.locale("en-GB");
@@ -153,11 +104,6 @@ export class ResourceFilters {
     }
     return this.presetsCache.list;
   }
-  /** Reading again removes the button that asked for it, so focus goes to the search. */
-  retryCategories() {
-    this.host.nativeElement.querySelector<HTMLElement>(".category-search input")?.focus();
-    void this.readCategories();
-  }
   private readonly typeLabelValue = computed<string>(() => {
     this.i18n.version();
     return (
@@ -185,18 +131,6 @@ export class ResourceFilters {
       : v.before
         ? this.i18n.t("Filters.Through", { date: this.formatDate(v.before) })
         : this.i18n.t("Common.LastModified");
-  });
-  /**
-   * The chosen category's path, which tells it from its namesakes. An address can name a category
-   * that is gone, whose listing is empty.
-   */
-  readonly categoryLabel = computed<string>(() => {
-    this.i18n.version();
-    const { category } = this.value();
-    const placed = category ? this.placed(category) : undefined;
-    if (placed) return categoryPath(placed.path) || this.i18n.t("Categories.All");
-    const known = this.categories() !== null && !this.readingCategories();
-    return this.i18n.t(category && known ? "Filters.UnknownCategory" : "Filters.Category");
   });
   private readonly rangeErrorValue = computed<string>(() => {
     this.i18n.version();
@@ -231,10 +165,6 @@ export class ResourceFilters {
     const value = this.value();
     this.draft.set({ ...value, types: [...value.types], ...dateBounds(value) });
     this.open.set(kind);
-    if (kind === "category") {
-      this.categoryQuery.set("");
-      void this.readCategories();
-    }
     // The popover is in the page only once Angular has drawn it; a timer can fire before that,
     // leaving the popover at its fallback height and unfocused.
     afterNextRender(
@@ -283,13 +213,6 @@ export class ResourceFilters {
             .map((t) => t.value),
     }));
   }
-  /** The tree's root stands for every category, so choosing it asks for none. */
-  selectCategory(id: string) {
-    this.draft.update((v) => ({
-      ...v,
-      category: id === this.categories()?.["@id"] ? undefined : id,
-    }));
-  }
   preset(modified: DatePreset) {
     this.draft.update((v) => ({
       ...v,
@@ -310,8 +233,6 @@ export class ResourceFilters {
     this.filtersChange.emit(
       this.open() === "type"
         ? { ...this.value(), types: draft.types }
-        : this.open() === "category"
-        ? { ...this.value(), category: draft.category }
         : {
             ...this.value(),
             modified: draft.after || draft.before ? draft.modified : undefined,
@@ -323,11 +244,7 @@ export class ResourceFilters {
   }
   clearDraft() {
     this.draft.update((v) =>
-      this.open() === "type"
-        ? { ...v, types: [] }
-        : this.open() === "category"
-          ? { ...v, category: undefined }
-          : withoutDates(v),
+      this.open() === "type" ? { ...v, types: [] } : withoutDates(v),
     );
   }
   clear(kind?: FilterKind) {
@@ -343,9 +260,7 @@ export class ResourceFilters {
         ? { ...this.value(), types: [] }
         : kind === "date"
           ? withoutDates(this.value())
-          : kind === "category"
-            ? { ...this.value(), category: undefined }
-            : emptyFilters(),
+          : emptyFilters(),
     );
     this.close(false);
   }

@@ -53,23 +53,6 @@ describe("Workspace filters", () => {
     );
     expect(query.get("resource_types")).toBe("field,value-constraint");
   });
-  it("carries a category in the address and asks the listing for it", () => {
-    const category = "https://repo.example/categories/1";
-    const filters = filtersFromParams(new URLSearchParams({ category, resource_types: "field" }));
-    expect(filters.category).toBe(category);
-    expect(filterQuery(filters)).toMatchObject({ category, resource_types: "field", offset: null });
-    const query = new URLSearchParams();
-    applyListingFilters(query, new URLSearchParams({ category }));
-    expect(Object.fromEntries(query)).toEqual({ category_id: category });
-  });
-  it.each([{}, { category: "" }])("asks for no category when the address names none: %o", (address) => {
-    const filters = filtersFromParams(new URLSearchParams(address as Record<string, string>));
-    expect(filters.category).toBeUndefined();
-    expect(filterQuery(filters)["category"]).toBeNull();
-    const query = new URLSearchParams();
-    applyListingFilters(query, new URLSearchParams(address as Record<string, string>));
-    expect(query.has("category_id")).toBe(false);
-  });
   it("serializes inclusive calendar dates to an exclusive next local midnight", () => {
     const params = new URLSearchParams({
       resource_types: "template,field",
@@ -145,7 +128,6 @@ describe("Workspace filters", () => {
       modified: "week",
       after: null,
       before: null,
-      category: null,
       offset: null,
     });
   });
@@ -182,7 +164,6 @@ describe("Workspace filter values", () => {
       modified: "custom",
       after: "2026-01-01",
       before: "2026-01-31",
-      category: null,
       offset: null,
     });
     expect(filterQuery({ types: [], modified: "week", after: "2026-01-01", before: "2026-01-31" })).toEqual({
@@ -190,7 +171,6 @@ describe("Workspace filter values", () => {
       modified: "week",
       after: null,
       before: null,
-      category: null,
       offset: null,
     });
     expect(filterQuery({ types: [], modified: "custom" })).toMatchObject({ after: null, before: null });

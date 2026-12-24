@@ -313,11 +313,11 @@ for (const width of [900, 768, 375]) test(`the view switch stays beside the filt
   const information = page.locator('[aria-controls="workspace-information"]');
   if (await information.getAttribute('aria-expanded') === 'true') await information.click();
   await expect(information).toHaveAttribute('aria-expanded', 'false');
-  if (width === 900) {
+  if (width >= 768) {
     expect(Math.abs(await middle(list) - await middle(filter))).toBeLessThanOrEqual(1);
     expect(Math.abs(await middle(remove) - await middle(filter))).toBeLessThanOrEqual(1);
   } else {
-    // At 768 and 375 the filters fill the rows above, so Delete and the switch share the next one.
+    // At 375 the filters fill the rows above, so Delete and the switch share the next one.
     expect(await middle(list) - await middle(filter)).toBeGreaterThan(20);
     expect(Math.abs(await middle(remove) - await middle(list))).toBeLessThanOrEqual(1);
   }

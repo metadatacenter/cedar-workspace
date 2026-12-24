@@ -207,20 +207,6 @@ const states = {
       page.getByRole("dialog", { name: "Filter by last modified" }),
     ).toBeVisible();
   },
-  "category filter": async (page) => {
-    await dashboard(page);
-    await page
-      .locator("cedar-filter-chip")
-      .nth(2)
-      .getByRole("button")
-      .first()
-      .click();
-    await expect(
-      page
-        .getByRole("dialog", { name: "Filter by category" })
-        .getByRole("treeitem"),
-    ).toHaveCount(3);
-  },
   "resource menu": async (page) => {
     await dashboard(page);
     await page
@@ -536,7 +522,7 @@ const typeFilterStates = [
   "focused checkbox",
   "narrow type filter",
 ];
-const filters = [...typeFilterStates, "date filter", "category filter"];
+const filters = [...typeFilterStates, "date filter"];
 const newMenu = "The open New menu";
 const datePopover = "The open date filter";
 /**
@@ -723,7 +709,6 @@ const settled = [
   // A popup button that names its popup.
   popupButton("Type", "type", typeFilterStates),
   popupButton("Last modified", "date", ["date filter"]),
-  popupButton("Category", "category", ["category filter"]),
 ];
 
 /** Fail on any undecided result `state` leaves that the settled list does not name, and measure the rest. */

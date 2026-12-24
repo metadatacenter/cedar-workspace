@@ -39,14 +39,6 @@
   </button>
 </form>
 }
-<div class="role-help" role="group" [attr.aria-label]="'Permissions.RoleDescriptions' | translate">
-  @for(help of roleHelp; track help.role){
-  <span><strong>{{roleName(help.role)}}</strong> {{help.key | translate}}</span>
-  }
-</div>
-@if(canManage()){
-<p>{{'Categories.Access.Everyone' | translate}}</p>
-}
 <div class="access-list" role="table" [attr.aria-label]="'Categories.Access.Label' | translate">
   <div class="access-row access-header" role="row">
     <span class="principal-cell" role="columnheader"
@@ -65,7 +57,7 @@
       ><span class="principal-name">{{principalName(p.owner)}}</span>
     </div>
     <span class="type-cell" role="cell">{{'Common.User' | translate}}</span>
-    <span class="role-cell" role="cell" [attr.aria-label]="'Permissions.OwnershipSeparate' | translate"></span>
+    <span class="role-cell owner-role" role="cell">{{'Categories.Access.CategoryOwner' | translate}}</span>
     <span
       class="owner-cell"
       role="cell"
@@ -93,16 +85,19 @@
     </div>
     <span class="type-cell" role="cell">{{(row.isGroup ? 'Common.Group' : 'Common.User') | translate}}</span>
     <span class="role-cell" role="cell">
+      @if(canManage()){
       <select
-        [class.readonly-role]="!canManage()"
         (change)="changeRole(row.grant, $any($event.target).value); $any($event.target).value = row.grant.role"
-        [disabled]="!canManage() || busy() || stale()"
+        [disabled]="busy() || stale()"
         [attr.aria-label]="row.roleAria"
       >
         @for(role of row.roles; track role){
         <option [value]="role" [selected]="row.grant.role === role">{{roleName(role)}}</option>
         }
       </select>
+      } @else {
+      <span class="readonly-role-text">{{roleName(row.grant.role)}}</span>
+      }
     </span>
     <span
       class="owner-cell"
@@ -149,6 +144,14 @@
   </div>
   }
 </div>
+<div class="role-help" role="group" [attr.aria-label]="'Permissions.RoleDescriptions' | translate">
+  @for(help of roleHelp; track help.role){
+  <span><strong>{{roleName(help.role)}}</strong> {{help.key | translate}}</span>
+  }
+</div>
+@if(canManage()){
+<p>{{'Categories.Access.Everyone' | translate}}</p>
+}
 <span hidden id="category-owner-help">{{'Categories.Access.OwnerHelp' | translate}}</span
 ><span hidden id="category-group-owner-help">{{'Categories.Access.GroupCannotOwn' | translate}}</span>
 }

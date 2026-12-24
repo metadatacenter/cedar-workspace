@@ -251,18 +251,6 @@ describe("Workspace listing preferences", () => {
     expect(host.filters.types).toEqual([]);
     expect(host.grid()).toBe(true);
   });
-  it("passes the category on to a link inside the Workspace, and leaves it out of the profile", async () => {
-    const category = "https://repo.example.org/categories/biology";
-    const host = await open("/?sort=name&category=" + encodeURIComponent(category));
-    expect(host.navigationQuery()).toEqual({ sort: "name", category });
-    expect(host.navigationQuery({ folderId: "f" })).toEqual({ sort: "name", category, folderId: "f" });
-    host.setFoldersFirst(true);
-    await vi.waitFor(() =>
-      expect(api.request).toHaveBeenCalledWith("/users/me", "PATCH", {
-        "uiPreferences.workspace": { ...defaultPreferences(), foldersFirst: true },
-      }),
-    );
-  });
   it("passes every preference on to a link inside the Workspace, and saves each one chosen", async () => {
     const host = await open("/?resource_types=template&modified=week&version=latest&view=list");
     expect(host.navigationQuery({ folderId: "f" })).toEqual({

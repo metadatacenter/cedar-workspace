@@ -101,7 +101,7 @@ describe("the categories page", () => {
     await host.save();
     expect(sent()).toEqual([[
       "/categories/biology", "PATCH",
-      { "schema:name": "Life sciences", "schema:description": "Living things" }, '"1"',
+      { "schema:name": "Life sciences", "schema:description": "Living things", attachable: true }, '"1"',
     ]]);
     expect([host.name(), host.dirty(), host.error()]).toEqual(["Life sciences", false, ""]);
     host.name.set("Life");
@@ -205,6 +205,59 @@ describe("the categories page", () => {
     await host.save();
     expect(sent()).toEqual([]);
     expect(host.stale()).toBe(true);
+  });
+
+  it("toggles attachable and reports the matching access state", async () => {
+    const { host, sent, state } = await page();
+    expect(host.accessState()).toBe("can-attach");
+    host.attachable.set(false);
+    expect(host.dirty()).toBe(true);
+    state.answer = (_path, method) => {
+      if (method !== "PATCH") return undefined;
+      defined(findCategory(state.root, "biology")).node.attachable = false;
+      state.etag = '"2"';
+      return {};
+    };
+    await host.save();
+    expect(sent()).toEqual([[
+      "/categories/biology", "PATCH",
+      { "schema:name": "Biology", "schema:description": "", attachable: false }, '"1"',
+    ]]);
+    expect(host.accessState()).toBe("grouping");
+    await host.select("archive");
+    expect(host.accessState()).toBe("cannot-attach");
+  });
+
+  it("does not create a top-level root when the user lacks createChildCategory on the anchor root", async () => {
+    const restricted = await page();
+    expect(restricted.host.canCreateRoot()).toBe(false);
+    restricted.host.newRootName.set("CDE");
+    await restricted.host.createRoot();
+    expect(restricted.sent()).toEqual([]);
+  });
+
+  it("creates a top-level root category when allowed on the anchor root", async () => {
+    const adminRoot = node("root", "CEDAR", ["readCategory", "createChildCategory"], [
+      node("biology", "Biology", manager),
+    ]);
+    const admin = await page(server(adminRoot), "");
+    expect(admin.host.canCreateRoot()).toBe(true);
+    admin.host.toggleNewRoot();
+    expect(admin.host.newRootOpen()).toBe(true);
+    admin.host.newRootName.set("  CDE ");
+    admin.host.newRootDescription.set("Common Data Elements");
+    admin.host.newRootAttachable.set(false);
+    admin.state.answer = (_path, method) => {
+      if (method !== "POST") return undefined;
+      admin.state.root.children.push({ ...node("cde", "CDE", manager), "schema:description": "Common Data Elements", attachable: false });
+      return { "@id": "cde" };
+    };
+    await admin.host.createRoot();
+    expect(admin.sent()[0]?.slice(0, 3)).toEqual([
+      "/categories", "POST",
+      { "schema:name": "CDE", "schema:description": "Common Data Elements", parentCategoryId: "root", attachable: false },
+    ]);
+    expect([admin.host.selectedId(), admin.host.newRootOpen(), admin.host.accessState()]).toEqual(["cde", false, "grouping"]);
   });
 });
 
@@ -326,8 +379,15 @@ describe("a category's people and groups", () => {
     const from = server();
     from.state.permissions.groupPermissions = [{ group: { "@id": "team" }, role: "editor" }];
     const { host, sent, fixture } = await access(from, ["readCategory", "attachCategory"]);
-    expect(rendered(fixture).querySelector(".add-controls")).toBeNull();
-    expect(rendered(fixture).querySelectorAll(".access-row button")).toHaveLength(0);
+    const el = rendered(fixture);
+    expect(el.querySelector(".add-controls")).toBeNull();
+    expect(el.querySelectorAll(".access-row button")).toHaveLength(0);
+    expect(el.querySelectorAll(".access-row select")).toHaveLength(0);
+    expect(el.querySelector(".owner-role")?.textContent?.trim()).toBe("Category owner");
+    expect(el.querySelector(".readonly-role-text")?.textContent?.trim()).toBe("Editor");
+    const table = defined(el.querySelector('[role="table"]'));
+    const help = defined(el.querySelector(".role-help"));
+    expect(table.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const grant = defined(host.grants()[0]);
     await host.changeRole(grant, "manager");
     await host.remove(grant);

@@ -44,3 +44,10 @@ select.readonly-role:disabled {
 @media (max-width: 600px) {
   @include access-list.narrow;
 }
+
+.owner-role {
+  color: var(--cedar-text-muted);
+}
+.readonly-role-text {
+  color: var(--cedar-text-primary);
+}

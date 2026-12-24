@@ -78,8 +78,13 @@ export class CategoryPanel {
     () => this.editable() && this.choices() !== null && !this.usable().length,
   );
   readonly offered = computed(() => {
-    const tagged = new Set(this.tags().map((tag) => tag.id));
-    return this.usable().filter((choice) => !tagged.has(choice.id));
+    const choicesById = new Map((this.choices() ?? []).map((choice) => [choice.id, choice]));
+    const blocked = new Set<string>();
+    for (const tag of this.tags()) {
+      blocked.add(tag.id);
+      for (const ancestorId of choicesById.get(tag.id)?.ancestorIds ?? []) blocked.add(ancestorId);
+    }
+    return this.usable().filter((choice) => !blocked.has(choice.id));
   });
 
   constructor() {
@@ -146,6 +151,7 @@ export class CategoryPanel {
   private async change(command: "attach" | "detach", id: string, label: string | undefined) {
     if (label === undefined || this.busy() || this.stale() || !this.editable()) return;
     const resource = this.resource();
+    const beforeTags = this.tags();
     const focused = document.activeElement;
     const operation = this.state.begin("write");
     this.busy.set(true);
@@ -159,9 +165,18 @@ export class CategoryPanel {
       // The reply describes the artifact as it was before the change, so its report is read again.
       const categories = await this.readCategories(resource, operation.signal);
       if (!operation.current()) return;
+      const afterIds = new Set(categories.map((path) => path.at(-1)?.["@id"]).filter((x): x is string => !!x));
+      const replaced = command === "attach" ? beforeTags.filter((tag) => !afterIds.has(tag.id)) : [];
+      const notice =
+        replaced.length > 0
+          ? this.i18n.t("Categories.Replaced", {
+              previous: replaced.map((tag) => tag.label).join(", "),
+              name: label,
+            })
+          : this.i18n.t(command === "attach" ? "Categories.Added" : "Categories.Removed", { name: label });
       this.changed.emit({
         resource: { "@id": resource["@id"], categories },
-        notice: this.i18n.t(command === "attach" ? "Categories.Added" : "Categories.Removed", { name: label }),
+        notice,
       });
       operation.finish();
     } catch (e) {

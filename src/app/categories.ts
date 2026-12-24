@@ -15,7 +15,14 @@ import { TranslatePipe } from "@ngx-translate/core";
 import { nonempty, record, uniquePrincipals } from "./access-validation";
 import { AppHeader } from "./app-header";
 import { Backend, HttpError } from "./backend.service";
-import { CategoryNode, categoryPath, findCategory, mayWith, validCategoryTree } from "./category";
+import {
+  CategoryNode,
+  categoryPath,
+  findCategory,
+  isAttachable,
+  mayWith,
+  validCategoryTree,
+} from "./category";
 import { CategoryAccess } from "./category-access";
 import { CategoryTree } from "./category-tree";
 import { Confirmation } from "./confirmation";
@@ -33,7 +40,7 @@ import { Toast } from "./toast";
 import { Tooltip } from "./tooltip";
 import { WorkspaceReturn } from "./workspace-return";
 
-/** The categories: finding one, changing it, adding one beneath it, and who has a role on it. */
+/** The categories: browsing system hierarchies, seeing attach permission, and administering roots and roles. */
 @Component({
   selector: "cedar-categories-page",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -73,26 +80,40 @@ export class Categories implements OnInit, OnDestroy {
   private readonly notices = new NoticeRepeater(this.notice);
   readonly name = signal("");
   readonly description = signal("");
+  readonly attachable = signal(true);
   readonly newName = signal("");
+  readonly newRootOpen = signal(false);
+  readonly newRootName = signal("");
+  readonly newRootDescription = signal("");
+  readonly newRootAttachable = signal(false);
   private etag: string | null = null;
 
   private readonly placed = computed(() => {
     const root = this.root();
-    return root ? findCategory(root, this.selectedId()) : undefined;
+    const id = this.selectedId();
+    if (!root || !id || id === root["@id"]) return undefined;
+    return findCategory(root, id);
   });
   readonly selected = computed(() => this.placed()?.node);
-  readonly isRoot = computed(() => !!this.root() && this.selected() === this.root());
   /** The path to the category's parent, or nothing for a top-level category. */
   readonly parentPath = computed(() => categoryPath(this.placed()?.path.slice(0, -1) ?? []));
+  readonly canCreateRoot = computed(() => mayWith(this.root() ?? undefined, "createChildCategory"));
+  readonly canAttach = computed(() => mayWith(this.selected(), "attachCategory"));
   readonly canUpdate = computed(() => mayWith(this.selected(), "updateCategory"));
   readonly canDelete = computed(() => mayWith(this.selected(), "deleteCategory"));
   readonly canCreate = computed(() => mayWith(this.selected(), "createChildCategory"));
+  readonly selectedAttachable = computed(() => isAttachable(this.selected()));
+  readonly accessState = computed<"grouping" | "can-attach" | "cannot-attach">(() => {
+    if (!this.selectedAttachable()) return "grouping";
+    return this.canAttach() ? "can-attach" : "cannot-attach";
+  });
   readonly dirty = computed(() => {
     const node = this.selected();
     return (
       !!node &&
       (this.name().trim() !== node["schema:name"] ||
-        this.description().trim() !== (node["schema:description"] ?? ""))
+        this.description().trim() !== (node["schema:description"] ?? "") ||
+        this.attachable() !== isAttachable(node))
     );
   });
 
@@ -133,7 +154,7 @@ export class Categories implements OnInit, OnDestroy {
     if (!uniquePrincipals(data?.groups)) throw new Error(invalid);
     return data.groups;
   }
-  /** Read a category's revision, which a change to it states. The root is never changed. */
+  /** Read a category's revision, which a change to it states. The internal root is never shown or changed. */
   private async readRevision(root: CategoryNode, id: string, signal?: AbortSignal) {
     if (!id || id === root["@id"]) return null;
     const { data, etag } = await this.api.request<unknown>(this.path(id), "GET", undefined, undefined, signal);
@@ -143,19 +164,22 @@ export class Categories implements OnInit, OnDestroy {
   }
   /**
    * Show the tree just read with category `id` selected. What the person typed in a category still
-   * selected is kept, and a field they left alone takes the value just read. After a save, both take it.
+   * selected is kept, and a field they left alone takes the value just read. After a save, all take it.
    */
   private show(root: CategoryNode, id: string, etag: string | null, saved = false) {
     const before = this.selected();
-    const node = findCategory(root, id)?.node;
+    const validId = id && id !== root["@id"] ? id : "";
+    const node = validId ? findCategory(root, validId)?.node : undefined;
     const kept = !saved && !!before && before["@id"] === node?.["@id"];
     const editedName = kept && this.name() !== before["schema:name"];
     const editedDescription = kept && this.description() !== (before["schema:description"] ?? "");
+    const editedAttachable = kept && this.attachable() !== isAttachable(before);
     this.root.set(root);
-    this.selectedId.set(node ? id : "");
+    this.selectedId.set(node ? validId : "");
     this.etag = node ? etag : null;
     if (!editedName) this.name.set(node?.["schema:name"] ?? "");
     if (!editedDescription) this.description.set(node?.["schema:description"] ?? "");
+    if (!editedAttachable) this.attachable.set(isAttachable(node));
   }
 
   /** Read everything the page shows, again after a failure. */
@@ -167,7 +191,8 @@ export class Categories implements OnInit, OnDestroy {
     try {
       if (!(await this.api.init()) || !operation.current()) return;
       const root = await this.readTree(operation.signal);
-      const id = findCategory(root, this.selectedId()) ? this.selectedId() : "";
+      const currentId = this.selectedId();
+      const id = currentId && currentId !== root["@id"] && findCategory(root, currentId) ? currentId : "";
       const [groups, etag] = await Promise.all([
         this.readGroups(operation.signal),
         this.readRevision(root, id, operation.signal),
@@ -186,7 +211,7 @@ export class Categories implements OnInit, OnDestroy {
   }
   async select(id: string) {
     const root = this.root();
-    if (!root || this.busy() || id === this.selectedId()) return;
+    if (!root || this.busy() || id === this.selectedId() || id === root["@id"]) return;
     if (this.stale()) {
       this.newName.set("");
       this.show(root, id, null);
@@ -227,17 +252,52 @@ export class Categories implements OnInit, OnDestroy {
     }
   }
 
+  toggleNewRoot() {
+    if (!this.canCreateRoot()) return;
+    const next = !this.newRootOpen();
+    this.newRootOpen.set(next);
+    if (!next) {
+      this.newRootName.set("");
+      this.newRootDescription.set("");
+      this.newRootAttachable.set(false);
+    }
+  }
+
+  async createRoot() {
+    const root = this.root();
+    const name = this.newRootName().trim();
+    if (!root || !this.canCreateRoot() || !name) return;
+    const description = this.newRootDescription().trim();
+    const attachable = this.newRootAttachable();
+    await this.write(async (operation) => {
+      const { data } = await this.api.request<unknown>("/categories", "POST", {
+        "schema:name": name,
+        "schema:description": description,
+        parentCategoryId: root["@id"],
+        attachable,
+      });
+      if (operation.current()) {
+        this.newRootName.set("");
+        this.newRootDescription.set("");
+        this.newRootAttachable.set(false);
+        this.newRootOpen.set(false);
+      }
+      return record(data) && nonempty(data["@id"]) ? data["@id"] : this.selectedId();
+    }, this.i18n.t("Categories.Created", { name }));
+  }
+
   async save() {
     const node = this.selected();
     const name = this.name().trim();
     if (!node || !this.canUpdate() || !name || !this.dirty()) return;
     const description = this.description().trim();
+    const attachable = this.attachable();
     await this.write(
       async () => {
         await this.api.request<unknown>(
           this.path(node["@id"]),
           "PATCH",
-          { "schema:name": name, "schema:description": description },
+          { "schema:name": name, "schema:description": description, attachable },
           this.revision(),
         );
         return node["@id"];
@@ -263,8 +323,9 @@ export class Categories implements OnInit, OnDestroy {
   }
   async remove() {
     const node = this.selected();
+    const root = this.root();
     const parent = this.placed()?.path.at(-2);
-    if (!node || !parent || !this.canDelete() || this.busy() || this.stale()) return;
+    if (!node || !root || !parent || !this.canDelete() || this.busy() || this.stale()) return;
     const decision = this.coordinator.checkpoint();
     const name = node["schema:name"];
     if (
@@ -277,9 +338,10 @@ export class Categories implements OnInit, OnDestroy {
       this.selected() !== node
     )
       return;
+    const nextSelected = parent["@id"] === root["@id"] ? "" : parent["@id"];
     await this.write(async () => {
       await this.api.request<unknown>(this.path(node["@id"]), "DELETE", undefined, this.revision());
-      return parent["@id"];
+      return nextSelected;
     }, this.i18n.t("Categories.Deleted", { name }));
   }
   private revision() {

@@ -6,7 +6,7 @@ const item = (page, name) => tree(page).getByRole("treeitem", { name, exact: tru
 const writes = (api) => api.requests.filter((r) => r.method !== "GET");
 async function open(page, name) {
   await page.goto("/categories");
-  await expect(item(page, "All categories")).toBeVisible();
+  await expect(item(page, "Biology")).toBeVisible();
   if (name) {
     await item(page, name).click();
     await expect(page.getByRole("heading", { level: 2, name, exact: true })).toBeVisible();
@@ -28,9 +28,9 @@ test("the actions menu opens the page, which asks for a category to be selected"
 
 test("the tree is one Tab stop that the arrow keys move through", async ({ page, api }) => {
   await open(page);
-  await expect(tree(page).getByRole("treeitem")).toHaveText(["All categories", "Archive", "Biology"]);
+  await expect(tree(page).getByRole("treeitem")).toHaveText(["Archive", "Biology"]);
   await page.getByRole("textbox", { name: "Find a category", exact: true }).press("Tab");
-  await expect(item(page, "All categories")).toBeFocused();
+  await expect(item(page, "Archive")).toBeFocused();
   await page.keyboard.press("End");
   await expect(item(page, "Biology")).toBeFocused();
   await expect(item(page, "Biology")).toHaveAttribute("aria-expanded", "false");
@@ -38,7 +38,7 @@ test("the tree is one Tab stop that the arrow keys move through", async ({ page,
   await expect(item(page, "Biology")).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("ArrowRight");
   await expect(item(page, "Assays")).toBeFocused();
-  await expect(item(page, "Assays")).toHaveAttribute("aria-level", "3");
+  await expect(item(page, "Assays")).toHaveAttribute("aria-level", "2");
   await page.keyboard.press("Enter");
   await expect(item(page, "Assays")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("In Biology", { exact: true })).toBeVisible();
@@ -47,7 +47,7 @@ test("the tree is one Tab stop that the arrow keys move through", async ({ page,
   await page.keyboard.press("ArrowLeft");
   await expect(item(page, "Assays")).toHaveCount(0);
   await page.keyboard.press("Home");
-  await expect(item(page, "All categories")).toBeFocused();
+  await expect(item(page, "Archive")).toBeFocused();
   expect(writes(api)).toEqual([]);
 });
 
@@ -55,11 +55,11 @@ test("a search shows the matching categories beneath the ones that hold them", a
   await open(page);
   const search = page.getByRole("textbox", { name: "Find a category", exact: true });
   await search.fill("ASS");
-  await expect(tree(page).getByRole("treeitem")).toHaveText(["All categories", "Biology", "Assays"]);
+  await expect(tree(page).getByRole("treeitem")).toHaveText(["Biology", "Assays"]);
   await search.fill("nothing");
   await expect(page.getByText("No category matches.", { exact: true })).toBeVisible();
   await search.fill("");
-  await expect(tree(page).getByRole("treeitem")).toHaveCount(3);
+  await expect(tree(page).getByRole("treeitem")).toHaveCount(2);
   expect(writes(api)).toEqual([]);
 });
 
@@ -77,9 +77,15 @@ test("a manager renames a category, adds one beneath it and deletes that", async
   expect(writes(api).at(-1)).toMatchObject({
     method: "PATCH",
     path: "/api/resource/categories/biology",
-    body: { "schema:name": "Life sciences", "schema:description": "Living things" },
+    body: { "schema:name": "Life sciences", "schema:description": "Living things", attachable: true },
     revision: '"fixture-revision"',
   });
+  await page.getByRole("checkbox", { name: /Can be attached to artifacts/ }).uncheck();
+  await save.click();
+  await expect(page.locator(".access-banner")).toContainText("Grouping category — cannot be attached to artifacts");
+  await page.getByRole("checkbox", { name: /Can be attached to artifacts/ }).check();
+  await save.click();
+  await expect(page.locator(".access-banner")).toContainText("You can attach this category to artifacts you can edit");
 
   const child = page.getByRole("textbox", { name: "Add a subcategory", exact: true });
   await child.fill("Assays");
@@ -123,6 +129,10 @@ test("a manager opens a category to Everyone, who may only be a Classifier", asy
   await open(page, "Biology");
   const roles = page.getByRole("table");
   await expect(roles.getByRole("row")).toHaveCount(4);
+  await expect(roles.locator(".owner-role")).toHaveText("Category owner");
+  const tableBox = await roles.boundingBox();
+  const helpBox = await page.locator("cedar-category-access .role-help").boundingBox();
+  expect(helpBox.y).toBeGreaterThanOrEqual(tableBox.y + tableBox.height);
   if (comparePixels() && browserName === "chromium") {
     await page.mouse.move(0, 0);
     await expect(page.locator("#categories-page")).toHaveScreenshot("categories-page.png");
@@ -154,16 +164,57 @@ test("a manager opens a category to Everyone, who may only be a Classifier", asy
   await expect(roles.getByRole("row")).toHaveCount(4);
 });
 
-test("someone without a role on a category reads it and changes nothing", async ({ page, api }) => {
+test("someone without a role on a category sees clear guidance and static details", async ({ page, api }) => {
   await open(page, "Archive");
-  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveJSProperty("readOnly", true);
-  for (const name of ["Save", "Add", "Delete category"])
+  await expect(page.locator(".access-banner")).toContainText("You cannot attach this category to artifacts");
+  await expect(page.locator(".access-banner")).toContainText(
+    "Contact the category owner if you want permission to attach this category to artifacts.",
+  );
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(0);
+  await expect(page.locator(".readonly-details")).toContainText("No description provided.");
+  for (const name of ["Save", "Add", "Delete category", "New root"])
     await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Add a subcategory", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Role for Research team", exact: true })).toBeDisabled();
-  // An ordinary user may not add a top-level category either.
-  await item(page, "All categories").click();
-  await expect(page.getByRole("textbox", { name: "Add a category", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByRole("table").getByRole("combobox")).toHaveCount(0);
+  await expect(page.getByRole("table").locator(".owner-role")).toHaveText("Category owner");
+  await expect(page.getByRole("table").locator(".readonly-role-text")).toHaveText(["Classifier", "Editor"]);
   expect(writes(api)).toEqual([]);
+});
+
+test("an administrator can create a new top-level root category", async ({ page, api }) => {
+  api.categoryTree = {
+    "@id": "categories",
+    resourceType: "category",
+    "schema:name": "CEDAR",
+    attachable: false,
+    currentUserPermissions: { owner: true, capabilities: ["readCategory", "createChildCategory"] },
+    children: [
+      {
+        "@id": "biology",
+        resourceType: "category",
+        "schema:name": "Biology",
+        attachable: true,
+        currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory", "updateCategory", "createChildCategory", "deleteCategory", "manageGrants", "transferOwnership"] },
+        children: [],
+      },
+    ],
+  };
+  await open(page);
+  await page.getByRole("button", { name: "New root", exact: true }).click();
+  await page.locator("#new-root-name").fill("CDE");
+  await page.locator("#new-root-description").fill("Common Data Elements");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(tree(page).getByRole("treeitem", { name: /^CDE\b/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "CDE", exact: true })).toBeVisible();
+  await expect(page.locator(".access-banner")).toContainText("Grouping category — cannot be attached to artifacts");
+  expect(writes(api).at(-1)).toMatchObject({
+    method: "POST",
+    path: "/api/resource/categories",
+    body: {
+      "schema:name": "CDE",
+      "schema:description": "Common Data Elements",
+      parentCategoryId: "categories",
+      attachable: false,
+    },
+  });
 });

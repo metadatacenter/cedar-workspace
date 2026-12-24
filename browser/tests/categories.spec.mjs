@@ -11,6 +11,27 @@ async function open(page) {
 const changes = (api) => api.requests.filter((r) => r.path.includes("-categories"));
 
 test("a category is added by search and removed, and each change is saved at once", async ({ page, api, browserName }) => {
+  api.categoryTree = {
+    "@id": "categories",
+    resourceType: "category",
+    "schema:name": "CEDAR",
+    attachable: false,
+    currentUserPermissions: { owner: false, capabilities: ["readCategory"] },
+    children: [
+      {
+        "@id": "biology",
+        resourceType: "category",
+        "schema:name": "Biology",
+        attachable: true,
+        currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] },
+        children: [
+          { "@id": "assays", resourceType: "category", "schema:name": "Assays", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+          { "@id": "genomics", resourceType: "category", "schema:name": "Genomics", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+        ],
+      },
+      { "@id": "archive", resourceType: "category", "schema:name": "Archive", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory"] }, children: [] },
+    ],
+  };
   api.categories = ["archive"];
   const info = await open(page);
   const panel = info.getByRole("tabpanel");
@@ -43,11 +64,58 @@ test("a category is added by search and removed, and each change is saved at onc
 });
 
 test("removing one category leaves focus on the search, not on another category's button", async ({ page, api }) => {
-  api.categories = ["biology", "assays"];
+  api.categoryTree = {
+    "@id": "categories",
+    resourceType: "category",
+    "schema:name": "CEDAR",
+    attachable: false,
+    currentUserPermissions: { owner: false, capabilities: ["readCategory"] },
+    children: [
+      { "@id": "biology", resourceType: "category", "schema:name": "Biology", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+      { "@id": "clinical", resourceType: "category", "schema:name": "Clinical", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+    ],
+  };
+  api.categories = ["biology", "clinical"];
   const panel = (await open(page)).getByRole("tabpanel");
   await panel.getByRole("button", { name: "Remove category Biology", exact: true }).press("Enter");
-  await expect(panel.getByRole("listitem")).toHaveText(["Biology / Assays"]);
+  await expect(panel.getByRole("listitem")).toHaveText(["Clinical"]);
   await expect(panel.getByRole("combobox", { name: "Add a category", exact: true })).toBeFocused();
+});
+
+test("attaching a subcategory replaces its attached ancestor and excludes ancestors from the picker", async ({ page, api }) => {
+  api.categoryTree = {
+    "@id": "categories",
+    resourceType: "category",
+    "schema:name": "CEDAR",
+    attachable: false,
+    currentUserPermissions: { owner: false, capabilities: ["readCategory"] },
+    children: [
+      {
+        "@id": "biology",
+        resourceType: "category",
+        "schema:name": "Biology",
+        attachable: true,
+        currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] },
+        children: [
+          { "@id": "assays", resourceType: "category", "schema:name": "Assays", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+        ],
+      },
+      { "@id": "clinical", resourceType: "category", "schema:name": "Clinical", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+    ],
+  };
+  api.categories = ["biology"];
+  const panel = (await open(page)).getByRole("tabpanel");
+  await expect(panel.getByRole("listitem")).toHaveText(["Biology"]);
+  const search = panel.getByRole("combobox", { name: "Add a category", exact: true });
+  await search.fill("assays");
+  await expect(panel.getByRole("option")).toHaveText(["Biology / Assays"]);
+  await search.press("Enter");
+  await expect(panel.getByRole("listitem")).toHaveText(["Biology / Assays"]);
+  await expect(page.locator(".toast")).toContainText("Replaced “Biology” with “Biology / Assays”.");
+  await search.fill("biology");
+  await expect(panel.getByRole("option")).toHaveCount(0);
+  await search.fill("clinical");
+  await expect(panel.getByRole("option")).toHaveText(["Clinical"]);
 });
 
 test("someone who may not edit the artifact sees its categories and no control", async ({ page, api }) => {

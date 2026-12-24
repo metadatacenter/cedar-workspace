@@ -253,7 +253,7 @@ export const test = base.extend({
           capabilities: state.readonly ? ["readResource"] : capabilities,
           owner: !state.readonly,
         },
-        categories: (state.categories ?? []).map((id) => categoryPaths[id]),
+        categories: (state.categories ?? []).map((id) => buildCategoryPaths(state.categoryTree ?? categoryTree)[id]),
       };
       let body;
       const refusal = categoryReply(state, request, path);
@@ -347,7 +347,15 @@ export const test = base.extend({
       else if (path.includes("/templates/template")) body = item;
       else if (path.endsWith("/command/attach-categories") || path.endsWith("/command/detach-categories")) {
         const changed = request.postDataJSON().categoryIds;
-        const kept = (state.categories ?? []).filter((id) => !changed.includes(id));
+        const tree = state.categoryTree ?? categoryTree;
+        const paths = buildCategoryPaths(tree);
+        const replacedAncestors = new Set();
+        if (path.endsWith("/attach-categories")) {
+          for (const id of changed) {
+            for (const step of (paths[id] ?? []).slice(0, -1)) replacedAncestors.add(step["@id"]);
+          }
+        }
+        const kept = (state.categories ?? []).filter((id) => !changed.includes(id) && !replacedAncestors.has(id));
         state.categories = path.endsWith("/attach-categories") ? [...kept, ...changed] : kept;
         // The server answers with the artifact as it was before the change.
         body = item;
@@ -370,10 +378,11 @@ export { expect };
 const usable = ["readCategory", "attachCategory", "detachCategory"];
 const editable = [...usable, "updateCategory", "createChildCategory", "deleteCategory"];
 const managed = [...editable, "manageGrants", "transferOwnership"];
-const category = (id, name, capabilities, children = []) => ({
+const category = (id, name, capabilities, children = [], attachable = true) => ({
   "@id": id,
   resourceType: "category",
   "schema:name": name,
+  attachable,
   currentUserPermissions: { owner: false, capabilities },
   children,
 });
@@ -405,7 +414,14 @@ function categoryReply(state, request, path) {
     const { node: parent } = find(tree, sent.parentCategoryId);
     if (parent.children.some((child) => child["schema:name"] === sent["schema:name"]))
       return { status: 409, json: { errorKey: "categoryAlreadyPresent", message: "There is already a category with that name here." } };
-    const made = category(sent["schema:name"].toLowerCase(), sent["schema:name"], managed);
+    const made = category(
+      sent["schema:name"].toLowerCase(),
+      sent["schema:name"],
+      managed,
+      [],
+      sent.attachable ?? true,
+    );
+    made["schema:description"] = sent["schema:description"] ?? "";
     parent.children.push(made);
     return { status: 201, json: made };
   }
@@ -440,12 +456,15 @@ function categoryReply(state, request, path) {
   }
   return { json: node };
 }
-const categoryPaths = {};
-(function paths(node, above) {
-  const own = [...above, { "@id": node["@id"], "schema:name": node["schema:name"] }];
-  categoryPaths[node["@id"]] = own;
-  for (const child of node.children) paths(child, own);
-})(categoryTree, []);
+function buildCategoryPaths(tree) {
+  const out = {};
+  (function paths(node, above) {
+    const own = [...above, { "@id": node["@id"], "schema:name": node["schema:name"] }];
+    out[node["@id"]] = own;
+    for (const child of node.children) paths(child, own);
+  })(tree, []);
+  return out;
+}
 export async function dashboard(page) {
   await page.goto("/dashboard");
   // These shared scenarios exercise the list; explorer scenarios cover the default grid.

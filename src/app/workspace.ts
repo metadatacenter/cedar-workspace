@@ -1461,7 +1461,6 @@ export class Workspace {
         key: baseKey,
         base: {
           ...preferenceQuery(this.preferences()),
-          ...(this.filters.category ? { category: this.filters.category } : {}),
         },
         entries: new Map(),
       };
