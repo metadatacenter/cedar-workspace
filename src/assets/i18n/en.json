@@ -114,7 +114,7 @@
     "Added": "Category “{{name}}” added.",
     "Removed": "Category “{{name}}” removed.",
     "InvalidTree": "The server returned an invalid category list.",
-    "Intro": "Categories are built into CEDAR by the system to organize and classify artifacts. Everyone can browse them. An artifact can have more than one category attached, though not the same category twice or both a category and one of its subcategories. Only users or groups granted the Classifier role on a category—and who have edit permission on the artifact—can attach or remove it.",
+    "Intro": "Categories are built into CEDAR by the system to help organize and classify artifacts. Only users or groups granted the Classifier role on a category—and who have edit permission on the artifact—can attach or remove it. An artifact can have more than one category attached.",
     "Find": "Find a category",
     "All": "All categories",
     "NoMatches": "No category matches.",

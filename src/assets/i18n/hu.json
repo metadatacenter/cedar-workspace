@@ -114,7 +114,7 @@
     "Added": "A(z) „{{name}}” kategória hozzáadva.",
     "Removed": "A(z) „{{name}}” kategória eltávolítva.",
     "InvalidTree": "A kiszolgáló érvénytelen kategórialistát küldött.",
-    "Intro": "A kategóriákat a rendszer biztosítja a CEDAR-ban az elemek rendszerezéséhez és osztályozásához. Mindenki böngészheti őket. Egy elemhez több kategória is csatolható, de ugyanaz a kategória kétszer vagy egy kategória és annak alkategóriája együtt nem. Csak azok a felhasználók vagy csoportok csatolhatják vagy távolíthatják el, akik rendelkeznek a kategória Osztályozó szerepkörével és az elem szerkesztési jogával.",
+    "Intro": "A kategóriákat a rendszer biztosítja a CEDAR-ban az elemek rendszerezésének és osztályozásának segítésére. Csak azok a felhasználók vagy csoportok csatolhatják vagy távolíthatják el, akik rendelkeznek a kategória Osztályozó szerepkörével és az elem szerkesztési jogával. Egy elemhez több kategória is csatolható.",
     "Find": "Kategória keresése",
     "All": "Összes kategória",
     "NoMatches": "Nincs megfelelő kategória.",
