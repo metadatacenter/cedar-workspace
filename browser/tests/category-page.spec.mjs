@@ -84,6 +84,8 @@ test("a manager renames a category, adds one beneath it and deletes that", async
 
   const child = page.getByRole("textbox", { name: "Add a subcategory", exact: true });
   await child.fill("Assays");
+  // Enter submits nothing until the page has enabled the form's button.
+  await expect(page.locator(".new-category button")).toBeEnabled();
   await child.press("Enter");
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(child).toHaveValue("Assays");
