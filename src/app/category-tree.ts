@@ -13,7 +13,7 @@ import {
   untracked,
 } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
-import { CategoryNode, findCategory, isAttachable } from "./category";
+import { CategoryNode, findCategory } from "./category";
 import { I18n } from "./i18n";
 import { Icon } from "./icon";
 
@@ -26,7 +26,6 @@ interface Row {
   parent: string;
   expandable: boolean;
   expanded: boolean;
-  grouping: boolean;
 }
 
 /**
@@ -67,9 +66,6 @@ interface Row {
               }
             </span>
             <span class="name">{{ row.name }}</span>
-            @if (row.grouping) {
-              <span class="group-badge">{{ "Categories.GroupBadge" | translate }}</span>
-            }
           </div>
         }
       </div>
@@ -135,7 +131,6 @@ export class CategoryTree {
           position: index + 1,
           siblings: visible.length,
           expandable,
-          grouping: !isAttachable(node),
         });
         if (expanded) add(node.children, level + 1, id);
       });

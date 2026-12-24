@@ -77,14 +77,9 @@ test("a manager renames a category, adds one beneath it and deletes that", async
   expect(writes(api).at(-1)).toMatchObject({
     method: "PATCH",
     path: "/api/resource/categories/biology",
-    body: { "schema:name": "Life sciences", "schema:description": "Living things", attachable: true },
+    body: { "schema:name": "Life sciences", "schema:description": "Living things" },
     revision: '"fixture-revision"',
   });
-  await page.getByRole("checkbox", { name: /Can be attached to artifacts/ }).uncheck();
-  await save.click();
-  await expect(page.locator(".access-banner")).toContainText("Grouping category — cannot be attached to artifacts");
-  await page.getByRole("checkbox", { name: /Can be attached to artifacts/ }).check();
-  await save.click();
   await expect(page.locator(".access-banner")).toContainText("You can attach this category to artifacts you can edit");
 
   const child = page.getByRole("textbox", { name: "Add a subcategory", exact: true });
@@ -186,14 +181,12 @@ test("an administrator can create a new top-level root category", async ({ page,
     "@id": "categories",
     resourceType: "category",
     "schema:name": "CEDAR",
-    attachable: false,
     currentUserPermissions: { owner: true, capabilities: ["readCategory", "createChildCategory"] },
     children: [
       {
         "@id": "biology",
         resourceType: "category",
         "schema:name": "Biology",
-        attachable: true,
         currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory", "updateCategory", "createChildCategory", "deleteCategory", "manageGrants", "transferOwnership"] },
         children: [],
       },
@@ -206,7 +199,7 @@ test("an administrator can create a new top-level root category", async ({ page,
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(tree(page).getByRole("treeitem", { name: /^CDE\b/ })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "CDE", exact: true })).toBeVisible();
-  await expect(page.locator(".access-banner")).toContainText("Grouping category — cannot be attached to artifacts");
+  await expect(page.locator(".access-banner")).toContainText("You can attach this category to artifacts you can edit");
   expect(writes(api).at(-1)).toMatchObject({
     method: "POST",
     path: "/api/resource/categories",
@@ -214,7 +207,6 @@ test("an administrator can create a new top-level root category", async ({ page,
       "schema:name": "CDE",
       "schema:description": "Common Data Elements",
       parentCategoryId: "categories",
-      attachable: false,
     },
   });
 });

@@ -9,7 +9,6 @@ export interface Category {
 /** A category in the tree, with what the current user may do with it. */
 export interface CategoryNode extends Category {
   "schema:description"?: string | null;
-  attachable?: boolean;
   children: CategoryNode[];
   currentUserPermissions: { capabilities: string[]; role?: string | null; owner?: boolean };
 }
@@ -23,16 +22,12 @@ export interface CategoryChoice {
   id: string;
   label: string;
   capabilities: string[];
-  attachable: boolean;
   /** Every ancestor below the internal root, used to prevent attaching an ancestor of an attached category. */
   ancestorIds: string[];
 }
 
 /** Every artifact can have categories. Folders have none. */
 export const categorized = (r: Resource) => r.resourceType !== "folder";
-
-/** A category can be attached unless the server marks attachable false. */
-export const isAttachable = (node: CategoryNode | undefined) => !!node && node.attachable !== false;
 
 const category = (value: unknown): value is Category =>
   record(value) && nonempty(value["@id"]) && nonempty(value["schema:name"]);
@@ -49,8 +44,7 @@ export function validCategoryTree(value: unknown): value is CategoryNode {
     const node = pending.pop();
     if (!category(node) || seen.has(node["@id"])) return false;
     seen.add(node["@id"]);
-    const { children, currentUserPermissions: rights, attachable } = node as Partial<CategoryNode>;
-    if (attachable !== undefined && typeof attachable !== "boolean") return false;
+    const { children, currentUserPermissions: rights } = node as Partial<CategoryNode>;
     if (
       !Array.isArray(children) ||
       !record(rights) ||
@@ -84,7 +78,6 @@ export function categoryChoices(root: CategoryNode, language: string): CategoryC
         id: child["@id"],
         label: categoryPath(own),
         capabilities: child.currentUserPermissions.capabilities,
-        attachable: isAttachable(child),
         ancestorIds: path.slice(1).map((c) => c["@id"]),
       });
       add(child, own);

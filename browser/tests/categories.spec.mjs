@@ -15,21 +15,19 @@ test("a category is added by search and removed, and each change is saved at onc
     "@id": "categories",
     resourceType: "category",
     "schema:name": "CEDAR",
-    attachable: false,
     currentUserPermissions: { owner: false, capabilities: ["readCategory"] },
     children: [
       {
         "@id": "biology",
         resourceType: "category",
         "schema:name": "Biology",
-        attachable: true,
         currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] },
         children: [
-          { "@id": "assays", resourceType: "category", "schema:name": "Assays", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
-          { "@id": "genomics", resourceType: "category", "schema:name": "Genomics", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+          { "@id": "assays", resourceType: "category", "schema:name": "Assays", currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+          { "@id": "genomics", resourceType: "category", "schema:name": "Genomics", currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
         ],
       },
-      { "@id": "archive", resourceType: "category", "schema:name": "Archive", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory"] }, children: [] },
+      { "@id": "archive", resourceType: "category", "schema:name": "Archive", currentUserPermissions: { owner: false, capabilities: ["readCategory"] }, children: [] },
     ],
   };
   api.categories = ["archive"];
@@ -68,11 +66,10 @@ test("removing one category leaves focus on the search, not on another category'
     "@id": "categories",
     resourceType: "category",
     "schema:name": "CEDAR",
-    attachable: false,
     currentUserPermissions: { owner: false, capabilities: ["readCategory"] },
     children: [
-      { "@id": "biology", resourceType: "category", "schema:name": "Biology", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
-      { "@id": "clinical", resourceType: "category", "schema:name": "Clinical", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+      { "@id": "biology", resourceType: "category", "schema:name": "Biology", currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+      { "@id": "clinical", resourceType: "category", "schema:name": "Clinical", currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
     ],
   };
   api.categories = ["biology", "clinical"];
@@ -87,20 +84,18 @@ test("attaching a subcategory replaces its attached ancestor and excludes ancest
     "@id": "categories",
     resourceType: "category",
     "schema:name": "CEDAR",
-    attachable: false,
     currentUserPermissions: { owner: false, capabilities: ["readCategory"] },
     children: [
       {
         "@id": "biology",
         resourceType: "category",
         "schema:name": "Biology",
-        attachable: true,
         currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] },
         children: [
-          { "@id": "assays", resourceType: "category", "schema:name": "Assays", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+          { "@id": "assays", resourceType: "category", "schema:name": "Assays", currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
         ],
       },
-      { "@id": "clinical", resourceType: "category", "schema:name": "Clinical", attachable: true, currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
+      { "@id": "clinical", resourceType: "category", "schema:name": "Clinical", currentUserPermissions: { owner: false, capabilities: ["readCategory", "attachCategory", "detachCategory"] }, children: [] },
     ],
   };
   api.categories = ["biology"];

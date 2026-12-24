@@ -105,18 +105,6 @@ describe("the category panel", () => {
     expect(f.tags()).toEqual(["Biology / Assay"]);
   });
 
-  it("excludes non-attachable categories from the picker while keeping retired attached categories removable", async () => {
-    const retiredTree = node("root", "CEDAR", ["readCategory"], [
-      { ...node("biology", "Biology", ["readCategory", "detachCategory"], [node("assay", "Assay", all)]), attachable: false },
-    ]);
-    const f = await render(
-      artifact({ categories: [pathTo("Biology")] }),
-      vi.fn().mockResolvedValue({ data: retiredTree, etag: null }),
-    );
-    expect(f.panel.offered().map((c) => c.label)).toEqual(["Biology / Assay"]);
-    expect(f.removals().map((b) => b.getAttribute("aria-label"))).toEqual(["Remove category Biology"]);
-  });
-
   it("removes a category", async () => {
     const f = await render(artifact({ categories: [pathTo("Biology")] }));
     f.report.mockResolvedValue({ data: artifact({ categories: [] }) });

@@ -95,9 +95,6 @@ p {
   strong {
     font-weight: var(--cedar-font-weight-medium);
   }
-  &.is-grouping {
-    @include patterns.notice(info, $inset: var(--cedar-space-3), $boxed: true);
-  }
   &.is-can-attach {
     @include patterns.notice(success, $inset: var(--cedar-space-3), $boxed: true);
   }
@@ -124,33 +121,7 @@ cedar-category-tree {
 label {
   @include patterns.field-label($size: body);
 }
-label.attachable-toggle {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-start;
-  gap: var(--cedar-space-2);
-  margin: 0;
-  font-weight: var(--cedar-font-weight-regular);
-  cursor: pointer;
-  input[type="checkbox"] {
-    flex: 0 0 auto;
-    width: auto;
-    min-height: auto;
-    margin: var(--cedar-space-1) 0 0;
-    accent-color: var(--cedar-color-primary);
-  }
-  strong {
-    display: block;
-    font-weight: var(--cedar-font-weight-medium);
-    color: var(--cedar-text-primary);
-  }
-}
-.attachable-help {
-  display: block;
-  color: var(--cedar-text-muted);
-  font-size: var(--cedar-font-size-small);
-}
-input:not([type="checkbox"]),
+input,
 textarea {
   display: block;
   width: 100%;

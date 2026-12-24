@@ -77,17 +77,6 @@
             (ngModelChange)="newRootDescription.set($event)"
             [disabled]="busy()"
           />
-          <label class="attachable-toggle">
-            <input
-              spellcheck="false"
-              type="checkbox"
-              name="newRootAttachable"
-              [ngModel]="newRootAttachable()"
-              (ngModelChange)="newRootAttachable.set($event)"
-              [disabled]="busy()"
-            />
-            <span>{{'Categories.AttachableLabel' | translate}}</span>
-          </label>
           <div class="actions">
             <button type="button" class="cancel" [disabled]="busy()" (click)="toggleNewRoot()">
               {{'Common.Cancel' | translate}}
@@ -116,14 +105,10 @@
         </header>
         <div
           class="access-banner"
-          [class.is-grouping]="accessState() === 'grouping'"
-          [class.is-can-attach]="accessState() === 'can-attach'"
-          [class.is-cannot-attach]="accessState() === 'cannot-attach'"
+          [class.is-can-attach]="canAttach()"
+          [class.is-cannot-attach]="!canAttach()"
         >
-          @if(accessState() === 'grouping'){
-          <strong>{{'Categories.GroupingTitle' | translate}}</strong>
-          <span>{{'Categories.GroupingBody' | translate}}</span>
-          } @else if(accessState() === 'can-attach'){
+          @if(canAttach()){
           <strong>{{'Categories.CanAttachTitle' | translate}}</strong>
           <span>{{'Categories.CanAttachBody' | translate}}</span>
           } @else {
@@ -164,23 +149,6 @@
               [placeholder]="canUpdate() ? ('Categories.OptionalDescription' | translate) : ''"
             ></textarea>
           </div>
-          @if(canUpdate()){
-          <label class="attachable-toggle">
-            <input
-              id="category-attachable"
-              spellcheck="false"
-              type="checkbox"
-              name="attachable"
-              [ngModel]="attachable()"
-              (ngModelChange)="attachable.set($event)"
-              [disabled]="busy() || stale()"
-            />
-            <span>
-              <strong>{{'Categories.AttachableLabel' | translate}}</strong>
-              <span class="attachable-help">{{'Categories.AttachableHelp' | translate}}</span>
-            </span>
-          </label>
-          }
           <div class="actions">
             @if(canDelete()){
             <button

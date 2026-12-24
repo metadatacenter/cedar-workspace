@@ -101,7 +101,7 @@ describe("the categories page", () => {
     await host.save();
     expect(sent()).toEqual([[
       "/categories/biology", "PATCH",
-      { "schema:name": "Life sciences", "schema:description": "Living things", attachable: true }, '"1"',
+      { "schema:name": "Life sciences", "schema:description": "Living things" }, '"1"',
     ]]);
     expect([host.name(), host.dirty(), host.error()]).toEqual(["Life sciences", false, ""]);
     host.name.set("Life");
@@ -207,25 +207,11 @@ describe("the categories page", () => {
     expect(host.stale()).toBe(true);
   });
 
-  it("toggles attachable and reports the matching access state", async () => {
-    const { host, sent, state } = await page();
-    expect(host.accessState()).toBe("can-attach");
-    host.attachable.set(false);
-    expect(host.dirty()).toBe(true);
-    state.answer = (_path, method) => {
-      if (method !== "PATCH") return undefined;
-      defined(findCategory(state.root, "biology")).node.attachable = false;
-      state.etag = '"2"';
-      return {};
-    };
-    await host.save();
-    expect(sent()).toEqual([[
-      "/categories/biology", "PATCH",
-      { "schema:name": "Biology", "schema:description": "", attachable: false }, '"1"',
-    ]]);
-    expect(host.accessState()).toBe("grouping");
+  it("says whether the person can attach the selected category", async () => {
+    const { host } = await page();
+    expect(host.canAttach()).toBe(true);
     await host.select("archive");
-    expect(host.accessState()).toBe("cannot-attach");
+    expect(host.canAttach()).toBe(false);
   });
 
   it("does not create a top-level root when the user lacks createChildCategory on the anchor root", async () => {
@@ -246,18 +232,17 @@ describe("the categories page", () => {
     expect(admin.host.newRootOpen()).toBe(true);
     admin.host.newRootName.set("  CDE ");
     admin.host.newRootDescription.set("Common Data Elements");
-    admin.host.newRootAttachable.set(false);
     admin.state.answer = (_path, method) => {
       if (method !== "POST") return undefined;
-      admin.state.root.children.push({ ...node("cde", "CDE", manager), "schema:description": "Common Data Elements", attachable: false });
+      admin.state.root.children.push({ ...node("cde", "CDE", manager), "schema:description": "Common Data Elements" });
       return { "@id": "cde" };
     };
     await admin.host.createRoot();
     expect(admin.sent()[0]?.slice(0, 3)).toEqual([
       "/categories", "POST",
-      { "schema:name": "CDE", "schema:description": "Common Data Elements", parentCategoryId: "root", attachable: false },
+      { "schema:name": "CDE", "schema:description": "Common Data Elements", parentCategoryId: "root" },
     ]);
-    expect([admin.host.selectedId(), admin.host.newRootOpen(), admin.host.accessState()]).toEqual(["cde", false, "grouping"]);
+    expect([admin.host.selectedId(), admin.host.newRootOpen(), admin.host.canAttach()]).toEqual(["cde", false, true]);
   });
 });
 

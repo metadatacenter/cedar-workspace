@@ -378,11 +378,10 @@ export { expect };
 const usable = ["readCategory", "attachCategory", "detachCategory"];
 const editable = [...usable, "updateCategory", "createChildCategory", "deleteCategory"];
 const managed = [...editable, "manageGrants", "transferOwnership"];
-const category = (id, name, capabilities, children = [], attachable = true) => ({
+const category = (id, name, capabilities, children = []) => ({
   "@id": id,
   resourceType: "category",
   "schema:name": name,
-  attachable,
   currentUserPermissions: { owner: false, capabilities },
   children,
 });
@@ -414,13 +413,7 @@ function categoryReply(state, request, path) {
     const { node: parent } = find(tree, sent.parentCategoryId);
     if (parent.children.some((child) => child["schema:name"] === sent["schema:name"]))
       return { status: 409, json: { errorKey: "categoryAlreadyPresent", message: "There is already a category with that name here." } };
-    const made = category(
-      sent["schema:name"].toLowerCase(),
-      sent["schema:name"],
-      managed,
-      [],
-      sent.attachable ?? true,
-    );
+    const made = category(sent["schema:name"].toLowerCase(), sent["schema:name"], managed);
     made["schema:description"] = sent["schema:description"] ?? "";
     parent.children.push(made);
     return { status: 201, json: made };
