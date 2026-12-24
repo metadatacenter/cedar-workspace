@@ -206,10 +206,13 @@ describe("Angular Workspace", () => {
     f.detectChanges();
     expect(f.componentInstance.selected()).toBeUndefined();
     expect(el.querySelector(".information h2")).toBeNull();
-    expect(el.textContent).not.toMatch(/Categories|Tile view|Filter by type/);
+    // The header's menu links to the Categories page.
+    const page = [...el.children].filter((child) => !child.matches("header")).map((child) => child.textContent);
+    expect(page.join(" ")).toContain("Select an item to see its details");
+    expect(page.join(" ")).not.toMatch(/Categories|Tile view|Filter by type/);
   });
   it.each(["folder", "instance", "template", "element", "field"] as const)(
-    "shows Version only for versioned schema resources: %s",
+    "shows Version only for versioned schema resources, and Categories for every artifact: %s",
     async (resourceType) => {
       const f = await render();
       const r: Resource = { ...template, resourceType };
@@ -222,12 +225,14 @@ describe("Angular Workspace", () => {
         instance(tab, HTMLElement, "tab"),
       );
       expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(
-        resourceType === "folder" || resourceType === "instance"
+        resourceType === "folder"
           ? ["Details"]
-          : ["Details", "Version"],
+          : resourceType === "instance"
+            ? ["Details", "Categories"]
+            : ["Details", "Version", "Categories"],
       );
       expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
-      if (tabs.length === 2) {
+      if (tabs.length === 3) {
         const versionTab = defined(tabs[1], "Version tab");
         versionTab.click();
         f.detectChanges();

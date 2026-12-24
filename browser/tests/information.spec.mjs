@@ -217,7 +217,7 @@ test("version details and instances have concise labels and identifier copy cont
 });
 
 // The tab row is one Tab stop, the selected tab, and the arrow keys move between its tabs.
-test("the arrow keys move between the Details and Version tabs and open them", async ({page, api}) => {
+test("the arrow keys move between the tabs and open them", async ({page, api}) => {
   const published = {...resource, 'pav:version':'1.2.0', 'bibo:status':'bibo:published'};
   await page.route('**/templates/template/report', route => route.fulfill({json: {...published, numberOfInstances: 0, versions: [published]}}));
   await dashboard(page);
@@ -225,29 +225,34 @@ test("the arrow keys move between the Details and Version tabs and open them", a
   const info = page.getByRole('complementary', {name:'Resource information'});
   const details = info.getByRole('tab', {name:'Details', exact:true});
   const version = info.getByRole('tab', {name:'Version', exact:true});
-  const opened = async (selected, other) => {
+  const categories = info.getByRole('tab', {name:'Categories', exact:true});
+  const tabs = [details, version, categories];
+  const opened = async (selected) => {
     await expect(selected).toBeFocused();
     await expect(selected).toHaveAttribute('aria-selected', 'true');
     await expect(selected).toHaveAttribute('tabindex', '0');
-    await expect(other).toHaveAttribute('aria-selected', 'false');
-    await expect(other).toHaveAttribute('tabindex', '-1');
+    for (const other of tabs.filter(tab => tab !== selected)) {
+      await expect(other).toHaveAttribute('aria-selected', 'false');
+      await expect(other).toHaveAttribute('tabindex', '-1');
+    }
   };
   await details.focus();
-  await opened(details, version);
+  await opened(details);
   await page.keyboard.press('ArrowRight');
-  await opened(version, details);
+  await opened(version);
   await expect(info.locator('.version dt')).toHaveText(['Type', 'Version', 'Status']);
   await page.keyboard.press('ArrowRight');
-  await opened(details, version);
+  await opened(categories);
+  await page.keyboard.press('ArrowRight');
+  await opened(details);
   await page.keyboard.press('End');
-  await opened(version, details);
+  await opened(categories);
   await page.keyboard.press('Home');
-  await opened(details, version);
+  await opened(details);
   await page.keyboard.press('ArrowLeft');
-  await opened(version, details);
+  await opened(categories);
   await page.keyboard.press('Shift+Tab');
-  await expect(details).not.toBeFocused();
-  await expect(version).not.toBeFocused();
+  for (const tab of tabs) await expect(tab).not.toBeFocused();
 });
 
 test("a template with no instances says so under the Instances heading", async ({page, api}) => {

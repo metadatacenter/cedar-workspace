@@ -50,7 +50,7 @@
   class="popover"
   [class.date]="open() === 'date'"
   role="dialog"
-  [attr.id]="id + (open() === 'type' ? '-type' : '-date')"
+  [attr.id]="id + '-' + open()"
   [attr.aria-label]="(open() === 'type' ? 'Filters.ByType' : 'Filters.ByLastModified') | translate"
 >
   @if(open() === 'type') {

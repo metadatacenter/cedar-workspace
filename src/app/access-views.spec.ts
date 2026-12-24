@@ -5,7 +5,6 @@ import { Groups } from "./groups";
 import { PermissionsDialog } from "./permissions-dialog";
 import { Resource } from "./resource";
 import { Backend } from "./backend.service";
-import { userDirectory } from "./principal-pages";
 import { defined } from "../testing/defined";
 import { host } from "../testing/host";
 import { instance } from "../testing/instance";
@@ -58,7 +57,7 @@ afterEach(() => {
 describe("Groups legacy view contracts", () => {
   async function render() {
     const request = vi.fn(async (path: string) => {
-      if (path === userDirectory) return { data: { users: [owner, user] } };
+      if (path.startsWith("/users?")) return { data: { users: [owner, user] } };
       if (path === "https://groups.example/groups?limit=500")
         return { data: { groups: [group, special] } };
       if (path.endsWith("/users"))
@@ -199,6 +198,27 @@ describe("Groups legacy view contracts", () => {
     );
     expect(el.textContent).not.toContain("This group has no members.");
   });
+  it("shows why a search for a user failed, without offering to reload the group", async () => {
+    const { fixture, host, el, request } = await render();
+    await host.select({ ...group });
+    await fixture.whenStable();
+    const answer = defined(request.getMockImplementation());
+    request.mockImplementation(async (path: string) => {
+      if (path.startsWith("/users?")) throw new Error("Search unavailable");
+      return answer(path);
+    });
+    const field = instance(el.querySelector("#new-group-member-input"), HTMLInputElement, "member field");
+    field.value = "Someone";
+    field.dispatchEvent(new Event("input"));
+    await vi.waitFor(() =>
+      expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe("Search unavailable"),
+    );
+    expect(el.textContent).not.toContain("No matches");
+    field.value = "";
+    field.dispatchEvent(new Event("input"));
+    await fixture.whenStable();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
   it("announces a list only when the roster contains members", async () => {
     const { fixture, host, el } = await render();
     await host.select(group);
@@ -260,7 +280,7 @@ describe("Permissions legacy view contracts", () => {
       currentUserPermissions: { capabilities, ...access },
     };
     const request = vi.fn(async (path: string) => {
-      if (path === userDirectory) return { data: { users: [owner, user] } };
+      if (path.startsWith("/users?")) return { data: { users: [owner, user] } };
       if (path.endsWith("/groups?limit=500"))
         return { data: { groups: [group, special] } };
       return {
@@ -305,6 +325,22 @@ describe("Permissions legacy view contracts", () => {
       request,
     };
   }
+  it("shows why a search for a user failed, and keeps the grants", async () => {
+    const { fixture, el, request, host } = await render();
+    request.mockRejectedValue(new Error("Search unavailable"));
+    const field = instance(el.querySelector("#share-principal-input"), HTMLInputElement, "principal field");
+    field.value = "Someone";
+    field.dispatchEvent(new Event("input"));
+    await vi.waitFor(() =>
+      expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe("Search unavailable"),
+    );
+    expect(el.textContent).not.toContain("No matches");
+    expect(host.grants).toHaveLength(3);
+    field.value = "";
+    field.dispatchEvent(new Event("input"));
+    await fixture.whenStable();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
   it("opens a native Permissions dialog with one user/group flow, the resource context, and role vocabulary", async () => {
     const { el, host } = await render();
     expect(el.querySelector("dialog")?.open).toBe(true);

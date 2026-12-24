@@ -253,8 +253,11 @@ export const test = base.extend({
           capabilities: state.readonly ? ["readResource"] : capabilities,
           owner: !state.readonly,
         },
+        categories: (state.categories ?? []).map((id) => buildCategoryPaths(state.categoryTree ?? categoryTree)[id]),
       };
       let body;
+      const refusal = categoryReply(state, request, path);
+      if (refusal) return route.fulfill({ headers: { ETag: '"fixture-revision"' }, ...refusal });
       if (path.endsWith("/summary")) body = { createdAt: "2026-01-01T12:00:00Z" };
       else if (path.endsWith("/apiKeys")) body = { apiKeys: [] };
       else if (path === "/api/user/users/owner") {
@@ -309,7 +312,21 @@ export const test = base.extend({
       }
       else if (path.endsWith("/groups"))
         body = request.method() === "POST" ? group : { groups: [group] };
-      else if (path.endsWith("/users")) body = { users: [owner, collaborator] };
+      else if (path.endsWith("/users")) {
+        // As the server does, find the users by name and page them.
+        const text = (url.searchParams.get("q") ?? "").toLowerCase();
+        const limit = Number(url.searchParams.get("limit") ?? 100);
+        const offset = Number(url.searchParams.get("offset") ?? 0);
+        const found = (state.users ?? [owner, collaborator]).filter((user) =>
+          `${user.firstName} ${user.lastName}`.toLowerCase().includes(text));
+        const next = new URL(url);
+        next.searchParams.set("offset", offset + limit);
+        body = {
+          users: found.slice(offset, offset + limit),
+          totalCount: found.length,
+          paging: offset + limit < found.length ? { next: next.href } : {},
+        };
+      }
       else if (path.endsWith("/contents") || path.endsWith("/search"))
         body = {
           resources: url.searchParams.has("is_based_on") || state.emptyFolder
@@ -328,6 +345,21 @@ export const test = base.extend({
               "schema:isBasedOn": "template",
             };
       else if (path.includes("/templates/template")) body = item;
+      else if (path.endsWith("/command/attach-categories") || path.endsWith("/command/detach-categories")) {
+        const changed = request.postDataJSON().categoryIds;
+        const tree = state.categoryTree ?? categoryTree;
+        const paths = buildCategoryPaths(tree);
+        const replacedAncestors = new Set();
+        if (path.endsWith("/attach-categories")) {
+          for (const id of changed) {
+            for (const step of (paths[id] ?? []).slice(0, -1)) replacedAncestors.add(step["@id"]);
+          }
+        }
+        const kept = (state.categories ?? []).filter((id) => !changed.includes(id) && !replacedAncestors.has(id));
+        state.categories = path.endsWith("/attach-categories") ? [...kept, ...changed] : kept;
+        // The server answers with the artifact as it was before the change.
+        body = item;
+      }
       else if (path.includes("/command/")) body = item;
       else
         throw new Error(
@@ -342,6 +374,97 @@ export const test = base.extend({
   },
 });
 export { expect };
+
+const usable = ["readCategory", "attachCategory", "detachCategory"];
+const editable = [...usable, "updateCategory", "createChildCategory", "deleteCategory"];
+const managed = [...editable, "manageGrants", "transferOwnership"];
+const category = (id, name, capabilities, children = [], attachable = true) => ({
+  "@id": id,
+  resourceType: "category",
+  "schema:name": name,
+  attachable,
+  currentUserPermissions: { owner: false, capabilities },
+  children,
+});
+/** The categories the fixture serves. The person manages Biology and Assays, and only reads Archive. */
+export const categoryTree = category("categories", "CEDAR", ["readCategory"], [
+  category("biology", "Biology", managed, [category("assays", "Assays", managed)]),
+  category("archive", "Archive", ["readCategory"]),
+]);
+const everyone = { "@id": "everyone", "schema:name": "Everyone", specialGroup: "everybody" };
+/**
+ * What the server answers about categories, or nothing for another request. `state.categoryTree` holds
+ * the tree and `state.categoryRoles` each category's owner and roles, both as the person changed them.
+ */
+function categoryReply(state, request, path) {
+  if (path === "/api/group/groups" && request.method() === "GET" && state.everyone)
+    return { json: { groups: [group, everyone] } };
+  const at = path.indexOf("/api/resource/categories");
+  if (at !== 0) return undefined;
+  const tree = (state.categoryTree ??= structuredClone(categoryTree));
+  const [id, part] = path.slice("/api/resource/categories/".length).split("/");
+  if (id === "tree") return { json: tree };
+  const find = (node, wanted, parent) =>
+    node["@id"] === wanted
+      ? { node, parent }
+      : node.children.map((child) => find(child, wanted, node)).find(Boolean);
+  const method = request.method();
+  const sent = request.postDataJSON();
+  if (method === "POST") {
+    const { node: parent } = find(tree, sent.parentCategoryId);
+    if (parent.children.some((child) => child["schema:name"] === sent["schema:name"]))
+      return { status: 409, json: { errorKey: "categoryAlreadyPresent", message: "There is already a category with that name here." } };
+    const made = category(
+      sent["schema:name"].toLowerCase(),
+      sent["schema:name"],
+      managed,
+      [],
+      sent.attachable ?? true,
+    );
+    made["schema:description"] = sent["schema:description"] ?? "";
+    parent.children.push(made);
+    return { status: 201, json: made };
+  }
+  const { node, parent } = find(tree, id);
+  if (part === "permissions") {
+    const roles = (state.categoryRoles ??= {});
+    const now = (roles[id] ??= {
+      owner,
+      userPermissions: [{ user: collaborator, role: "classifier" }],
+      groupPermissions: [{ group, role: "editor" }],
+    });
+    if (method === "PUT") {
+      const known = Object.fromEntries([owner, collaborator, group, everyone].map((p) => [p["@id"], p]));
+      now.userPermissions = sent.userPermissions.map((g) => ({ ...g, user: known[g.user["@id"]] }));
+      now.groupPermissions = sent.groupPermissions.map((g) => ({ ...g, group: known[g.group["@id"]] }));
+    }
+    if (method === "PATCH") now.owner = collaborator;
+    return { json: now };
+  }
+  if (method === "PATCH") Object.assign(node, sent);
+  if (method === "DELETE") {
+    if (node.children.length)
+      return {
+        status: 409,
+        json: {
+          errorKey: "categoryCanNotBeDeleted",
+          message: "Categories with children or attached artifacts can not be deleted",
+        },
+      };
+    parent.children.splice(parent.children.indexOf(node), 1);
+    return { status: 204 };
+  }
+  return { json: node };
+}
+function buildCategoryPaths(tree) {
+  const out = {};
+  (function paths(node, above) {
+    const own = [...above, { "@id": node["@id"], "schema:name": node["schema:name"] }];
+    out[node["@id"]] = own;
+    for (const child of node.children) paths(child, own);
+  })(tree, []);
+  return out;
+}
 export async function dashboard(page) {
   await page.goto("/dashboard");
   // These shared scenarios exercise the list; explorer scenarios cover the default grid.

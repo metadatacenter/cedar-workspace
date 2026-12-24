@@ -173,6 +173,15 @@ const states = {
       "Research team",
     );
   },
+  categories: (page) => route(page, "/categories"),
+  "selected category": async (page) => {
+    await route(page, "/categories");
+    const biology = page.getByRole("treeitem", { name: "Biology", exact: true });
+    await biology.click();
+    await biology.press("ArrowRight");
+    await expect(page.getByRole("treeitem", { name: "Assays", exact: true })).toBeVisible();
+    await expect(page.getByRole("table")).toBeVisible();
+  },
   profile: (page) => route(page, "/profile"),
   settings: (page) => route(page, "/settings"),
   privacy: (page) => route(page, "/privacy"),
@@ -233,6 +242,16 @@ const states = {
       page.getByRole("tab", { name: "Version", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
   },
+  "categories tab": async (page) => {
+    await selected(page);
+    await page.getByRole("tab", { name: "Categories", exact: true }).click();
+    const search = page.getByRole("combobox", { name: "Add a category", exact: true });
+    await search.fill("biology");
+    await page.getByRole("option", { name: "Biology", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Remove category Biology", exact: true })).toBeEnabled();
+    await search.fill("assays");
+    await expect(page.getByRole("option", { name: "Biology / Assays", exact: true })).toBeVisible();
+  },
   // CEE renders the form, and its own gate assesses it.
   "metadata editor": async (page) => {
     await page.goto("/instances/edit/instance");
@@ -280,6 +299,7 @@ for (const name of [
   "resource menu",
   "user menu",
   "selected group",
+  "selected category",
   "profile",
   "privacy",
   "permissions",
@@ -603,14 +623,16 @@ const settled = [
     ["date filter"],
     datePopover,
   ),
-  covered(".column-label", "Version", ["date filter"], datePopover),
+  {
+    rule: "color-contrast",
+    target: ".column-label",
+    text: "Version",
+    states: ["date filter"],
+    measured: "at least 4.5:1",
+    reason:
+      "The open date filter lies over part of the column's name, and its shadow falls across the rest, which meets 4.5:1.",
+  },
   covered("time", "1 day ago", ["date filter"], datePopover),
-  covered(
-    "td:nth-child(3) > span:nth-child(2)",
-    "·",
-    ["date filter"],
-    datePopover,
-  ),
   covered(
     ".paging > span:nth-child(2)",
     "Displaying 1–1 of 1",
@@ -667,6 +689,22 @@ const settled = [
     measured: "16.10:1",
     reason:
       "The role select draws its chevron with gradients in its right padding. Measured where its glyphs are, its text meets 4.5:1 against the select.",
+  },
+  {
+    rule: "color-contrast",
+    target: 'select[aria-label="Role for Sam Curator"]',
+    text: "ClassifierEditorManager",
+    states: ["selected category", "narrow selected category"],
+    measured: "16.10:1",
+    reason: "As the role select in the permissions dialog.",
+  },
+  {
+    rule: "color-contrast",
+    target: 'select[aria-label="Role for Research team"]',
+    text: "ClassifierEditorManager",
+    states: ["selected category", "narrow selected category"],
+    measured: "16.10:1",
+    reason: "As the role select in the permissions dialog.",
   },
   // A popup button that names its popup.
   popupButton("Type", "type", typeFilterStates),

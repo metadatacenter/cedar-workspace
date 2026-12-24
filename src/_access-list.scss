@@ -1,0 +1,167 @@
+// The table of a thing's owner and roles, and the form that adds one, as the Permissions dialog and
+// the Categories page show them.
+@use "@org.metadatacenter/cedar-design-tokens/patterns";
+@use "@org.metadatacenter/cedar-design-tokens/spacing";
+
+@mixin wide {
+  .add-controls {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--cedar-space-3);
+  }
+  .principal-picker {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .role-picker {
+    flex: 0 0 142px;
+  }
+  .add-button {
+    flex: 0 0 72px;
+  }
+  .role-help {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--cedar-space-2) var(--cedar-space-6);
+    margin-top: var(--cedar-space-1);
+    color: var(--cedar-text-muted);
+    font-size: var(--cedar-font-size);
+  }
+  .access-list {
+    max-height: 280px;
+    border: 1px solid var(--cedar-border-rule);
+    overflow: auto;
+  }
+  .access-row {
+    display: flex;
+    align-items: center;
+    min-height: spacing.$table-row-height;
+    padding: var(--cedar-space-1)
+      var(--cedar-space-3);
+    gap: var(--cedar-space-3);
+  }
+  .access-row + .access-row {
+    border-top: 1px solid var(--cedar-border-rule);
+  }
+  .access-row:nth-child(n + 25) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 45px;
+  }
+  .access-header {
+    min-height: var(--cedar-control-height-default);
+    color: var(--cedar-text-muted);
+    font-size: var(--cedar-font-size);
+    font-weight: var(--cedar-font-weight-medium);
+  }
+  .principal-cell {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .principal-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .avatar {
+    display: flex;
+    flex: 0 0 34px;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    margin-right: var(--cedar-space-3);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--cedar-color-primary);
+  }
+  .avatar.group {
+    background: transparent;
+    color: var(--cedar-color-primary);
+  }
+  .type-cell {
+    flex: 0 0 58px;
+    text-align: center;
+    color: var(--cedar-text-muted);
+    font-size: var(--cedar-font-size);
+  }
+  .role-cell {
+    flex: 0 0 132px;
+    text-align: center;
+  }
+  .owner-cell {
+    display: flex;
+    flex: 0 0 58px;
+    align-items: center;
+    justify-content: center;
+  }
+  .owner-cell input {
+    width: 13px;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 1;
+    margin: 0;
+    padding: 0;
+  }
+  // The stand-in for a refused checkbox takes the size of the checkbox it holds, so the checkbox
+  // stays where it was and the focus ring fits it.
+  .owner-refused {
+    display: flex;
+  }
+  .action-cell {
+    flex: 0 0 28px;
+  }
+  .action-cell button {
+    @include patterns.icon-button;
+    color: var(--cedar-text-primary);
+  }
+}
+
+// The table's columns stack on a narrow page.
+@mixin narrow {
+  .add-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .role-picker,
+  .add-button {
+    flex-basis: auto;
+  }
+  .role-help {
+    flex-direction: column;
+    gap: var(--cedar-space-1);
+  }
+  .access-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--cedar-space-2);
+  }
+  .access-header {
+    @include patterns.visually-hidden;
+  }
+  .principal-cell {
+    grid-column: 1 / 3;
+  }
+  .principal-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .type-cell {
+    grid-column: 3;
+  }
+  .role-cell {
+    grid-column: 1;
+    text-align: left;
+  }
+  .owner-cell {
+    gap: var(--cedar-space-2);
+  }
+  // The column's heading, which a narrow layout hides, shown beside each owner checkbox. The empty
+  // alternative text keeps a screen reader, which has the heading, from reading it again.
+  .owner-cell::before {
+    content: attr(data-label) / "";
+    color: var(--cedar-text-muted);
+    font-size: var(--cedar-font-size);
+  }
+}

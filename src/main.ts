@@ -54,6 +54,12 @@ void loadWorkspaceTranslations(language)
             title: "Groups.Title",
           },
           {
+            path: "categories",
+            loadComponent: () =>
+              import("./app/categories").then((module) => module.Categories),
+            title: "Categories.Title",
+          },
+          {
             path: "privacy",
             loadComponent: () =>
               import("./app/privacy").then((module) => module.Privacy),

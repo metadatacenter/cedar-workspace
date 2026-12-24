@@ -27,6 +27,16 @@ import { I18n } from "./i18n";
 import { focusLeaves } from "./menu-focus";
 import { resourceIcon } from "./resource";
 
+type FilterKind = "type" | "date";
+/** The filters, in the order their chips stand. */
+const filterKinds: FilterKind[] = ["type", "date"];
+const withoutDates = (filters: ListingFilters): ListingFilters => ({
+  ...filters,
+  modified: undefined,
+  after: undefined,
+  before: undefined,
+});
+
 @Component({
   selector: "cedar-resource-filters",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,7 +51,7 @@ export class ResourceFilters {
   readonly filtersChange = output<ListingFilters>();
   readonly version = input("all");
   readonly versionChange = output<string>();
-  readonly open = signal<"type" | "date" | null>(null);
+  readonly open = signal<FilterKind | null>(null);
   readonly types = resourceTypes;
   readonly resourceIcon = resourceIcon;
   readonly draft = signal<ListingFilters>(emptyFilters());
@@ -143,14 +153,14 @@ export class ResourceFilters {
   get rangeError(): string {
     return this.rangeErrorValue();
   }
-  toggle(kind: "type" | "date") {
+  toggle(kind: FilterKind) {
     if (this.open() === kind) {
       this.close();
       return;
     }
     // Safari pointer activation need not focus the trigger. Restore to the actual chip.
     this.trigger = this.host.nativeElement
-      .querySelectorAll("cedar-filter-chip")[kind === "type" ? 0 : 1]
+      .querySelectorAll("cedar-filter-chip")[filterKinds.indexOf(kind)]
       ?.querySelector<HTMLButtonElement>("button") ?? undefined;
     const value = this.value();
     this.draft.set({ ...value, types: [...value.types], ...dateBounds(value) });
@@ -234,24 +244,22 @@ export class ResourceFilters {
   }
   clearDraft() {
     this.draft.update((v) =>
-      this.open() === "type"
-        ? { ...v, types: [] }
-        : { ...v, modified: undefined, after: undefined, before: undefined },
+      this.open() === "type" ? { ...v, types: [] } : withoutDates(v),
     );
   }
-  clear(kind?: "type" | "date") {
+  clear(kind?: FilterKind) {
     // Clearing removes the button pressed, so focus goes to the chip of the filter it cleared, or
     // to the first chip when it cleared them all.
     const host = this.host.nativeElement;
     if (host.contains(document.activeElement))
       host
         .querySelectorAll<HTMLElement>("cedar-filter-chip button:not(.clear)")
-        [kind === "date" ? 1 : 0]?.focus();
+        [kind ? filterKinds.indexOf(kind) : 0]?.focus();
     this.filtersChange.emit(
       kind === "type"
         ? { ...this.value(), types: [] }
         : kind === "date"
-          ? { types: this.value().types }
+          ? withoutDates(this.value())
           : emptyFilters(),
     );
     this.close(false);

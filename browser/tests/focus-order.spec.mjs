@@ -130,9 +130,9 @@ test("with an item selected, Tab goes on from its row into the Information panel
     "(page)",
     ...header,
     ...navigation,
-    ...toolbar.slice(0, 5),
+    ...toolbar.slice(0, -2),
     'button "Delete (1)"',
-    ...toolbar.slice(5),
+    ...toolbar.slice(-2),
     'button "Name"',
     'button "Last modified"',
     'button "Sort options"',
@@ -196,8 +196,9 @@ for (const route of ["dashboard", "groups"])
     await page.locator('summary[aria-label="Actions menu"]').focus();
     await page.keyboard.press("Enter");
     await expect(actions).toHaveAttribute("open");
-    expect(await tabSequence(page, 4)).toEqual([
+    expect(await tabSequence(page, 5)).toEqual([
       'link "Groups"',
+      'link "Categories"',
       'link "Privacy"',
       'link "Help"',
       'link "About"',

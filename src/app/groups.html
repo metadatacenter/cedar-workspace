@@ -18,6 +18,10 @@
       <button (click)="ngOnInit()" [disabled]="busy() || selecting() || loading()">{{'Groups.ReloadDirectory' | translate}}</button>
       }
     </div>
+    } @else if(searchError()) {
+    <div class="alert" role="alert">
+      <span [attr.lang]="searchError() | serverLanguage">{{searchError()}}</span>
+    </div>
     } @if(notice()) {
     <!-- The status region beside it says each outcome, so the toast only shows it. -->
     <cedar-toast [message]="notice()" [live]="false" />
@@ -262,7 +266,8 @@
             id="new-group-member"
             [label]="'Groups.AddMemberLabel' | translate"
             [placeholder]="'Groups.SearchUsers' | translate"
-            [options]="memberOptions"
+            [find]="findUsers()"
+            (failed)="searchError.set($event)"
             [(value)]="newMember"
             [disabled]="busy() || stale()"
           />

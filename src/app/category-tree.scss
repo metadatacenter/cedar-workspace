@@ -1,0 +1,45 @@
+@use "@org.metadatacenter/cedar-design-tokens/spacing";
+
+:host {
+  display: block;
+}
+[role="treeitem"] {
+  display: flex;
+  align-items: center;
+  gap: var(--cedar-space-1);
+  min-height: spacing.$icon-button-small;
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  border-radius: var(--cedar-radius);
+  cursor: pointer;
+}
+[role="treeitem"].is-root-entry .name {
+  font-weight: var(--cedar-font-weight-medium);
+}
+[role="treeitem"][aria-selected="true"] {
+  background: var(--cedar-surface-selected);
+}
+// The space before the icon draws the level, so names at one level start at one place.
+.toggle {
+  display: inline-flex;
+  flex: 0 0 calc(var(--cedar-icon-size-default) + var(--level) * var(--cedar-space-4));
+  justify-content: flex-end;
+  color: var(--cedar-text-muted);
+}
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.group-badge {
+  margin-inline-start: auto;
+  padding: 0 var(--cedar-space-1);
+  border-radius: var(--cedar-radius);
+  background: var(--cedar-surface-subtle);
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size-small);
+  line-height: var(--cedar-control-line-height-authoring);
+  flex-shrink: 0;
+}
+p {
+  margin: var(--cedar-space-2) 0 0;
+  color: var(--cedar-text-muted);
+}

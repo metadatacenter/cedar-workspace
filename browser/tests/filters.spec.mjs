@@ -9,7 +9,7 @@ import AxeBuilder from "@axe-core/playwright";
 const chip = (page, filter) =>
   page
     .locator("cedar-filter-chip")
-    .nth(filter === "type" ? 0 : 1)
+    .nth(["type", "date"].indexOf(filter))
     .getByRole("button")
     .first();
 

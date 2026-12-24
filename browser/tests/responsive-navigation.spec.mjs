@@ -278,9 +278,28 @@ for (const panels of ['information', 'both']) test(`with the information panel o
   for (const item of await menu.getByRole('button').all()) expect(await reachable(item)).toBe(true);
 });
 
+// Were the toolbar to grow when Delete appears, the listing would drop between the two clicks of a
+// double-click, and the second would reach the item above. A narrower window opens the information
+// panel on selection, which moves the listing for that reason alone.
+for (const width of [1440, 1280, 1180]) test(`selecting an item leaves the listing where it is at ${width}`, async ({ page, api }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await listing(page, 'list');
+  const toolbar = page.locator('.explorer-toolbar');
+  const remove = toolbar.locator('.selection-delete');
+  await expect(remove).toHaveCount(0);
+  const place = await toolbar.locator('.selection-delete-space').evaluate((el) => el.getBoundingClientRect().width);
+  const second = page.locator('[data-resource-id="record-2"]');
+  const before = await second.boundingBox();
+  await page.mouse.click(before.x + before.width / 3, before.y + before.height / 2);
+  await expect(second).toHaveAttribute('aria-selected', 'true');
+  await expect(remove).toBeVisible();
+  expect(await second.boundingBox()).toEqual(before);
+  expect(await remove.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(place, 0);
+});
+
 // Selecting a row adds Delete beside the filters. The view switch stays on that row while the
 // filters, Delete and the switch fit, and moves below the filters only when they do not.
-for (const width of [768, 375]) test(`the view switch stays beside the filters and Delete at ${width} unless they do not fit`, async ({ page, api }) => {
+for (const width of [900, 768, 375]) test(`the view switch stays beside the filters and Delete at ${width} unless they do not fit`, async ({ page, api }) => {
   await page.setViewportSize({ width, height: 667 });
   await listing(page, 'list');
   const toolbar = page.locator('.explorer-toolbar');
@@ -294,11 +313,11 @@ for (const width of [768, 375]) test(`the view switch stays beside the filters a
   const information = page.locator('[aria-controls="workspace-information"]');
   if (await information.getAttribute('aria-expanded') === 'true') await information.click();
   await expect(information).toHaveAttribute('aria-expanded', 'false');
-  if (width === 768) {
+  if (width >= 768) {
     expect(Math.abs(await middle(list) - await middle(filter))).toBeLessThanOrEqual(1);
     expect(Math.abs(await middle(remove) - await middle(filter))).toBeLessThanOrEqual(1);
   } else {
-    // At 375 the filters fill a row of their own, so Delete and the switch share the next one.
+    // At 375 the filters fill the rows above, so Delete and the switch share the next one.
     expect(await middle(list) - await middle(filter)).toBeGreaterThan(20);
     expect(Math.abs(await middle(remove) - await middle(list))).toBeLessThanOrEqual(1);
   }

@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { Backend, HttpError } from "./backend.service";
 import { Confirmation } from "./confirmation";
 import { Groups, CallerMembership } from "./groups";
-import { userDirectory } from "./principal-pages";
 import { host } from "../testing/host";
 import { deferredCall } from "../testing/deferred";
 import { instance } from "../testing/instance";
@@ -22,7 +21,6 @@ async function render(
     async (path: string): Promise<{ data: unknown; etag?: string }> => {
       if (path.endsWith("/membership/me"))
         return { data: await readMembership() };
-      if (path === userDirectory) return { data: { users: [] } };
       if (path.endsWith("/users")) throw new HttpError(403, "Forbidden");
       if (path.endsWith("/groups?limit=500"))
         return { data: { groups: [group, otherGroup] } };

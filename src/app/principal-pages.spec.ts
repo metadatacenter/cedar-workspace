@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { principalPageLimit, principalPages } from "./principal-pages";
+import { principalPageLimit, principalPages, usersNamed } from "./principal-pages";
 import { testConfig } from "../testing/config";
 
 const config = testConfig({ resourceRestAPI: "https://resource.example/" });
@@ -153,5 +153,53 @@ describe("principal paging bounds", () => {
       ).rejects.toThrow("Invalid response");
       expect(request).toHaveBeenCalledOnce();
     }
+  });
+});
+
+describe("users found by name", () => {
+  const page = (ids: string[], next?: string) => ({
+    data: { users: ids.map((id) => ({ "@id": id })), paging: { next } },
+  });
+  /** A server that gives each reply in turn. */
+  const rig = (...replies: unknown[]) => {
+    const request = vi.fn();
+    for (const reply of replies)
+      if (reply instanceof Error) request.mockRejectedValueOnce(reply);
+      else request.mockResolvedValueOnce(reply);
+    return {
+      find: async (text = "a", excluded: string[] = []) => {
+        const accept = (user: { "@id": string }) => !excluded.includes(user["@id"]);
+        const users = await usersNamed({ request, config }, text, accept, 2, "Invalid response");
+        return users.map((user) => user["@id"]);
+      },
+      paths: () => request.mock.calls.map(([path]: unknown[]) => path),
+    };
+  };
+
+  it("sends the text as one encoded parameter", async () => {
+    const { find, paths } = rig(page([]));
+    expect(await find("O'Neil & Søn #1+%")).toEqual([]);
+    expect(paths()).toEqual(["/users?limit=50&q=O'Neil%20%26%20S%C3%B8n%20%231%2B%25"]);
+  });
+  it("stops once enough users are found", async () => {
+    const { find, paths } = rig(page(["1", "2", "3"], "/users?q=a&offset=3"));
+    expect(await find()).toEqual(["1", "2", "3"]);
+    expect(paths()).toHaveLength(1);
+  });
+  it("reads on past users who are left out until enough are found or none remain", async () => {
+    const { find, paths } = rig(
+      page(["1", "2"], "/users?q=a&offset=2"),
+      page(["2", "3"], "/users?q=a&offset=4"),
+      page(["4"]),
+    );
+    expect(await find("a", ["1", "2"])).toEqual(["3", "4"]);
+    expect(paths().slice(1)).toEqual(["/users?q=a&offset=2", "/users?q=a&offset=4"]);
+  });
+  it("refuses a page that is not a list of distinct users, and a later page that fails", async () => {
+    for (const users of [undefined, "none", [null], [{ "@id": "1" }, { "@id": "1" }]])
+      await expect(rig({ data: { users } }).find()).rejects.toThrow("Invalid response");
+    await expect(
+      rig(page(["1"], "/users?q=a&offset=1"), new Error("unavailable")).find(),
+    ).rejects.toThrow("unavailable");
   });
 });
