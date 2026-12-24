@@ -1778,11 +1778,12 @@ export class Workspace {
    */
   saved(resources?: Resource[]) {
     const dialog = this.dialog(),
-      resource = dialog?.resource;
+      resource = dialog?.resource,
+      deleted = !!resources || dialog?.action === "delete";
     if (dialog?.action === "delete" && resource) this.forgetCut([resource["@id"]]);
     this.refocusInPlaceOf(resources ?? (resource ? [resource] : []));
     this.dialog.set(null);
-    this.notify(this.i18n.t("Common.Saved"));
+    this.notify(this.i18n.t(deleted ? "Common.Deleted" : "Common.Saved"));
     void this.load();
   }
 }
