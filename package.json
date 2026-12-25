@@ -1,6 +1,6 @@
 {
   "name": "cedar-workspace",
-  "version": "3.0.13-SNAPSHOT",
+  "version": "3.0.14-SNAPSHOT",
   "publishConfig": {
     "registry": "https://nexus.bmir.stanford.edu/repository/npm-cedar/"
   },
@@ -48,10 +48,10 @@
     "@angular/platform-browser": "22.3.4",
     "@angular/router": "22.3.4",
     "@ngx-translate/core": "~18.2.0",
-    "@org.metadatacenter/cedar-design-tokens": "0.1.0-dev.20261224.2c5b8309",
-    "cedar-embeddable-editor": "npm:@org.metadatacenter/cedar-embeddable-editor@2.0.53-dev.20261224.3e3dea1",
-    "cedar-embeddable-value-constraint-designer": "npm:@org.metadatacenter/cedar-embeddable-value-constraint-designer@1.0.3-dev.20261224.591d739d",
-    "cedar-model-typescript-library": "npm:@org.metadatacenter/cedar-model-typescript-library@1.0.42-dev.20261224.01b6f56",
+    "@org.metadatacenter/cedar-design-tokens": "0.1.0-dev.20261225.g5bde823b43c7.t1412",
+    "cedar-embeddable-editor": "2.0.53",
+    "cedar-embeddable-value-constraint-designer": "1.0.3",
+    "cedar-model-typescript-library": "npm:@org.metadatacenter/cedar-model-typescript-library@1.0.42-dev.20261225.g279d27121b73.t1412",
     "keycloak-js": "26.2.5",
     "rxjs": "~7.8.2",
     "tslib": "^2.8.1"
