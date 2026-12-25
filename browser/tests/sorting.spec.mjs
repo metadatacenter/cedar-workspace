@@ -35,8 +35,10 @@ for (const grid of [true, false]) {
     });
     await page.goto('/dashboard?sort=-name&folders=first');
     if (!grid) await page.getByRole('button', {name: 'List view', exact: true}).click();
-    const assertGrouping = async () => {
+    // Both folders list the same items, so only the breadcrumb tells that the new listing has arrived.
+    const assertGrouping = async (folder = 'home') => {
       await expect(page).toHaveURL(/folders=first/);
+      await expect(page.locator('.breadcrumbs [aria-current="page"]')).toHaveAttribute('data-drop-id', folder);
       await expect.poll(() => requests.at(-1)?.searchParams.get('sort')).toBe('foldersFirst,-name');
       await expect(page.locator('.explorer-item').first()).toHaveAttribute('data-resource-id', 'child');
     };
@@ -45,7 +47,7 @@ for (const grid of [true, false]) {
       if (grid) await page.locator('[data-resource-id="child"] .resource-icon').dblclick();
       else await page.locator('[data-resource-id="child"]').getByRole('link', {name: 'Child folder', exact: true}).click();
       await expect(page).toHaveURL(/folderId=child/);
-      await assertGrouping();
+      await assertGrouping('child');
     };
     await enter();
     await page.locator('[data-drop-id="home"]').click();

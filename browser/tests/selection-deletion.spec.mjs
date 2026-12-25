@@ -17,6 +17,7 @@ for(const grid of [true,false]) test(`selection delete reviews nested folders an
   expect(writes).toHaveLength(0);
   await dialog.getByRole('button',{name:'Delete selected items and contents',exact:true}).click();
   await expect(dialog).toBeHidden();
+  await expect(page.locator('.toast')).toHaveText('Deleted.');
   expect(writes).toEqual([
     {path:'/api/resource/folders/folder/deletion',method:'POST',body:{token:deletionPlan.token},etag:undefined},
     {path:'/api/resource/template-instances/separate',method:'DELETE',body:null,etag:'"content-7"'},

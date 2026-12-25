@@ -212,7 +212,7 @@ describe("Angular Workspace", () => {
     expect(page.join(" ")).not.toMatch(/Categories|Tile view|Filter by type/);
   });
   it.each(["folder", "instance", "template", "element", "field"] as const)(
-    "shows Version only for versioned schema resources, and Categories for every artifact: %s",
+    "shows Version only for versioned schema resources: %s",
     async (resourceType) => {
       const f = await render();
       const r: Resource = { ...template, resourceType };
@@ -225,14 +225,10 @@ describe("Angular Workspace", () => {
         instance(tab, HTMLElement, "tab"),
       );
       expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(
-        resourceType === "folder"
-          ? ["Details"]
-          : resourceType === "instance"
-            ? ["Details", "Categories"]
-            : ["Details", "Version", "Categories"],
+        resourceType === "folder" || resourceType === "instance" ? ["Details"] : ["Details", "Version"],
       );
       expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
-      if (tabs.length === 3) {
+      if (tabs.length === 2) {
         const versionTab = defined(tabs[1], "Version tab");
         versionTab.click();
         f.detectChanges();
@@ -240,6 +236,28 @@ describe("Angular Workspace", () => {
       }
     },
   );
+  it("ends Details with the artifact's categories, and says nothing of an artifact without any", async () => {
+    const path = (...names: string[]) =>
+      ["CEDAR", ...names].map((name) => ({ "@id": name, "schema:name": name }));
+    const f = await render();
+    const lastSection = () => defined([...host(f).querySelectorAll(".information .info-section")].at(-1), "last section");
+    api.report.mockResolvedValue({ data: { ...template, categories: [path("Clinical"), path("Biology", "Assay")] } });
+    await f.componentInstance.select(template);
+    f.detectChanges();
+    expect(lastSection().querySelector(".description-heading")?.textContent?.trim()).toBe("Categories");
+    expect([...lastSection().querySelectorAll("li")].map((e) => e.textContent?.trim())).toEqual([
+      "Biology / Assay",
+      "Clinical",
+    ]);
+    expect(lastSection().querySelector("a, button, input")).toBeNull();
+    for (const categories of [[], undefined]) {
+      api.report.mockResolvedValue({ data: { ...template, categories } });
+      await f.componentInstance.select({ ...template, categories });
+      f.detectChanges();
+      expect(host(f).querySelector(".information .category-list")).toBeNull();
+      expect(lastSection().querySelector("cedar-description-editor")).not.toBeNull();
+    }
+  });
   it("hands focus from a page button the new page disables to the other one", async () => {
     // A browser takes focus from a disabled control only when it next draws the page, which can
     // come after the listing returns focus. This environment never takes it, so the listing must.

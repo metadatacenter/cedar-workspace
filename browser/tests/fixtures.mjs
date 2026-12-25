@@ -345,21 +345,6 @@ export const test = base.extend({
               "schema:isBasedOn": "template",
             };
       else if (path.includes("/templates/template")) body = item;
-      else if (path.endsWith("/command/attach-categories") || path.endsWith("/command/detach-categories")) {
-        const changed = request.postDataJSON().categoryIds;
-        const tree = state.categoryTree ?? categoryTree;
-        const paths = buildCategoryPaths(tree);
-        const replacedAncestors = new Set();
-        if (path.endsWith("/attach-categories")) {
-          for (const id of changed) {
-            for (const step of (paths[id] ?? []).slice(0, -1)) replacedAncestors.add(step["@id"]);
-          }
-        }
-        const kept = (state.categories ?? []).filter((id) => !changed.includes(id) && !replacedAncestors.has(id));
-        state.categories = path.endsWith("/attach-categories") ? [...kept, ...changed] : kept;
-        // The server answers with the artifact as it was before the change.
-        body = item;
-      }
       else if (path.includes("/command/")) body = item;
       else
         throw new Error(
@@ -378,11 +363,10 @@ export { expect };
 const usable = ["readCategory", "attachCategory", "detachCategory"];
 const editable = [...usable, "updateCategory", "createChildCategory", "deleteCategory"];
 const managed = [...editable, "manageGrants", "transferOwnership"];
-const category = (id, name, capabilities, children = [], attachable = true) => ({
+const category = (id, name, capabilities, children = []) => ({
   "@id": id,
   resourceType: "category",
   "schema:name": name,
-  attachable,
   currentUserPermissions: { owner: false, capabilities },
   children,
 });
@@ -414,13 +398,7 @@ function categoryReply(state, request, path) {
     const { node: parent } = find(tree, sent.parentCategoryId);
     if (parent.children.some((child) => child["schema:name"] === sent["schema:name"]))
       return { status: 409, json: { errorKey: "categoryAlreadyPresent", message: "There is already a category with that name here." } };
-    const made = category(
-      sent["schema:name"].toLowerCase(),
-      sent["schema:name"],
-      managed,
-      [],
-      sent.attachable ?? true,
-    );
+    const made = category(sent["schema:name"].toLowerCase(), sent["schema:name"], managed);
     made["schema:description"] = sent["schema:description"] ?? "";
     parent.children.push(made);
     return { status: 201, json: made };

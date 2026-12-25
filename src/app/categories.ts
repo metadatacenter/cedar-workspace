@@ -19,7 +19,6 @@ import {
   CategoryNode,
   categoryPath,
   findCategory,
-  isAttachable,
   mayWith,
   validCategoryTree,
 } from "./category";
@@ -80,12 +79,10 @@ export class Categories implements OnInit, OnDestroy {
   private readonly notices = new NoticeRepeater(this.notice);
   readonly name = signal("");
   readonly description = signal("");
-  readonly attachable = signal(true);
   readonly newName = signal("");
   readonly newRootOpen = signal(false);
   readonly newRootName = signal("");
   readonly newRootDescription = signal("");
-  readonly newRootAttachable = signal(false);
   private etag: string | null = null;
 
   private readonly placed = computed(() => {
@@ -102,18 +99,12 @@ export class Categories implements OnInit, OnDestroy {
   readonly canUpdate = computed(() => mayWith(this.selected(), "updateCategory"));
   readonly canDelete = computed(() => mayWith(this.selected(), "deleteCategory"));
   readonly canCreate = computed(() => mayWith(this.selected(), "createChildCategory"));
-  readonly selectedAttachable = computed(() => isAttachable(this.selected()));
-  readonly accessState = computed<"grouping" | "can-attach" | "cannot-attach">(() => {
-    if (!this.selectedAttachable()) return "grouping";
-    return this.canAttach() ? "can-attach" : "cannot-attach";
-  });
   readonly dirty = computed(() => {
     const node = this.selected();
     return (
       !!node &&
       (this.name().trim() !== node["schema:name"] ||
-        this.description().trim() !== (node["schema:description"] ?? "") ||
-        this.attachable() !== isAttachable(node))
+        this.description().trim() !== (node["schema:description"] ?? ""))
     );
   });
 
@@ -173,13 +164,11 @@ export class Categories implements OnInit, OnDestroy {
     const kept = !saved && !!before && before["@id"] === node?.["@id"];
     const editedName = kept && this.name() !== before["schema:name"];
     const editedDescription = kept && this.description() !== (before["schema:description"] ?? "");
-    const editedAttachable = kept && this.attachable() !== isAttachable(before);
     this.root.set(root);
     this.selectedId.set(node ? validId : "");
     this.etag = node ? etag : null;
     if (!editedName) this.name.set(node?.["schema:name"] ?? "");
     if (!editedDescription) this.description.set(node?.["schema:description"] ?? "");
-    if (!editedAttachable) this.attachable.set(isAttachable(node));
   }
 
   /** Read everything the page shows, again after a failure. */
@@ -259,7 +248,6 @@ export class Categories implements OnInit, OnDestroy {
     if (!next) {
       this.newRootName.set("");
       this.newRootDescription.set("");
-      this.newRootAttachable.set(false);
     }
   }
 
@@ -268,18 +256,15 @@ export class Categories implements OnInit, OnDestroy {
     const name = this.newRootName().trim();
     if (!root || !this.canCreateRoot() || !name) return;
     const description = this.newRootDescription().trim();
-    const attachable = this.newRootAttachable();
     await this.write(async (operation) => {
       const { data } = await this.api.request<unknown>("/categories", "POST", {
         "schema:name": name,
         "schema:description": description,
         parentCategoryId: root["@id"],
-        attachable,
       });
       if (operation.current()) {
         this.newRootName.set("");
         this.newRootDescription.set("");
-        this.newRootAttachable.set(false);
         this.newRootOpen.set(false);
       }
       return record(data) && nonempty(data["@id"]) ? data["@id"] : this.selectedId();
@@ -291,13 +276,12 @@ export class Categories implements OnInit, OnDestroy {
     const name = this.name().trim();
     if (!node || !this.canUpdate() || !name || !this.dirty()) return;
     const description = this.description().trim();
-    const attachable = this.attachable();
     await this.write(
       async () => {
         await this.api.request<unknown>(
           this.path(node["@id"]),
           "PATCH",
-          { "schema:name": name, "schema:description": description, attachable },
+          { "schema:name": name, "schema:description": description },
           this.revision(),
         );
         return node["@id"];

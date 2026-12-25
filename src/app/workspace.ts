@@ -13,8 +13,7 @@ import {
 import { ExplorerSelection } from "./explorer-selection";
 import { ResourceMoves, validMoveShape } from "./resource-moves";
 import { CopyButton } from "./copy-button";
-import { categorized } from "./category";
-import { CategoryChange, CategoryPanel } from "./category-panel";
+import { categoryLabels } from "./category";
 import { DescriptionChange, DescriptionEditor } from "./description-editor";
 import { SortMenu } from "./sort-menu";
 import { CloseOnFocusOut, focusLeaves } from "./menu-focus";
@@ -102,11 +101,10 @@ const TAB_PARAM = "tab";
  * address carries the choice, as it carries sorting, so a return from an editor and a reload keep it.
  */
 const VIEW_PARAM = "view";
-/** The Info panel's tabs: the artifact's details, its version and its history, and its categories. */
-type InfoTab = "info" | "version" | "categories";
+/** The Info panel's tabs: the artifact's details, and its version and history. */
+type InfoTab = "info" | "version";
 /** The tab a query parameter names, which is Details for a value that names none. */
-const infoTab = (value: string | null): InfoTab =>
-  value === "version" || value === "categories" ? value : "info";
+const infoTab = (value: string | null): InfoTab => (value === "version" ? value : "info");
 
 const emptyStringSet = new Set<string>();
 
@@ -170,7 +168,6 @@ class ReportOrder {
     AppHeader,
     CloseOnFocusOut,
     TabList,
-    CategoryPanel,
     DescriptionEditor,
     CopyButton,
     FormsModule,
@@ -203,7 +200,6 @@ export class Workspace {
   readonly resourceIcon = resourceIcon;
   readonly offeredInOpenView = offeredInOpenView;
   readonly versioned = versioned;
-  readonly categorized = categorized;
   readonly actions = (r: Resource) => actions(r, this.i18n);
   attribution(userId?: string, name?: string): string {
     if (this.isCurrentUser(userId))
@@ -391,6 +387,10 @@ export class Workspace {
       : can(r, "moveResource") || can(r, "deleteResource");
   }
   readonly selected = signal<Resource | undefined>(undefined);
+  /** The selected artifact's categories, each named by its path. Details lists them and changes none. */
+  readonly categories = computed(() =>
+    categoryLabels(this.selected()?.categories ?? [], this.i18n.language),
+  );
   readonly vcDetails = signal<{ datatype: string; ruleSummary: string } | null>(null);
   /**
    * The selected value constraint's stored datatype, such as `iri` for coded terms. It is undefined
@@ -1048,9 +1048,8 @@ export class Workspace {
     this.vcDetails.set(null);
     this.vcDatatype.set(undefined);
     this.vcReferences.set(null);
-    // Only an artifact with versions has the Version tab, and only an artifact has Categories.
-    this.tab =
-      (tab === "version" && versioned(r)) || (tab === "categories" && categorized(r)) ? tab : "info";
+    // Only an artifact with versions has the Version tab.
+    this.tab = tab === "version" && versioned(r) ? tab : "info";
     try {
       const { data } = await this.api.report(r, operation.signal);
       if (operation.current()) {
@@ -1559,12 +1558,6 @@ export class Workspace {
     this.saidNotice.set(this.i18n.t("Dashboard.DescriptionSaved"));
     this.notify(this.saidNotice());
   }
-  categoriesChanged({ resource, notice }: CategoryChange) {
-    if (!this.state.active) return;
-    this.reports.begin(resource["@id"]).published();
-    this.publishReports(new Map([[resource["@id"], resource]]));
-    if (notice) this.notify(notice);
-  }
   private checkReport(expected: Resource, data: unknown) {
     if (!validResourceReport(data, expected)) throw new Error(this.i18n.t("Errors.InvalidResourceReport"));
   }
@@ -1778,11 +1771,12 @@ export class Workspace {
    */
   saved(resources?: Resource[]) {
     const dialog = this.dialog(),
-      resource = dialog?.resource;
+      resource = dialog?.resource,
+      deleted = !!resources || dialog?.action === "delete";
     if (dialog?.action === "delete" && resource) this.forgetCut([resource["@id"]]);
     this.refocusInPlaceOf(resources ?? (resource ? [resource] : []));
     this.dialog.set(null);
-    this.notify(this.i18n.t("Common.Saved"));
+    this.notify(this.i18n.t(deleted ? "Common.Deleted" : "Common.Saved"));
     void this.load();
   }
 }

@@ -1,5 +1,4 @@
 import { nonempty, record } from "./access-validation";
-import type { Resource } from "./resource";
 
 /** A category as a report names it. */
 export interface Category {
@@ -9,7 +8,6 @@ export interface Category {
 /** A category in the tree, with what the current user may do with it. */
 export interface CategoryNode extends Category {
   "schema:description"?: string | null;
-  attachable?: boolean;
   children: CategoryNode[];
   currentUserPermissions: { capabilities: string[]; role?: string | null; owner?: boolean };
 }
@@ -18,21 +16,11 @@ export interface PlacedCategory {
   node: CategoryNode;
   path: CategoryNode[];
 }
-/** A category below the root, with its path, which is how a person tells it from its namesakes. */
-export interface CategoryChoice {
+/** A category with its path, which is how a person tells it from its namesakes. */
+export interface CategoryLabel {
   id: string;
   label: string;
-  capabilities: string[];
-  attachable: boolean;
-  /** Every ancestor below the internal root, used to prevent attaching an ancestor of an attached category. */
-  ancestorIds: string[];
 }
-
-/** Every artifact can have categories. Folders have none. */
-export const categorized = (r: Resource) => r.resourceType !== "folder";
-
-/** A category can be attached unless the server marks attachable false. */
-export const isAttachable = (node: CategoryNode | undefined) => !!node && node.attachable !== false;
 
 const category = (value: unknown): value is Category =>
   record(value) && nonempty(value["@id"]) && nonempty(value["schema:name"]);
@@ -49,8 +37,7 @@ export function validCategoryTree(value: unknown): value is CategoryNode {
     const node = pending.pop();
     if (!category(node) || seen.has(node["@id"])) return false;
     seen.add(node["@id"]);
-    const { children, currentUserPermissions: rights, attachable } = node as Partial<CategoryNode>;
-    if (attachable !== undefined && typeof attachable !== "boolean") return false;
+    const { children, currentUserPermissions: rights } = node as Partial<CategoryNode>;
     if (
       !Array.isArray(children) ||
       !record(rights) ||
@@ -70,29 +57,14 @@ export const categoryPath = (path: Category[]) =>
     .map((c) => c["schema:name"])
     .join(" / ");
 
-/** Every category below the internal root, each listed after its parent, with siblings in name order. */
-export function categoryChoices(root: CategoryNode, language: string): CategoryChoice[] {
-  const order = new Intl.Collator(language, { numeric: true, sensitivity: "base" });
-  const choices: CategoryChoice[] = [];
-  const add = (parent: CategoryNode, path: Category[]) => {
-    const children = [...parent.children].sort((a, b) =>
-      order.compare(a["schema:name"], b["schema:name"]),
-    );
-    for (const child of children) {
-      const own = [...path, child];
-      choices.push({
-        id: child["@id"],
-        label: categoryPath(own),
-        capabilities: child.currentUserPermissions.capabilities,
-        attachable: isAttachable(child),
-        ancestorIds: path.slice(1).map((c) => c["@id"]),
-      });
-      add(child, own);
-    }
-  };
-  add(root, [root]);
-  return choices;
-}
+/** An artifact's categories, each named by its path, in the order of those names. */
+export const categoryLabels = (paths: Category[][], language: string): CategoryLabel[] =>
+  paths
+    .flatMap((path) => {
+      const last = path.at(-1);
+      return last ? [{ id: last["@id"], label: categoryPath(path) }] : [];
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, language, { numeric: true }));
 
 export function findCategory(root: CategoryNode, id: string): PlacedCategory | undefined {
   const pending: CategoryNode[][] = [[root]];

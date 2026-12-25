@@ -26,6 +26,7 @@ test('recursive delete inventories every type and sends only the confirmed token
   await expect(dialog.getByText('Record two', {exact: true})).toBeVisible();
   await dialog.getByRole('button', {name: 'Delete folder and contents', exact: true}).click();
   await expect(dialog).not.toBeVisible();
+  await expect(page.locator('.toast')).toHaveText('Deleted.');
   expect(submitted).toEqual({token: deletionPlan.token});
 });
 test('the delete inventory reports value constraints when present', async ({page, api}) => {

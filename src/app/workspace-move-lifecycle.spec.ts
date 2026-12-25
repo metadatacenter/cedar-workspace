@@ -117,6 +117,24 @@ it("cancels a cut on Escape, unless Escape closes something first", async () => 
   m.fixture.destroy();
 });
 
+it("says an item was deleted, and that any other change was saved", async () => {
+  const m = await workspaceRig();
+  const said = (action: string) => {
+    m.host.dialog.set({ action, resource: resource("a"), folder: "home" });
+    m.host.notice.set("");
+    m.host.saved();
+    return m.host.notice();
+  };
+  expect(said("delete")).toBe("Deleted.");
+  for (const action of ["rename", "copy", "move", "publish", "draft", "make-open", "make-not-open"])
+    expect(said(action), action).toBe("Saved.");
+  // The selection bin deletes without a dialog of the page's own, and names what it deleted.
+  m.host.notice.set("");
+  m.host.saved([resource("a"), resource("b")]);
+  expect(m.host.notice()).toBe("Deleted.");
+  m.fixture.destroy();
+});
+
 it("takes deleted items out of the cut", async () => {
   const m = await workspaceRig();
   const cut = () => m.host.cutItems().map((r) => r["@id"]);

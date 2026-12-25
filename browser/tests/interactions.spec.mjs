@@ -826,7 +826,7 @@ test("Back from a folder opened in the Info panel selects that folder again", as
 });
 
 // Leaving for an editor and coming back shows the Info panel on the tab it was left on.
-for (const tab of ["Details", "Version", "Categories"]) {
+for (const tab of ["Details", "Version"]) {
   test(`returning from the metadata editor keeps the Info panel on ${tab}`, async ({ page, api }) => {
     await page.goto("/dashboard");
     const card = page.locator('[data-resource-id="template"]');
