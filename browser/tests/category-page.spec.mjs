@@ -80,7 +80,7 @@ test("a manager renames a category, adds one beneath it and deletes that", async
     body: { "schema:name": "Life sciences", "schema:description": "Living things" },
     revision: '"fixture-revision"',
   });
-  await expect(page.locator(".access-banner")).toContainText("You can attach this category to artifacts you can edit");
+  await expect(page.locator(".access-banner")).toContainText("You can attach this category through the REST API");
 
   const child = page.getByRole("textbox", { name: "Add a subcategory", exact: true });
   await child.fill("Assays");
@@ -201,7 +201,7 @@ test("an administrator can create a new top-level root category", async ({ page,
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(tree(page).getByRole("treeitem", { name: /^CDE\b/ })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "CDE", exact: true })).toBeVisible();
-  await expect(page.locator(".access-banner")).toContainText("You can attach this category to artifacts you can edit");
+  await expect(page.locator(".access-banner")).toContainText("You can attach this category through the REST API");
   expect(writes(api).at(-1)).toMatchObject({
     method: "POST",
     path: "/api/resource/categories",
