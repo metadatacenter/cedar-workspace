@@ -1,5 +1,4 @@
 import { nonempty, record } from "./access-validation";
-import type { Resource } from "./resource";
 
 /** A category as a report names it. */
 export interface Category {
@@ -17,15 +16,11 @@ export interface PlacedCategory {
   node: CategoryNode;
   path: CategoryNode[];
 }
-/** A category below the root, with its path, which is how a person tells it from its namesakes. */
-export interface CategoryChoice {
+/** A category with its path, which is how a person tells it from its namesakes. */
+export interface CategoryLabel {
   id: string;
   label: string;
-  capabilities: string[];
 }
-
-/** Every artifact can have categories. Folders have none. */
-export const categorized = (r: Resource) => r.resourceType !== "folder";
 
 const category = (value: unknown): value is Category =>
   record(value) && nonempty(value["@id"]) && nonempty(value["schema:name"]);
@@ -62,27 +57,14 @@ export const categoryPath = (path: Category[]) =>
     .map((c) => c["schema:name"])
     .join(" / ");
 
-/** Every category below the internal root, each listed after its parent, with siblings in name order. */
-export function categoryChoices(root: CategoryNode, language: string): CategoryChoice[] {
-  const order = new Intl.Collator(language, { numeric: true, sensitivity: "base" });
-  const choices: CategoryChoice[] = [];
-  const add = (parent: CategoryNode, path: Category[]) => {
-    const children = [...parent.children].sort((a, b) =>
-      order.compare(a["schema:name"], b["schema:name"]),
-    );
-    for (const child of children) {
-      const own = [...path, child];
-      choices.push({
-        id: child["@id"],
-        label: categoryPath(own),
-        capabilities: child.currentUserPermissions.capabilities,
-      });
-      add(child, own);
-    }
-  };
-  add(root, [root]);
-  return choices;
-}
+/** An artifact's categories, each named by its path, in the order of those names. */
+export const categoryLabels = (paths: Category[][], language: string): CategoryLabel[] =>
+  paths
+    .flatMap((path) => {
+      const last = path.at(-1);
+      return last ? [{ id: last["@id"], label: categoryPath(path) }] : [];
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, language, { numeric: true }));
 
 export function findCategory(root: CategoryNode, id: string): PlacedCategory | undefined {
   const pending: CategoryNode[][] = [[root]];

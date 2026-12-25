@@ -345,13 +345,6 @@ export const test = base.extend({
               "schema:isBasedOn": "template",
             };
       else if (path.includes("/templates/template")) body = item;
-      else if (path.endsWith("/command/attach-categories") || path.endsWith("/command/detach-categories")) {
-        const changed = request.postDataJSON().categoryIds;
-        const kept = (state.categories ?? []).filter((id) => !changed.includes(id));
-        state.categories = path.endsWith("/attach-categories") ? [...kept, ...changed] : kept;
-        // The server answers with the artifact as it was before the change.
-        body = item;
-      }
       else if (path.includes("/command/")) body = item;
       else
         throw new Error(

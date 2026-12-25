@@ -395,21 +395,10 @@
       >
         {{'Common.Version' | translate}}
       </button>
-      } @if(categorized(r)){
-      <button
-        role="tab"
-        id="information-categories-tab"
-        aria-controls="information-panel"
-        [attr.aria-selected]="tab==='categories'"
-        [attr.tabindex]="tab==='categories' ? 0 : -1"
-        (click)="openTab(r, 'categories')"
-      >
-        {{'Categories.Title' | translate}}
-      </button>
       }
     </div>
-    <!-- Once shown, the Info panel stays in place behind the other tabs, so an unsaved description
-         and a save under way survive a look at them. Hidden, it is no panel. -->
+    <!-- Once shown, the Info panel stays in place behind the Version tab, so an unsaved description
+         and a save under way survive a look at it. Hidden, it is no panel. -->
     @if(tab==='info' || infoKept===r['@id']){
     <div
       [attr.role]="tab==='info' ? 'tabpanel' : null"
@@ -709,19 +698,18 @@
       />
       }
     </section>
-    </div>
-    } @if(tab==='categories'){
-    <div
-      role="tabpanel"
-      id="information-panel"
-      aria-labelledby="information-categories-tab"
-    >
-      @for (item of [r]; track item['@id']) {
-      <cedar-category-panel
-        [resource]="item"
-        (changed)="categoriesChanged($event)"
-      />
-      }
+    @if(categories().length){
+    <section class="info-section">
+      <div class="description-heading">
+        {{'Categories.Title' | translate}}
+      </div>
+      <ul class="category-list" [attr.aria-label]="'Categories.Title' | translate">
+        @for(category of categories(); track category.id){
+        <li>{{category.label}}</li>
+        }
+      </ul>
+    </section>
+    }
     </div>
     } @if(tab==='version'){
     <div

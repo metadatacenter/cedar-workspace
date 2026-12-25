@@ -530,6 +530,13 @@ dd small {
 .info-section .instance-count {
   margin: var(--cedar-space-2) 0 0;
 }
+.info-section .category-list {
+  display: grid;
+  gap: var(--cedar-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 // What the panel says of something it has none of reads as the description's placeholder does.
 .info-section .no-instances {
   margin: 0;

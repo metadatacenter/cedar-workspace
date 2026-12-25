@@ -225,8 +225,7 @@ test("the arrow keys move between the tabs and open them", async ({page, api}) =
   const info = page.getByRole('complementary', {name:'Resource information'});
   const details = info.getByRole('tab', {name:'Details', exact:true});
   const version = info.getByRole('tab', {name:'Version', exact:true});
-  const categories = info.getByRole('tab', {name:'Categories', exact:true});
-  const tabs = [details, version, categories];
+  const tabs = [details, version];
   const opened = async (selected) => {
     await expect(selected).toBeFocused();
     await expect(selected).toHaveAttribute('aria-selected', 'true');
@@ -242,15 +241,13 @@ test("the arrow keys move between the tabs and open them", async ({page, api}) =
   await opened(version);
   await expect(info.locator('.version dt')).toHaveText(['Type', 'Version', 'Status']);
   await page.keyboard.press('ArrowRight');
-  await opened(categories);
-  await page.keyboard.press('ArrowRight');
   await opened(details);
   await page.keyboard.press('End');
-  await opened(categories);
+  await opened(version);
   await page.keyboard.press('Home');
   await opened(details);
   await page.keyboard.press('ArrowLeft');
-  await opened(categories);
+  await opened(version);
   await page.keyboard.press('Shift+Tab');
   for (const tab of tabs) await expect(tab).not.toBeFocused();
 });
