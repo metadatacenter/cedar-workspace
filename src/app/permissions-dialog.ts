@@ -28,6 +28,7 @@ import {
   signal,
 } from "@angular/core";
 import { focusTakenFrom } from "./focus-return";
+import { alreadyListed } from "./folded";
 import { NoticeRepeater } from "./notice-repeater";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
@@ -133,8 +134,11 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   readonly title = (r: Resource) => title(r, this.i18n.t("Common.Untitled"));
   readonly resourceIcon = resourceIcon;
   readonly principalName = (p: Principal) => principalName(p, this.i18n);
-  private readonly userSearch = new UserSearch<Principal>(this.api, this.principalName, () =>
-    this.i18n.t("Permissions.InvalidResponse"),
+  private readonly userSearch = new UserSearch<Principal>(
+    this.api,
+    this.principalName,
+    () => this.i18n.t("Permissions.InvalidResponse"),
+    () => this.i18n.language,
   );
   private roleName(role: string) {
     return this.i18n.known("Roles." + role, role);
@@ -220,6 +224,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     return this.groups()
       .map((group) => ({
         id: group["@id"],
+        name: this.principalName(group),
         label: this.i18n.t("Permissions.GroupSuffix", { name: this.principalName(group) }),
       }))
       .sort((a, b) => collator.compare(a.label, b.label));
@@ -235,6 +240,18 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     this.sortedOptions().filter((option) => !this.present().has(option.id)),
   );
   readonly findUsers = computed(() => this.userSearch.excluding(this.present()));
+  /** Someone the picker leaves out because they have a role already, which it then says. */
+  readonly leftOut = computed(() => {
+    this.i18n.version();
+    const owner = this.permissions()?.owner;
+    const people = [...(owner ? [owner] : []), ...this.grantList().map((grant) => grant.node)];
+    return alreadyListed(
+      people.map(this.principalName),
+      this.i18n.language,
+      (name) => this.i18n.t("Permissions.HasRole", { name }),
+      () => this.i18n.t("Permissions.AllHaveRole"),
+    );
+  });
   get grants(): Grant[] {
     return this.grantList();
   }

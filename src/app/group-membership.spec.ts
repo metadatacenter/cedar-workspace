@@ -167,7 +167,7 @@ describe("the caller's group membership", () => {
   it.each(["demote", "remove"])(
     "updates own status after self-%s without retaining the roster",
     async (action) => {
-      const { host, request, readMembership } = await render();
+      const { host, request } = await render();
       host.selected.set(group);
       host.members.set([me, admin]);
       host.memberEtag = '"1"';
@@ -187,7 +187,10 @@ describe("the caller's group membership", () => {
       expect(host.members()).toBeNull();
       expect(host.restricted()).toBe(true);
       expect(host.canAdmin).toBe(false);
-      expect(readMembership).not.toHaveBeenCalled();
+      // The page reads the person's own groups when it opens, and asks about none of them again.
+      expect(request.mock.calls.map(([path]) => path).filter((path) => path.endsWith("/membership/me"))).toEqual([
+        "https://groups.example/groups/membership/me",
+      ]);
     },
   );
 });

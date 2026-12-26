@@ -41,6 +41,13 @@ test("Permissions reads no users until a name is typed, and then finds one beyon
   expect(reads.searches.at(-1)).toBe("person 1199");
 });
 
+test("Permissions says when the person searched for has a role already, and ignores stray spaces", async ({ page, api }) => {
+  await dashboard(page);
+  await action(page, "Permissions");
+  await picker(page).fill(" Alex");
+  await expect(page.locator("dialog[open] p.options")).toHaveText("Alex Researcher already has a role here.");
+});
+
 test("a page of people who have access already does not hide those after them", async ({ page, api }) => {
   const present = Array.from({ length: 60 }, (_, index) => ({
     "@id": "present-" + index, firstName: "Pat " + index, lastName: "Curator",

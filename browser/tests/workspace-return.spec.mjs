@@ -4,9 +4,11 @@ for (const width of [1440, 375]) {
   test(`Workspace return uses one style across pages at ${width}`, async ({page, api}) => {
     await page.setViewportSize({width, height:1000});
     let reference;
+    // A page that can hold unsaved edits asks before it is left, so its return is a button.
+    const asks = ['groups', 'instances/edit/instance'];
     for (const route of ['groups', 'profile', 'settings', 'privacy', 'instances/edit/instance']) {
       await page.goto('/' + route);
-      const control = page.locator('cedar-workspace-return').getByRole(route.startsWith('instances') ? 'button' : 'link', {name:'Back to Workspace', exact:true});
+      const control = page.locator('cedar-workspace-return').getByRole(asks.includes(route) ? 'button' : 'link', {name:'Back to Workspace', exact:true});
       await expect(control).toBeVisible();
       await expect(control).toHaveText('Workspace');
       const appearance = await control.evaluate(element => {

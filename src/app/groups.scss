@@ -143,6 +143,7 @@ $admin-column: 160px;
 
   .groups-members-heading {
     justify-content: space-between;
+    gap: var(--cedar-space-2);
 
     h3 {
       margin-bottom: var(--cedar-space-1);
@@ -182,11 +183,25 @@ $admin-column: 160px;
     align-items: start;
     margin: 0;
 
+    // It grows with its text to eight lines, as the description in Workspace's Details does.
     textarea.form-control {
-      height: var(--cedar-control-height-default);
+      height: auto;
       min-height: var(--cedar-control-height-default);
+      max-height: 8lh;
+      field-sizing: content;
+      // One line stands level with the name beside it.
+      align-content: safe center;
       resize: none;
     }
+  }
+
+  .field-error {
+    @include patterns.field-error($size: body);
+  }
+
+  .groups-saving {
+    margin-left: auto;
+    color: var(--cedar-text-muted);
   }
 
   .groups-details-actions {
@@ -208,6 +223,7 @@ $admin-column: 160px;
     border-radius: 0;
     background: var(--cedar-surface-subtle);
     text-align: center;
+    white-space: nowrap;
   }
 
   .groups-add-member {
@@ -228,6 +244,7 @@ $admin-column: 160px;
 
   .groups-member-list-header {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
     gap: var(--cedar-space-2);
     // The heading ends where the administrator column ends, before the column's margin, the remove
@@ -236,7 +253,6 @@ $admin-column: 160px;
     border-bottom: 1px solid var(--cedar-border-rule);
     color: var(--cedar-text-muted);
     font-size: var(--cedar-font-size);
-    font-weight: var(--cedar-font-weight-medium);
 
     &::after {
       content: "";
@@ -245,8 +261,15 @@ $admin-column: 160px;
 
     span {
       width: $admin-column;
+      font-weight: var(--cedar-font-weight-medium);
       text-align: center;
     }
+  }
+
+  .groups-member-search {
+    flex: 0 1 260px;
+    min-width: 0;
+    margin-right: auto;
   }
 
   .groups-member-row {
@@ -340,16 +363,11 @@ $admin-column: 160px;
       width: 100%;
       height: auto;
       align-items: center;
-      flex-direction: row-reverse;
+      justify-content: flex-end;
     }
 
     .groups-delete-button {
       transform: none;
-    }
-
-    .groups-member-row {
-      align-items: flex-start;
-      flex-wrap: wrap;
     }
   }
 }
@@ -418,6 +436,21 @@ $admin-column: 160px;
     height: 13px;
     padding: 0;
     margin: 0;
+    // A browser draws a disabled checkbox so pale that a ticked one looks empty.
+    &:disabled:checked {
+      position: relative;
+      appearance: none;
+      border-radius: var(--cedar-radius);
+      background: var(--cedar-text-muted);
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 1px 4px 3px;
+        border: solid var(--cedar-surface-raised);
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+    }
   }
   .groups-page-header p,
   .groups-members-heading p {
@@ -429,6 +462,15 @@ $admin-column: 160px;
 }
 @media (max-width: 600px) {
   #groups-page {
+    // The tabs stay in one row, and a label too long for its tab wraps inside it.
+    .groups-tabs {
+      flex-wrap: nowrap;
+      gap: var(--cedar-space-3);
+    }
+    .groups-tab {
+      min-width: 0;
+      align-self: end;
+    }
     .groups-member-row {
       display: grid;
       grid-template-columns: $member-slot minmax(0, 1fr) 40px $member-slot;

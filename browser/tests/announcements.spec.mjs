@@ -162,7 +162,8 @@ test("Groups says each outcome once, leaves focus on a control, and leaves a fai
   const save = page.getByRole("button", { name: "Save", exact: true });
   await save.click();
   await expect(region).toHaveText("Group details saved.");
-  await focusOn(page, 'button "Save"');
+  // With nothing left to save its button takes no focus, which goes to the first field of its form.
+  await focusOn(page, 'textbox "Name"');
 
   // A failure clears the region and is said by its alert alone.
   api.fail = true;
@@ -450,7 +451,7 @@ test("loading statuses are said from status regions already in the page, outside
 
   // Groups says it is loading a group from its own region.
   await page.goto("/groups");
-  const groupsRegion = page.locator(".groups-content > cedar-status");
+  const groupsRegion = page.locator(".groups-content > cedar-status").first();
   const find = page.getByRole("combobox", { name: "Find a group", exact: true });
   await expect(find).toBeEnabled();
   await expect(groupsRegion).toHaveText("");

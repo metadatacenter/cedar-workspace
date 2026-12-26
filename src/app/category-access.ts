@@ -20,6 +20,7 @@ import { CategoryNode, mayWith } from "./category";
 import { categoryRefusal } from "./category-refusal";
 import { Confirmation } from "./confirmation";
 import { focusTakenFrom } from "./focus-return";
+import { alreadyListed } from "./folded";
 import { GroupPicker } from "./group-picker";
 import { I18n } from "./i18n";
 import { Icon } from "./icon";
@@ -84,8 +85,11 @@ export class CategoryAccess {
   readonly canManage = computed(() => mayWith(this.category(), "manageGrants"));
   readonly canTransfer = computed(() => mayWith(this.category(), "transferOwnership"));
   readonly principalName = (p: Principal) => principalName(p, this.i18n);
-  private readonly userSearch = new UserSearch<Principal>(this.api, this.principalName, () =>
-    this.i18n.t("Permissions.InvalidResponse"),
+  private readonly userSearch = new UserSearch<Principal>(
+    this.api,
+    this.principalName,
+    () => this.i18n.t("Permissions.InvalidResponse"),
+    () => this.i18n.language,
   );
   /** What each role allows, in the order the dialog explains them. */
   readonly roleHelp = [
@@ -168,11 +172,12 @@ export class CategoryAccess {
     this.i18n.version();
     const owner = this.permissions()?.owner;
     const names = [...(owner ? [this.principalName(owner)] : []), ...this.rows().map((row) => row.name)];
-    return (text: string) => {
-      const matches = names.filter((name) => name.toLowerCase().includes(text.toLowerCase()));
-      if (matches.length > 1) return this.i18n.t("Categories.Access.AllHaveRole");
-      return matches[0] ? this.i18n.t("Categories.Access.HasRole", { name: matches[0] }) : "";
-    };
+    return alreadyListed(
+      names,
+      this.i18n.language,
+      (name) => this.i18n.t("Categories.Access.HasRole", { name }),
+      () => this.i18n.t("Categories.Access.AllHaveRole"),
+    );
   });
   readonly options = computed(() => {
     this.i18n.version();
@@ -180,6 +185,7 @@ export class CategoryAccess {
       .filter((group) => !this.present().has(group["@id"]))
       .map((group) => ({
         id: group["@id"],
+        name: this.principalName(group),
         label: this.i18n.t("Permissions.GroupSuffix", { name: this.principalName(group) }),
       }))
       .sort((a, b) => this.order().compare(a.label, b.label));

@@ -99,8 +99,8 @@ describe("Groups legacy view contracts", () => {
     expect(
       el
         .querySelector('[aria-label="Back to Workspace"]')
-        ?.getAttribute("href"),
-    ).toBe("/dashboard");
+        ?.tagName,
+    ).toBe("BUTTON");
     expect(
       el.querySelector("#manage-groups-tab")?.getAttribute("aria-selected"),
     ).toBe("true");
@@ -223,7 +223,7 @@ describe("Groups legacy view contracts", () => {
     const { fixture, host, el } = await render();
     await host.select(group);
     await fixture.whenStable();
-    const roster = defined(el.querySelector(".groups-member-list"), "member list");
+    const roster = defined(el.querySelector(".groups-member-rows"), "member list");
     expect(roster.getAttribute("role")).toBe("list");
     expect(roster.getAttribute("aria-label")).toBeTruthy();
     expect(roster.querySelectorAll('[role="listitem"]').length).toBe(members.length);

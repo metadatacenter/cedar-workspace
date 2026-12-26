@@ -73,6 +73,7 @@
           [placeholder]="'Permissions.SearchByName' | translate"
           [options]="options"
           [find]="findUsers()"
+          [leftOut]="leftOut()"
           (failed)="searchError.set($event)"
           [value]="personId"
           (valueChange)="selectPerson($event)"

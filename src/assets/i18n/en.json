@@ -169,7 +169,8 @@
     "NoDescription": "No description provided."
   },
   "GroupPicker": {
-    "NoMatches": "No matches found."
+    "NoMatches": "No matches found.",
+    "More": "Only the first {{limit}} matches are shown. Type more to narrow them."
   },
   "FriendlyDate": {
     "JustNow": "Just now",
@@ -498,7 +499,9 @@
     "CanManage": "You can change roles on this resource.",
     "CannotManage": "You cannot change roles on this resource.",
     "ManagementUnavailable": "Your ability to change roles could not be determined.",
-    "OtherAccess": "Access can also come through groups, including Everyone, or containing folders. Removing a direct role may leave access from these sources."
+    "OtherAccess": "Access can also come through groups, including Everyone, or containing folders. Removing a direct role may leave access from these sources.",
+    "HasRole": "{{name}} already has a role here.",
+    "AllHaveRole": "All matches already have a role here."
   },
   "Groups": {
     "Title": "Groups",
@@ -537,7 +540,7 @@
     "RemoveMember": "Remove {{name}} from the group",
     "MembersHidden": "Only administrators of this group can view its member list.",
     "NoMembers": "This group has no members.",
-    "ConfirmDelete": "Delete group “{{name}}”?",
+    "ConfirmDelete": "Delete group “{{name}}”? Its members will lose the access it gives them to folders and artifacts.",
     "ConfirmRemoveAdministrator": "Remove administrator access for {{name}}?",
     "ConfirmRemoveMember": "Remove {{name}} from group “{{group}}”?",
     "ConfirmMakeAdministrator": "Make an administrator: {{name}}?",
@@ -551,7 +554,23 @@
     "AdministratorAdded": "{{name}} is now a Group Administrator.",
     "AdministratorRemoved": "{{name}} is no longer a Group Administrator.",
     "InvalidResponse": "The server returned incomplete or ambiguous group data. Reload before making changes.",
-    "ReloadDirectory": "Reload groups"
+    "ReloadDirectory": "Reload groups",
+    "NameTaken": "There is already a group named “{{name}}”.",
+    "NameTooLong": "A name can have at most {{limit}} characters, and this one has {{length}}.",
+    "NotAdministrator": "You are no longer an administrator of this group, so this change was not made.",
+    "UserMissing": "A user in this change was not found. Their account may have been deleted.",
+    "Missing": "This group was not found. It may have been deleted.",
+    "DiscardChanges": "Discard unsaved changes to “{{name}}”?",
+    "AlreadyMember": "{{name}} is already in this group.",
+    "AllMembers": "All matches are already in this group.",
+    "YourGroups": "Your groups",
+    "RoleAdministrator": "Administrator",
+    "RoleMember": "Member",
+    "SearchMembers": "Search members",
+    "MembersShown": "{{shown}} of {{count}}",
+    "ConfirmRemoveOwnAdministrator": "Give up your own administrator role in “{{group}}”? You will no longer be able to manage this group, and only another administrator can give the role back.",
+    "ConfirmRemoveSelf": "Remove yourself from group “{{group}}”? You will lose the access it gives you and will no longer be able to manage it. Only another administrator can add you back.",
+    "DiscardNewName": "Leave without creating “{{name}}”?"
   },
   "Logout": {
     "Title": "Logout",

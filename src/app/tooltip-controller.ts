@@ -1,3 +1,4 @@
+import { coversControl } from "./covered-control";
 import { DOCUMENT, DestroyRef, Injectable, NgZone, effect, inject, signal } from "@angular/core";
 
 /**
@@ -244,6 +245,7 @@ export class TooltipController {
     tip.style.left = `${Math.max(gutter, Math.min(anchor.left, innerWidth - bounds.width - gutter))}px`;
     const below = anchor.bottom + 4;
     tip.style.top = `${Math.max(gutter, below + bounds.height <= innerHeight - gutter ? below : anchor.top - bounds.height - 4)}px`;
+    if (host.hasAttribute("data-cedar-help-clears")) this.clearControls(host, tip, gutter);
     tip.style.visibility = "visible";
 
     this.attachDismissListeners();
@@ -260,6 +262,37 @@ export class TooltipController {
         this.document.removeEventListener("pointermove", away, true);
       };
     }
+  }
+
+  /**
+   * Move help that covers another control above its own control, or beside it, when it covers none
+   * there. A control that refuses a press can be covered, since a press on it does nothing.
+   */
+  private clearControls(host: HTMLElement, tip: HTMLElement, gutter: number) {
+    const ignored = (control: HTMLElement) =>
+      host.contains(control) ||
+      tip.contains(control) ||
+      control.matches(':disabled, [aria-disabled="true"]') ||
+      !!control.closest('[aria-disabled="true"], [aria-hidden="true"]');
+    const box = tip.getBoundingClientRect();
+    if (!coversControl(box, ignored)) return;
+    const anchor = host.getBoundingClientRect();
+    const middle = anchor.top + (anchor.height - box.height) / 2;
+    const places = [
+      { left: box.left, top: anchor.top - box.height - 4 },
+      { left: anchor.left - box.width - 4, top: middle },
+      { left: anchor.right + 4, top: middle },
+    ];
+    const clear = places.find(({ left, top }) => {
+      const right = left + box.width;
+      const bottom = top + box.height;
+      const shown =
+        left >= gutter && top >= gutter && right <= innerWidth - gutter && bottom <= innerHeight - gutter;
+      return shown && !coversControl({ left, right, top, bottom }, ignored);
+    });
+    if (!clear) return;
+    tip.style.left = `${clear.left}px`;
+    tip.style.top = `${clear.top}px`;
   }
 
   /** Whether `text` says what the control's name says, whether its label or its own text gives it. */

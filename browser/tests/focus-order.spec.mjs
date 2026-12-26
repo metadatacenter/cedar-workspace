@@ -207,7 +207,7 @@ for (const route of ["dashboard", "groups"])
     const next =
       route === "dashboard"
         ? 'button "Collapse information"'
-        : 'link "Back to Workspace"';
+        : `${route === "groups" ? "button" : "link"} "Back to Workspace"`;
     expect(await tabSequence(page, 1)).toEqual([next]);
     await expect(actions).not.toHaveAttribute("open");
     await expect.poll(() => focusedControl(page)).toBe(next);
@@ -252,7 +252,8 @@ test("Groups' Tab order runs header, the way back, the tabs, then the selected g
     'button "Search"',
     'summary "User menu"',
     'summary "Actions menu"',
-    'link "Back to Workspace"',
+    // A button, since the page asks first when there is something to lose.
+    'button "Back to Workspace"',
     // The tab row is one Tab stop, the selected tab. The arrow keys reach the others.
     'tab "Manage groups"',
   ];
@@ -275,7 +276,8 @@ test("Groups' Tab order runs header, the way back, the tabs, then the selected g
   expect(await cycle(page)).toEqual([
     'textbox "Name"',
     'textbox "Description"',
-    'button "Save"',
+    // Save takes no focus until something has changed.
+    'button "Delete group"',
     'combobox "Add a member"',
     'checkbox "Alex Researcher is a Group Administrator"',
     'button "Remove Alex Researcher from the group"',

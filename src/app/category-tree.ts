@@ -14,7 +14,8 @@ import {
   untracked,
 } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
-import { CategoryNode, findCategory, folded, searchCategories } from "./category";
+import { CategoryNode, findCategory, searchCategories } from "./category";
+import { folded } from "./folded";
 import { I18n } from "./i18n";
 import { Icon } from "./icon";
 

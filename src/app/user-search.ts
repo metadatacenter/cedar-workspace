@@ -1,5 +1,6 @@
 import type { Backend } from "./backend.service";
 import { type FindOptions, pickerOptionLimit } from "./group-picker";
+import { folded } from "./folded";
 import type { Principal } from "./permissions-dialog";
 import { usersNamed } from "./principal-pages";
 
@@ -10,11 +11,15 @@ import { usersNamed } from "./principal-pages";
 export class UserSearch<T extends Principal> {
   private readonly offered = new Map<string, T>();
 
-  /** `name` is how the screen shows a user, and `invalid` what it says of an unreadable reply. */
+  /**
+   * `name` is how the screen shows a user, `invalid` what it says of an unreadable reply, and
+   * `language` the page's.
+   */
   constructor(
     private readonly api: Pick<Backend, "request" | "config">,
     private readonly name: (user: T) => string,
     private readonly invalid: () => string,
+    private readonly language: () => string,
   ) {}
 
   /** A user a search has offered. */
@@ -27,13 +32,15 @@ export class UserSearch<T extends Principal> {
    * contains the text, since the server also matches a name the screen does not show.
    */
   excluding(excluded: ReadonlySet<string>): FindOptions {
-    return async (text, signal) => {
-      const lowered = text.toLowerCase();
+    return async (typed, signal) => {
+      const text = typed.trim();
+      const query = folded(text, this.language());
       const users = await usersNamed<T>(
         this.api,
         text,
-        (user) => !excluded.has(user["@id"]) && this.name(user).toLowerCase().includes(lowered),
-        pickerOptionLimit,
+        (user) => !excluded.has(user["@id"]) && folded(this.name(user), this.language()).includes(query),
+        // One more than the picker lists, by which it knows to say that there are more.
+        pickerOptionLimit + 1,
         this.invalid(),
         signal,
       );

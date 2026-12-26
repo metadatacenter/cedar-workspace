@@ -10,6 +10,7 @@ import {
   startupFailureMessage,
 } from "./app/i18n";
 import { leaveCategories } from "./app/category-route";
+import { leaveGroups } from "./app/group-route";
 import { metadataRoute, leaveMetadata } from "./app/metadata-route";
 import { PageTitles } from "./app/page-title";
 import { loadAnalytics, trackPageViews } from "./app/analytics";
@@ -53,6 +54,8 @@ void loadWorkspaceTranslations(language)
             loadComponent: () =>
               import("./app/groups").then((module) => module.Groups),
             title: "Groups.Title",
+            canDeactivate: [leaveGroups],
+            runGuardsAndResolvers: "paramsOrQueryParamsChange",
           },
           {
             path: "categories",

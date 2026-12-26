@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { HttpError } from "./backend.service";
+import { alreadyListed, folded } from "./folded";
+import { groupRefusal, refusedGroupName } from "./group-refusal";
+import type { I18n } from "./i18n";
+
+describe("text as a search compares it", () => {
+  it("ignores case and accents in the page's language", () => {
+    expect(folded("Café RESEARCHERS", "en")).toBe("cafe researchers");
+    expect(folded("Műhely", "hu")).toBe("muhely");
+  });
+  it("says why a name is left out, and nothing for a text that matches none", () => {
+    const why = alreadyListed(["Inés García", "Sam García", "Bo Kim"], "en", (name) => `one ${name}`, () => "several");
+    expect(why(" ines ")).toBe("one Inés García");
+    expect(why("garcia")).toBe("several");
+    expect(why("nobody")).toBe("");
+  });
+});
+
+describe("a refusal about a group", () => {
+  const i18n = { t: (key: string, values?: object) => key + (values ? JSON.stringify(values) : "") } as unknown as I18n;
+  const refused = (status: number, code?: string, parameters: Record<string, unknown> = {}) => {
+    const error = new HttpError(status, "In English");
+    return Object.assign(error, { code, parameters });
+  };
+  it.each([
+    [refused(409, "groupAlreadyPresent"), 'Groups.NameTaken{"name":"Team"}'],
+    [refused(400, "invalidInput", { maximumLength: 1000, length: 1200 }), 'Groups.NameTooLong{"limit":1000,"length":1200}'],
+    [refused(400, "invalidInput"), "In English"],
+    [refused(403, "groupCanBeModifiedOnlyByGroupAdmin"), "Groups.NotAdministrator"],
+    [refused(403, "groupCanBeDeletedOnlyByGroupAdmin"), "Groups.NotAdministrator"],
+    [refused(400, "userNotFound"), "Groups.UserMissing"],
+    [refused(404), "Groups.Missing"],
+    [refused(500), "In English"],
+    [new Error("No connection"), "No connection"],
+  ])("is worded by its code or status, and otherwise keeps its message", (error, said) => {
+    expect(groupRefusal(error, i18n, "Team")).toBe(said);
+  });
+  it("counts a taken name as refused only when the server gives its code", () => {
+    expect(refusedGroupName(refused(409, "groupAlreadyPresent"))).toBe(true);
+    expect(refusedGroupName(refused(409))).toBe(false);
+    expect(refusedGroupName(new Error("groupAlreadyPresent"))).toBe(false);
+  });
+});

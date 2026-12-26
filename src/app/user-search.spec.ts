@@ -12,6 +12,7 @@ const rig = () => {
     { request, config: testConfig({ resourceRestAPI: "https://resource.example" }) },
     (user) => user["schema:name"],
     () => "Invalid response",
+    () => "en",
   );
   const find = (text: string, ...excluded: string[]) =>
     search.excluding(new Set(excluded))(text, new AbortController().signal);

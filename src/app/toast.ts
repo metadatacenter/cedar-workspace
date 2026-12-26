@@ -1,3 +1,4 @@
+import { coversControl } from "./covered-control";
 import { Tooltip } from "./tooltip";
 import {
   ChangeDetectionStrategy,
@@ -14,8 +15,6 @@ import {
 import { TranslatePipe } from "@ngx-translate/core";
 import { Icon } from "./icon";
 import { StatusRegion } from "./status-region";
-
-const controls = "a[href], button, input, select, textarea, [role=treeitem], [tabindex='0']";
 
 @Component({
   selector: "cedar-toast",
@@ -81,14 +80,7 @@ export class Toast {
   private place(toast: HTMLElement) {
     const covers = (atTop: boolean) => {
       toast.classList.toggle("at-top", atTop);
-      const own = toast.getBoundingClientRect();
-      return [...document.querySelectorAll<HTMLElement>(controls)].some((control) => {
-        if (toast.contains(control)) return false;
-        const { left, right, top, bottom, width } = control.getBoundingClientRect();
-        const over = width > 0 && left < own.right && right > own.left && top < own.bottom && bottom > own.top;
-        // A closed menu keeps the boxes of the controls inside it.
-        return over && control.checkVisibility();
-      });
+      return coversControl(toast.getBoundingClientRect(), (control) => toast.contains(control));
     };
     if (covers(true) && covers(false)) toast.classList.add("at-top");
   }

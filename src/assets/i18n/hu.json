@@ -169,7 +169,8 @@
     "NoDescription": "Nincs megadva leírás."
   },
   "GroupPicker": {
-    "NoMatches": "Nincs találat."
+    "NoMatches": "Nincs találat.",
+    "More": "Csak az első {{limit}} találat látható. Írjon be többet a szűkítéshez."
   },
   "FriendlyDate": {
     "JustNow": "Az imént",
@@ -498,7 +499,9 @@
     "CanManage": "Ön módosíthatja az erőforráshoz rendelt szerepköröket.",
     "CannotManage": "Ön nem módosíthatja az erőforráshoz rendelt szerepköröket.",
     "ManagementUnavailable": "Nem sikerült megállapítani, hogy Ön módosíthatja-e a szerepköröket.",
-    "OtherAccess": "Hozzáférés csoportokon – köztük a Mindenki csoporton – vagy az erőforrást tartalmazó mappákon keresztül is származhat. Egy közvetlen szerepkör eltávolítása után az ezekből származó hozzáférés megmaradhat."
+    "OtherAccess": "Hozzáférés csoportokon – köztük a Mindenki csoporton – vagy az erőforrást tartalmazó mappákon keresztül is származhat. Egy közvetlen szerepkör eltávolítása után az ezekből származó hozzáférés megmaradhat.",
+    "HasRole": "{{name}} már rendelkezik itt szerepkörrel.",
+    "AllHaveRole": "Minden találat rendelkezik már itt szerepkörrel."
   },
   "Groups": {
     "Title": "Csoportok",
@@ -537,7 +540,7 @@
     "RemoveMember": "{{name}} eltávolítása a csoportból",
     "MembersHidden": "Csak ennek a csoportnak az adminisztrátorai tekinthetik meg a taglistáját.",
     "NoMembers": "Ennek a csoportnak nincsenek tagjai.",
-    "ConfirmDelete": "Törli a(z) „{{name}}” csoportot?",
+    "ConfirmDelete": "Törli a(z) „{{name}}” csoportot? A tagjai elveszítik a mappákhoz és erőforrásokhoz általa kapott hozzáférést.",
     "ConfirmRemoveAdministrator": "Megszünteti {{name}} adminisztrátori jogosultságát?",
     "ConfirmRemoveMember": "Eltávolítja {{name}} felhasználót a(z) „{{group}}” csoportból?",
     "ConfirmMakeAdministrator": "Adminisztrátorrá teszi: {{name}}?",
@@ -551,7 +554,23 @@
     "AdministratorAdded": "{{name}} mostantól csoportadminisztrátor.",
     "AdministratorRemoved": "{{name}} már nem csoportadminisztrátor.",
     "InvalidResponse": "A szerver hiányos vagy nem egyértelmű csoportadatokat küldött. Módosítás előtt töltse be újra az adatokat.",
-    "ReloadDirectory": "Csoportok újratöltése"
+    "ReloadDirectory": "Csoportok újratöltése",
+    "NameTaken": "Már van „{{name}}” nevű csoport.",
+    "NameTooLong": "Egy név legfeljebb {{limit}} karakterből állhat, ez pedig {{length}} karakter hosszú.",
+    "NotAdministrator": "Ön már nem adminisztrátora ennek a csoportnak, ezért ez a módosítás nem történt meg.",
+    "UserMissing": "A módosításban szereplő egyik felhasználó nem található. Lehet, hogy a fiókját törölték.",
+    "Missing": "Ez a csoport nem található. Lehet, hogy törölték.",
+    "DiscardChanges": "Elveti a(z) „{{name}}” csoport nem mentett módosításait?",
+    "AlreadyMember": "{{name}} már tagja ennek a csoportnak.",
+    "AllMembers": "Minden találat már tagja ennek a csoportnak.",
+    "YourGroups": "Saját csoportjai",
+    "RoleAdministrator": "Adminisztrátor",
+    "RoleMember": "Tag",
+    "SearchMembers": "Tagok keresése",
+    "MembersShown": "{{shown}} / {{count}}",
+    "ConfirmRemoveOwnAdministrator": "Lemond a saját adminisztrátori szerepköréről a(z) „{{group}}” csoportban? Többé nem kezelheti ezt a csoportot, és a szerepkört csak egy másik adminisztrátor adhatja vissza.",
+    "ConfirmRemoveSelf": "Eltávolítja saját magát a(z) „{{group}}” csoportból? Elveszíti az általa kapott hozzáférést, és többé nem kezelheti a csoportot. Csak egy másik adminisztrátor veheti fel újra.",
+    "DiscardNewName": "Elhagyja az oldalt a(z) „{{name}}” csoport létrehozása nélkül?"
   },
   "Logout": {
     "Title": "Kijelentkezés",
