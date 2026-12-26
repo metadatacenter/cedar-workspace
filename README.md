@@ -62,6 +62,12 @@ listing it left rather than to the saved preferences. The write runs in the back
 next visit starts without it. The legacy Workbench keeps its own preferences in other
 profile fields, so the two applications do not share these choices.
 
+The results of a search for plain text offer a link that looks for the same text among the
+answers that value constraints and fields list. `answer-search.ts` writes that search as
+`[pv]"text"`, the Resource Server's syntax for it, and gives none for a search that already
+uses the query syntax. The link leaves the type filter behind, because only value constraints
+and fields list answers. It does not change the saved preferences.
+
 ## Grid selection and moves
 
 The result toolbar switches between the existing list and 106px-high grid cards.

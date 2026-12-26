@@ -178,6 +178,13 @@
         <cedar-icon name="refresh" />
       </button>
     </div>
+    @if(answerQuery(); as query){<a
+      class="answer-search"
+      routerLink="/dashboard"
+      [queryParams]="query"
+      (click)="followAnswerLink()"
+      >{{'Dashboard.SearchAnswers' | translate}}</a
+    >}
     <div class="explorer-toolbar">
       <cedar-resource-filters
         [value]="filters"

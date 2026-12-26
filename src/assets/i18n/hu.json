@@ -223,6 +223,7 @@
     "CommunityFolders": "Közösségi mappák",
     "Breadcrumb": "Mappa elérési útja",
     "SearchResults": "Találatok erre: „{{query}}”",
+    "SearchAnswers": "Olyan értékkorlátok és mezők keresése, amelyek ezt válaszként sorolják fel",
     "Refresh": "Munkaterület frissítése",
     "TableCaption": "A munkaterület tartalmai és mappái",
     "Actions": "Műveletek",

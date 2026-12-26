@@ -313,6 +313,13 @@ main {
   min-width: 28px;
   flex-shrink: 0;
 }
+// A line of its own under the search it repeats. Its box is only as wide as its text, so a click
+// beside it does nothing.
+.answer-search {
+  align-self: flex-start;
+  width: fit-content;
+  overflow-wrap: anywhere;
+}
 .breadcrumbs {
   @include patterns.breadcrumbs;
 }

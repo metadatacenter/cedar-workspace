@@ -223,6 +223,7 @@
     "CommunityFolders": "Community Folders",
     "Breadcrumb": "Folder breadcrumb",
     "SearchResults": "Search results for “{{query}}”",
+    "SearchAnswers": "Find value constraints and fields that list this as an answer",
     "Refresh": "Refresh workspace",
     "TableCaption": "Workspace artifacts and folders",
     "Actions": "Actions",

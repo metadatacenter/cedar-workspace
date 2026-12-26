@@ -189,6 +189,10 @@ const states = {
     await dashboard(page);
     await action(page, "Permissions");
   },
+  "search results": async (page) => {
+    await route(page, "/dashboard?search=study");
+    await expect(page.locator("a.answer-search")).toBeVisible();
+  },
   "active filter chips": (page) =>
     route(
       page,
@@ -291,6 +295,7 @@ const states = {
 for (const name of [
   "dashboard",
   "dashboard list",
+  "search results",
   "information panel",
   "type filter",
   "resource menu",

@@ -15,6 +15,7 @@ import { ResourceMoves, validMoveShape } from "./resource-moves";
 import { CopyButton } from "./copy-button";
 import { categoryLabels } from "./category";
 import { DescriptionChange, DescriptionEditor } from "./description-editor";
+import { answerSearch } from "./answer-search";
 import { SortMenu } from "./sort-menu";
 import { CloseOnFocusOut, focusLeaves } from "./menu-focus";
 import { ResourceFilters } from "./resource-filters";
@@ -712,8 +713,11 @@ export class Workspace {
     if (index < 0) return;
     this.refocus = () => {
       const rows = this.host.nativeElement.querySelectorAll<HTMLElement>(".explorer-item");
-      return rows[Math.min(index, rows.length - 1)] ?? this.host.nativeElement.querySelector<HTMLElement>(".table-toolbar > button");
+      return rows[Math.min(index, rows.length - 1)] ?? this.refreshButton();
     };
+  }
+  private refreshButton() {
+    return this.host.nativeElement.querySelector<HTMLElement>(".table-toolbar > button");
   }
   /**
    * The name the page title gives this listing, which is what the breadcrumb shows: the search,
@@ -1509,6 +1513,23 @@ export class Workspace {
         ...(search ? { search } : sharing ? {} : { folderId: resourceSelector(this.folder) }),
       }),
     });
+  }
+  /**
+   * The query of the link that looks for the search on show among listed answers, or nothing when it
+   * cannot. Only value constraints and fields list answers, so a filter on type does not go along.
+   */
+  readonly answerQuery = computed(() => {
+    this.routeVersion();
+    const search = answerSearch(this.params.get("search"));
+    if (!search) return undefined;
+    const sharing = this.params.get("sharing");
+    const query = { ...this.navigationQuery({ ...(sharing ? { sharing } : {}), search }) };
+    delete query["resource_types"];
+    return query;
+  });
+  /** The answer search has no such link, so the one followed goes and hands its focus to Refresh. */
+  followAnswerLink() {
+    this.refocus = () => this.refreshButton();
   }
   private cachedFilters?: { key: string; value: ListingFilters };
   get filters(): ListingFilters {
