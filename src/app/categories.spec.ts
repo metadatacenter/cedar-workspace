@@ -17,7 +17,7 @@ const node = (id: string, name: string, capabilities: string[], children: Catego
   "@id": id,
   "schema:name": name,
   "schema:description": "",
-  currentUserPermissions: { capabilities },
+  currentUserPermissions: { capabilities, role: capabilities === manager ? "manager" : "viewer", owner: false },
   children,
 });
 const tree = (biology = manager) =>
@@ -143,16 +143,36 @@ describe("the categories page", () => {
     expect(defined(host.selected()).children).toHaveLength(2);
   });
 
-  it("keeps the name typed when the server refuses the new category", async () => {
-    const { host, state } = await page();
+  it("keeps the name typed when the server refuses the new category, and sends a corrected one", async () => {
+    const { host, state, sent } = await page();
     host.newName.set("Assay");
     state.answer = (_path, method) => {
-      if (method === "POST") throw new HttpError(409, "Already there", "categoryAlreadyPresent");
+      if (method === "POST") throw new HttpError(409, "Already there", "uniqueConstraintCollision");
       return undefined;
     };
     await host.create();
     expect([host.newName(), host.error(), host.stale()]).toEqual(["Assay", "Already there", false]);
+    // Another name is sent at once, without a reload.
+    state.answer = (_path, method) => (method === "POST" ? {} : undefined);
+    host.newName.set("Assays");
+    await host.create();
+    expect(sent().map(([, , body]) => (body as Record<string, unknown>)["schema:name"])).toEqual(["Assay", "Assays"]);
+    expect([host.newName(), host.error()]).toEqual(["", ""]);
   });
+
+  it.each([["save", "categoryAlreadyPresent"], ["remove", "categoryCanNotBeDeleted"]] as const)(
+    "stays usable when the tree rules out a %s",
+    async (action, code) => {
+      const { host, state } = await page();
+      host.name.set("Archive");
+      state.answer = (_path, method) => {
+        if (method !== "GET") throw new HttpError(409, "Refused", code);
+        return undefined;
+      };
+      await host[action]();
+      expect([host.name(), host.error(), host.stale()]).toEqual(["Archive", "Refused", false]);
+    },
+  );
 
   it("deletes only once confirmed, and then selects the category above", async () => {
     const { host, state, sent, confirm } = await page(undefined, "assay");
@@ -214,6 +234,29 @@ describe("the categories page", () => {
     expect(host.canAttach()).toBe(false);
   });
 
+  it("states the role that lets the person attach the category", async () => {
+    const { host, state } = await page();
+    expect(host.held()).toBe("You hold the Manager role here (directly or through a parent category).");
+    const rights = defined(findCategory(state.root, "biology")).node.currentUserPermissions;
+    const heldAs = async (role: string | null, owner = false) => {
+      Object.assign(rights, { role, owner });
+      await host.reload();
+      return host.held();
+    };
+    expect(await heldAs("classifier")).toContain("the Classifier role");
+    expect(await heldAs("viewer", true)).toBe("You own this category.");
+    // An administrator can attach a category without a role that allows it.
+    expect(await heldAs("viewer")).toBe("");
+    expect(await heldAs(null)).toBe("");
+  });
+
+  it("gives the roles section the categories above the selected one, without the internal root", async () => {
+    const { host } = await page();
+    expect(host.above()).toEqual([]);
+    await host.select("assay");
+    expect(host.above().map((c) => c["@id"])).toEqual(["biology"]);
+  });
+
   it("does not create a top-level root when the user lacks createChildCategory on the anchor root", async () => {
     const restricted = await page();
     expect(restricted.host.canCreateRoot()).toBe(false);
@@ -247,10 +290,11 @@ describe("the categories page", () => {
 });
 
 describe("a category's people and groups", () => {
-  async function access(from = server(), capabilities = manager) {
+  async function access(from = server(), capabilities = manager, above: CategoryNode[] = []) {
     const confirm = provide(from);
     const fixture = TestBed.createComponent(CategoryAccess);
     fixture.componentRef.setInput("category", node("biology", "Biology", capabilities));
+    fixture.componentRef.setInput("above", above);
     fixture.componentRef.setInput("groups", [team, everyone]);
     const notices: string[] = [];
     fixture.componentInstance.changed.subscribe((notice) => notices.push(notice));
@@ -378,6 +422,78 @@ describe("a category's people and groups", () => {
     await host.remove(grant);
     await host.transfer(grant);
     expect(sent()).toEqual([]);
+  });
+
+  describe("with categories above it", () => {
+    const above = [node("life", "Life", manager), node("science", "Science", manager)];
+    type Roles = Partial<Record<"life" | "science", Partial<Permissions>>>;
+    /** The roles on the categories above, each owned by the owner of this one unless it says otherwise. */
+    function inheriting(roles: Roles) {
+      const from = server();
+      from.state.answer = (path) => {
+        const id = (["life", "science"] as const).find((c) => path === `/categories/${c}/permissions`);
+        return id && { ...from.state.permissions, userPermissions: [], groupPermissions: [], ...roles[id] };
+      };
+      return from;
+    }
+    const user = (id: string, role: string) => ({ user: { "@id": id, firstName: id }, role });
+    const summary = (host: CategoryAccess) => host.inheritedRows().map((r) => [r.id, r.role, r.from]);
+
+    it("shows the roles it inherits, which cannot be changed here", async () => {
+      const from = inheriting({ science: { groupPermissions: [{ group: { "@id": "everyone" }, role: "classifier" }] } });
+      const { fixture, host, sent } = await access(from, manager, above);
+      expect(host.error()).toBe("");
+      const rows = [...rendered(fixture).querySelectorAll(".access-row.inherited")];
+      const cells = rows.map((row) =>
+        [".principal-name", ".inherited-from", ".type-cell", ".role-cell"].map((c) => row.querySelector(c)?.textContent?.trim()),
+      );
+      expect(cells).toEqual([["Everyone", "From Science", "Group", "Classifier"]]);
+      expect(rows[0]?.querySelectorAll("button, select, input")).toHaveLength(0);
+      // Everyone can still be given a role here.
+      expect(host.options().map((o) => o.id)).toContain("everyone");
+      expect(sent()).toEqual([]);
+    });
+
+    it("takes the strongest role a person inherits, and the nearest category that gives it", async () => {
+      const { host } = await access(
+        inheriting({
+          life: { userPermissions: [user("bob", "editor"), user("cat", "manager"), user("dan", "viewer")] },
+          science: { userPermissions: [user("bob", "editor"), user("cat", "classifier")] },
+        }),
+        manager,
+        above,
+      );
+      expect(summary(host)).toEqual([["bob", "editor", "Science"], ["cat", "manager", "Life"]]);
+    });
+
+    it("leaves out a role that adds nothing to the one held here", async () => {
+      const from = inheriting({
+        science: { userPermissions: [user("ann", "manager"), user("bob", "editor"), user("cat", "manager")] },
+      });
+      from.state.permissions.userPermissions = [user("bob", "editor"), user("cat", "classifier")];
+      const { host } = await access(from, manager, above);
+      expect(summary(host)).toEqual([["cat", "manager", "Science"]]);
+    });
+
+    it("shows the owner of a category above as a Manager", async () => {
+      const { host } = await access(inheriting({ life: { owner: { "@id": "bob", firstName: "Bob" } } }), manager, above);
+      expect(summary(host)).toEqual([["bob", "manager", "Life"]]);
+    });
+
+    it("offers a reload when the roles above cannot be read", async () => {
+      const from = inheriting({});
+      const answer = defined(from.state.answer);
+      from.state.answer = (path, method) => {
+        if (path === "/categories/life/permissions") throw new HttpError(503, "Down");
+        return answer(path, method);
+      };
+      const { host, fixture } = await access(from, manager, above);
+      expect([host.permissions(), host.error()]).toEqual([null, "Down"]);
+      expect(rendered(fixture).textContent).toContain("Reload permissions");
+      from.state.answer = answer;
+      await host.load();
+      expect([host.permissions()?.owner["@id"], host.error()]).toEqual(["ann", ""]);
+    });
   });
 
   it("does not show one category's roles for the next while they are read", async () => {

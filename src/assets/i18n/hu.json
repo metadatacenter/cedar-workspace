@@ -107,7 +107,7 @@
     "Title": "Kategóriák",
     "Search": "Kategóriák keresése",
     "InvalidTree": "A kiszolgáló érvénytelen kategórialistát küldött.",
-    "Intro": "A kategóriákat a rendszer biztosítja a CEDAR-ban az elemek rendszerezésének és osztályozásának segítésére. A Munkaterület megjeleníti egy elem kategóriáit, de nem módosítja őket. Kategória csatolásához vagy eltávolításához használja a CEDAR REST API-t. Ehhez a kategória Osztályozó szerepkörére és az elem szerkesztési jogára van szükség. Egy elemhez több kategória is csatolható.",
+    "Intro": "A kategóriák az elemek rendszerezését és osztályozását segítik. A Munkaterület megjeleníti egy elem kategóriáit, de nem módosítja őket. Kategória csatolásához vagy eltávolításához használja a CEDAR REST API-t. Ehhez a kategória Osztályozó szerepkörére és az elem szerkesztési jogára van szükség. Egy elemhez több kategória is csatolható.",
     "Find": "Kategória keresése",
     "All": "Összes kategória",
     "NoMatches": "Nincs megfelelő kategória.",
@@ -140,14 +140,17 @@
       "GroupCannotOwn": "Csoport nem lehet kategória tulajdonosa.",
       "ConfirmRemove": "Eltávolítja {{name}} szerepkörét a(z) „{{category}}” kategóriáról?",
       "ConfirmTransfer": "Biztosan {{name}} legyen a(z) „{{category}}” tulajdonosa? Ön többé nem lesz a tulajdonosa, és elveszítheti a módosítás lehetőségét. A tulajdonjogot csak az új tulajdonos ruházhatja át.",
-      "CategoryOwner": "Kategória tulajdonosa"
+      "CategoryOwner": "Kategória tulajdonosa",
+      "From": "Innen: {{category}}"
     },
     "Empty": "Még nincsenek kategóriák.",
     "NewRoot": "Új gyökér",
     "NewRootHeading": "Legfelső szintű kategória létrehozása",
     "CreateButton": "Létrehozás",
     "CanAttachTitle": "Ezt a kategóriát a REST API-n keresztül csatolhatja",
-    "CanAttachBody": "Rendelkezik az Osztályozó szerepkörrel itt (közvetlenül vagy egy szülőkategórián keresztül). Csatolhatja és eltávolíthatja bármely szerkeszthető artefaktumáról.",
+    "CanAttachBody": "Csatolhatja és eltávolíthatja bármely szerkeszthető artefaktumáról.",
+    "HeldAsOwner": "Ön ennek a kategóriának a tulajdonosa.",
+    "HeldByRole": "Itt a(z) {{role}} szerepkörrel rendelkezik (közvetlenül vagy egy szülőkategórián keresztül).",
     "CannotAttachTitle": "Nem csatolhatja ezt a kategóriát artefaktumokhoz",
     "CannotAttachBody": "Ezt a kategóriát böngészheti, de nincs Osztályozó szerepköre sem rajta, sem szülőkategóriáján. Lépjen kapcsolatba a kategória tulajdonosával, ha engedélyt szeretne kérni a kategória elemekhez való csatolásához.",
     "NoDescription": "Nincs megadva leírás."

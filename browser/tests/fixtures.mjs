@@ -367,7 +367,7 @@ const category = (id, name, capabilities, children = []) => ({
   "@id": id,
   resourceType: "category",
   "schema:name": name,
-  currentUserPermissions: { owner: false, capabilities },
+  currentUserPermissions: { owner: false, role: capabilities === managed ? "manager" : "viewer", capabilities },
   children,
 });
 /** The categories the fixture serves. The person manages Biology and Assays, and only reads Archive. */
@@ -397,7 +397,7 @@ function categoryReply(state, request, path) {
   if (method === "POST") {
     const { node: parent } = find(tree, sent.parentCategoryId);
     if (parent.children.some((child) => child["schema:name"] === sent["schema:name"]))
-      return { status: 409, json: { errorKey: "categoryAlreadyPresent", message: "There is already a category with that name here." } };
+      return { status: 409, json: { errorKey: "uniqueConstraintCollision", message: "A sibling with the same name already exists" } };
     const made = category(sent["schema:name"].toLowerCase(), sent["schema:name"], managed);
     made["schema:description"] = sent["schema:description"] ?? "";
     parent.children.push(made);

@@ -280,7 +280,9 @@ matrices cover rejection and recovery.
 
 `/categories` is Angular as well. It shows the category tree, and for the selected
 category its details, a field that adds a category beneath it, and who has a role on
-it. What it offers follows the capabilities `GET /categories/tree` states.
+it, directly or from a category above. A role from above is read-only, since it is
+changed on the category that gives it. What the page offers follows the capabilities
+`GET /categories/tree` states.
 
 Groups uses the same coordinator for directory loads, selection, membership, details,
 creation and deletion. Group and membership ETags remain independent. Incoming rosters

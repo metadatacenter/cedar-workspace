@@ -8,6 +8,8 @@ export class RevisionCoordinator {
   readonly phase = signal<"idle" | "read" | "write">("idle");
   readonly reloadRequired = signal(false);
   private generation = 0;
+  /** `needsReload` says whether a failed write leaves the revision read before it in doubt. */
+  constructor(private readonly needsReload: (error: unknown) => boolean = writeRequiresRecovery) {}
   get active() {
     return this.operations.active;
   }
@@ -58,7 +60,7 @@ export class RevisionCoordinator {
         op.fail(error);
         this.phase.set("idle");
         // Unknown write outcomes must be read back before another conditional mutation.
-        if (kind === "write" && writeRequiresRecovery(error))
+        if (kind === "write" && this.needsReload(error))
           this.reloadRequired.set(true);
       },
     };

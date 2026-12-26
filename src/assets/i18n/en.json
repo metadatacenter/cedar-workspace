@@ -107,7 +107,7 @@
     "Title": "Categories",
     "Search": "Search categories",
     "InvalidTree": "The server returned an invalid category list.",
-    "Intro": "Categories are built into CEDAR by the system to help organize and classify artifacts. Workspace shows an artifact's categories but does not change them. To attach or remove one, use the CEDAR REST API. You need the Classifier role on the category and edit permission on the artifact. An artifact can have more than one category attached.",
+    "Intro": "Categories help organize and classify artifacts. Workspace shows an artifact's categories but does not change them. To attach or remove one, use the CEDAR REST API. You need the Classifier role on the category and edit permission on the artifact. An artifact can have more than one category attached.",
     "Find": "Find a category",
     "All": "All categories",
     "NoMatches": "No category matches.",
@@ -140,14 +140,17 @@
       "GroupCannotOwn": "A group cannot own a category.",
       "ConfirmRemove": "Remove the role of {{name}} on “{{category}}”?",
       "ConfirmTransfer": "Make {{name}} the owner of “{{category}}”? You will no longer own it and may lose the ability to change it. Only the new owner can transfer ownership.",
-      "CategoryOwner": "Category owner"
+      "CategoryOwner": "Category owner",
+      "From": "From {{category}}"
     },
     "Empty": "No categories yet.",
     "NewRoot": "New root",
     "NewRootHeading": "Create top-level category",
     "CreateButton": "Create",
     "CanAttachTitle": "You can attach this category through the REST API",
-    "CanAttachBody": "You hold the Classifier role here (directly or through a parent category). You can attach or remove it on any artifact you have edit permission for.",
+    "CanAttachBody": "You can attach or remove it on any artifact you have edit permission for.",
+    "HeldAsOwner": "You own this category.",
+    "HeldByRole": "You hold the {{role}} role here (directly or through a parent category).",
     "CannotAttachTitle": "You cannot attach this category to artifacts",
     "CannotAttachBody": "You can browse this category, but you do not have the Classifier role on it or any parent category. Contact the category owner if you want permission to attach this category to artifacts.",
     "NoDescription": "No description provided."

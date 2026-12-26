@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HttpError } from "./backend.service";
 import {
+  refusedByCategoryTree,
   refusedByFeatureSwitch,
   refusedToNonOwner,
   uncertainWrite,
@@ -44,6 +45,19 @@ describe("Write failure classification", () => {
   it("does not require recovery after a refusal that settles the outcome", () => {
     expect(writeRequiresRecovery(http(400))).toBe(false);
     expect(writeRequiresRecovery(http(422))).toBe(false);
+  });
+  it.each(["categoryAlreadyPresent", "uniqueConstraintCollision", "categoryCanNotBeDeleted"])(
+    "knows a 409 under %s for a refusal by the category tree, which only the Categories page treats as settled",
+    (code) => {
+      expect(refusedByCategoryTree(http(409, code))).toBe(true);
+      expect(refusedByCategoryTree(http(400, code))).toBe(false);
+      expect(writeRequiresRecovery(http(409, code))).toBe(true);
+    },
+  );
+  it("takes no other conflict for a refusal by the category tree", () => {
+    expect(refusedByCategoryTree(http(409))).toBe(false);
+    expect(refusedByCategoryTree(http(409, "other"))).toBe(false);
+    expect(refusedByCategoryTree({ status: 409, code: "categoryAlreadyPresent" })).toBe(false);
   });
   // Each value-constraint switch defaults on. A deployment that turns one off refuses the write with a
   // 403 under that switch's reason, and nothing was written.

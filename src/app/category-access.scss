@@ -34,6 +34,18 @@ select.readonly-role:disabled {
   color: var(--cedar-status-error-text);
 }
 @include access-list.wide;
+// The page scrolls, so the list needs no height limit, which the Permissions dialog does.
+.access-list {
+  max-height: none;
+}
+.inherited-principal {
+  min-width: 0;
+}
+.inherited-from {
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size-small);
+  overflow-wrap: anywhere;
+}
 .role-help {
   flex-direction: column;
   gap: var(--cedar-space-1);

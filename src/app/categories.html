@@ -52,31 +52,35 @@
         @if(canCreateRoot() && newRootOpen()){
         <form class="new-root-form" (ngSubmit)="createRoot()">
           <p class="new-root-heading">{{'Categories.NewRootHeading' | translate}}</p>
-          <input
-            id="new-root-name"
-            name="newRootName"
-            type="text"
-            spellcheck="false"
-            autocomplete="off"
-            required
-            [placeholder]="'Categories.NewName' | translate"
-            [attr.aria-label]="'Common.Name' | translate"
-            [ngModel]="newRootName()"
-            (ngModelChange)="newRootName.set($event)"
-            [disabled]="busy()"
-          />
-          <input
-            id="new-root-description"
-            name="newRootDescription"
-            type="text"
-            spellcheck="false"
-            autocomplete="off"
-            [placeholder]="'Categories.OptionalDescription' | translate"
-            [attr.aria-label]="'Common.Description' | translate"
-            [ngModel]="newRootDescription()"
-            (ngModelChange)="newRootDescription.set($event)"
-            [disabled]="busy()"
-          />
+          <div>
+            <label for="new-root-name">{{'Common.Name' | translate}}</label>
+            <input
+              id="new-root-name"
+              name="newRootName"
+              type="text"
+              spellcheck="false"
+              autocomplete="off"
+              required
+              [placeholder]="'Categories.NewName' | translate"
+              [ngModel]="newRootName()"
+              (ngModelChange)="newRootName.set($event)"
+              [disabled]="busy()"
+            />
+          </div>
+          <div>
+            <label for="new-root-description">{{'Common.Description' | translate}}</label>
+            <input
+              id="new-root-description"
+              name="newRootDescription"
+              type="text"
+              spellcheck="false"
+              autocomplete="off"
+              [placeholder]="'Categories.OptionalDescription' | translate"
+              [ngModel]="newRootDescription()"
+              (ngModelChange)="newRootDescription.set($event)"
+              [disabled]="busy()"
+            />
+          </div>
           <div class="actions">
             <button type="button" class="cancel" [disabled]="busy()" (click)="toggleNewRoot()">
               {{'Common.Cancel' | translate}}
@@ -110,7 +114,7 @@
         >
           @if(canAttach()){
           <strong>{{'Categories.CanAttachTitle' | translate}}</strong>
-          <span>{{'Categories.CanAttachBody' | translate}}</span>
+          <span>{{held()}} {{'Categories.CanAttachBody' | translate}}</span>
           } @else {
           <strong>{{'Categories.CannotAttachTitle' | translate}}</strong>
           <span>{{'Categories.CannotAttachBody' | translate}}</span>
@@ -198,6 +202,7 @@
         }
         <cedar-category-access
           [category]="category"
+          [above]="above()"
           [groups]="groups()"
           (changed)="accessChanged($event)"
         />

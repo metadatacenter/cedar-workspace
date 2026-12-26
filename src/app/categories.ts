@@ -5,7 +5,9 @@ import {
   Injector,
   OnDestroy,
   OnInit,
+  afterNextRender,
   computed,
+  effect,
   inject,
   signal,
 } from "@angular/core";
@@ -38,6 +40,7 @@ import { StatusRegion } from "./status-region";
 import { Toast } from "./toast";
 import { Tooltip } from "./tooltip";
 import { WorkspaceReturn } from "./workspace-return";
+import { refusedByCategoryTree, writeRequiresRecovery } from "./write-failure";
 
 /** The categories: browsing system hierarchies, seeing attach permission, and administering roots and roles. */
 @Component({
@@ -66,7 +69,10 @@ export class Categories implements OnInit, OnDestroy {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly router = inject(Router);
   private readonly confirmation = inject(Confirmation);
-  readonly coordinator = new RevisionCoordinator();
+  /** A change the tree rules out can be corrected and sent again without a reload. */
+  readonly coordinator = new RevisionCoordinator(
+    (error) => writeRequiresRecovery(error) && !refusedByCategoryTree(error),
+  );
   readonly stale = this.coordinator.reloadRequired;
   readonly root = signal<CategoryNode | null>(null);
   readonly groups = signal<Principal[]>([]);
@@ -94,8 +100,19 @@ export class Categories implements OnInit, OnDestroy {
   readonly selected = computed(() => this.placed()?.node);
   /** The path to the category's parent, or nothing for a top-level category. */
   readonly parentPath = computed(() => categoryPath(this.placed()?.path.slice(0, -1) ?? []));
+  /** The categories above the selected one, whose roles it inherits. The internal root is left out. */
+  readonly above = computed(() => this.placed()?.path.slice(1, -1) ?? []);
   readonly canCreateRoot = computed(() => mayWith(this.root() ?? undefined, "createChildCategory"));
   readonly canAttach = computed(() => mayWith(this.selected(), "attachCategory"));
+  /** What lets the person attach the category. An administrator may attach it without either. */
+  readonly held = computed(() => {
+    this.i18n.version();
+    const rights = this.selected()?.currentUserPermissions;
+    if (rights?.owner) return this.i18n.t("Categories.HeldAsOwner");
+    const role = rights?.role;
+    if (!role || role === "viewer") return "";
+    return this.i18n.t("Categories.HeldByRole", { role: this.i18n.known("Roles." + role, role) });
+  });
   readonly canUpdate = computed(() => mayWith(this.selected(), "updateCategory"));
   readonly canDelete = computed(() => mayWith(this.selected(), "deleteCategory"));
   readonly canCreate = computed(() => mayWith(this.selected(), "createChildCategory"));
@@ -107,6 +124,22 @@ export class Categories implements OnInit, OnDestroy {
         this.description().trim() !== (node["schema:description"] ?? ""))
     );
   });
+
+  constructor() {
+    // A change can fail while the person is far down the page, and the message is at the top. Focus
+    // returned to a control scrolls to it a microtask after the page is drawn, so the message is
+    // scrolled to after that.
+    effect(() => {
+      if (!this.error()) return;
+      afterNextRender(
+        () =>
+          queueMicrotask(() =>
+            this.host.nativeElement.querySelector(".alert")?.scrollIntoView({ block: "nearest" }),
+          ),
+        { injector: this.injector },
+      );
+    });
+  }
 
   /** A search from the header lists its results in Workspace. */
   searchWorkspace(search: string) {

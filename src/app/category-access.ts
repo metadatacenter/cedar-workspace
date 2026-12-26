@@ -33,6 +33,8 @@ import { Tooltip } from "./tooltip";
  * still shown, and is kept until someone changes it.
  */
 const offeredRoles = ["classifier", "editor", "manager"];
+/** Every role, each allowing all that those before it do. */
+const roleOrder = ["viewer", ...offeredRoles];
 
 /** Who owns a category and who has a role on it. Each change is saved as it is made. */
 @Component({
@@ -44,6 +46,8 @@ const offeredRoles = ["classifier", "editor", "manager"];
 })
 export class CategoryAccess {
   readonly category = input.required<CategoryNode>();
+  /** The categories above it, whose roles it inherits, with the nearest last. */
+  readonly above = input<CategoryNode[]>([]);
   readonly groups = input.required<Principal[]>();
   /** A role or the owner changed, which may change what the person themselves may do. */
   readonly changed = output<string>();
@@ -55,6 +59,8 @@ export class CategoryAccess {
   readonly coordinator = new RevisionCoordinator();
   readonly stale = this.coordinator.reloadRequired;
   readonly permissions = signal<Permissions | null>(null);
+  /** The roles on each category above, with the nearest first. */
+  private readonly aboveRoles = signal<{ from: string; permissions: Permissions }[]>([]);
   readonly busy = signal(false);
   readonly error = signal("");
   /** Why the last search for a user failed. */
@@ -78,7 +84,9 @@ export class CategoryAccess {
   readonly roleName = (role: string) => this.i18n.known("Roles." + role, role);
   readonly grants = computed((): Grant[] => {
     const p = this.permissions();
-    if (!p) return [];
+    return p ? this.grantsIn(p) : [];
+  });
+  private grantsIn(p: Permissions): Grant[] {
     const groups = new Map(this.groups().map((g) => [g["@id"], g]));
     return [
       ...p.userPermissions.map((g) => ({ node: g.user, role: g.role, kind: "user" as const })),
@@ -89,7 +97,7 @@ export class CategoryAccess {
         kind: "group" as const,
       })),
     ];
-  });
+  }
   readonly rows = computed(() => {
     this.i18n.version();
     return this.grants().map((grant) => {
@@ -105,6 +113,29 @@ export class CategoryAccess {
         removeAria: this.i18n.t("Permissions.RemoveAccessFor", { name }),
       };
     });
+  });
+  /**
+   * The roles that reach this category from those above it, where they are changed. The owner of a
+   * category above manages this one. A role that adds nothing to what its holder has here is left
+   * out, and so is Viewer, as everyone may see every category.
+   */
+  readonly inheritedRows = computed(() => {
+    this.i18n.version();
+    const strength = (role: string) => roleOrder.indexOf(role);
+    const held = new Map(this.grants().map((g) => [g.node["@id"], strength(g.role)]));
+    const owner = this.permissions()?.owner["@id"];
+    if (owner !== undefined) held.set(owner, Infinity);
+    const rows = new Map<string, { id: string; name: string; isGroup: boolean; role: string; from: string }>();
+    for (const { from, permissions } of this.aboveRoles()) {
+      const owns: Grant = { node: permissions.owner, role: "manager", kind: "user" };
+      for (const { node, role, kind } of [owns, ...this.grantsIn(permissions)]) {
+        const id = node["@id"];
+        if (strength(role) <= (held.get(id) ?? strength("viewer"))) continue;
+        held.set(id, strength(role));
+        rows.set(id, { id, name: this.principalName(node), isGroup: kind === "group", role, from });
+      }
+    }
+    return [...rows.values()];
   });
   /** The owner and everyone who has a role, who are not offered again. */
   private readonly present = computed(() => {
@@ -154,18 +185,25 @@ export class CategoryAccess {
   }
 
   private get path() {
-    return "/categories/" + encodeURIComponent(this.category()["@id"]) + "/permissions";
+    return this.pathOf(this.category());
+  }
+  private pathOf(category: CategoryNode) {
+    return "/categories/" + encodeURIComponent(category["@id"]) + "/permissions";
   }
   pick(id: string) {
     this.personId.set(id);
     this.role.set("classifier");
   }
-  private accept(reply: { data: unknown; etag: string | null }) {
-    if (!validPermissions(reply.data, this.groups(), ["viewer", ...offeredRoles], ["viewer", "classifier"]))
+  private valid(data: unknown) {
+    if (!validPermissions(data, this.groups(), roleOrder, ["viewer", "classifier"]))
       throw new Error(this.i18n.t("Permissions.InvalidResponse"));
-    this.permissions.set(reply.data);
+    return data;
+  }
+  private accept(reply: { data: unknown; etag: string | null }) {
+    const permissions = this.valid(reply.data);
+    this.permissions.set(permissions);
     this.etag = reply.etag;
-    return reply.data;
+    return permissions;
   }
   private revision() {
     if (!this.etag?.trim()) throw new Error(this.i18n.t("Permissions.NoRevision"));
@@ -182,8 +220,19 @@ export class CategoryAccess {
     this.error.set("");
     this.searchError.set("");
     try {
-      const reply = await this.api.request<unknown>(this.path, "GET", undefined, undefined, operation.signal);
+      const read = (category: CategoryNode) =>
+        this.api.request<unknown>(this.pathOf(category), "GET", undefined, undefined, operation.signal);
+      const [reply, above] = await Promise.all([
+        read(this.category()),
+        Promise.all(
+          this.above().map(async (category) => ({
+            from: category["schema:name"],
+            permissions: this.valid((await read(category)).data),
+          })),
+        ),
+      ]);
       if (!operation.current()) return;
+      this.aboveRoles.set(above.reverse());
       this.accept(reply);
       operation.finish();
     } catch (e) {

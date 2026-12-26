@@ -142,6 +142,20 @@
       }
     </span>
   </div>
+  } @for(row of inheritedRows(); track row.id){
+  <div class="access-row inherited" role="row">
+    <div class="principal-cell" role="cell">
+      <span class="avatar" [class.group]="row.isGroup"><cedar-icon [name]="row.isGroup ? 'group' : 'user'" /></span>
+      <div class="inherited-principal">
+        <div class="principal-name" [cedarTooltip]="row.name">{{row.name}}</div>
+        <div class="inherited-from">{{'Categories.Access.From' | translate: {category: row.from} }}</div>
+      </div>
+    </div>
+    <span class="type-cell" role="cell">{{(row.isGroup ? 'Common.Group' : 'Common.User') | translate}}</span>
+    <span class="role-cell" role="cell"><span class="readonly-role-text">{{roleName(row.role)}}</span></span>
+    <span class="owner-cell" role="cell"></span>
+    <span class="action-cell" role="cell"></span>
+  </div>
   }
 </div>
 <div class="role-help" role="group" [attr.aria-label]="'Permissions.RoleDescriptions' | translate">
