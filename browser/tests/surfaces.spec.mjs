@@ -129,7 +129,7 @@ for (const [key, label] of Object.entries({
   publish: "Publish",
   draft: "Create Draft",
   delete: "Delete",
-  "make-open": "Enable Openview",
+  "make-open": "Enable OpenView",
   permissions: "Permissions",
 })) {
   scenarios[key] = async (page) => {

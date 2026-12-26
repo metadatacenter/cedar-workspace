@@ -722,8 +722,8 @@ describe("Angular Workspace", () => {
             ? []
             : ["Publish", "Create Draft"]),
           "Delete",
-          "Enable Openview",
-          "Disable Openview",
+          "Enable OpenView",
+          "Disable OpenView",
           "Open in OpenView",
         ]);
         const disabled = (name: string) =>
@@ -736,10 +736,10 @@ describe("Angular Workspace", () => {
         if (resourceType === "template")
           expect(disabled("Populate")).toBe(!editable);
         expect(disabled("Delete")).toBe(!editable);
-        expect(disabled("Enable Openview")).toBe(!editable);
+        expect(disabled("Enable OpenView")).toBe(!editable);
         const act = vi.spyOn(f.componentInstance, "act");
         buttons
-          .find((b) => b.textContent?.trim() === "Disable Openview")
+          .find((b) => b.textContent?.trim() === "Disable OpenView")
           ?.click();
         expect(act).not.toHaveBeenCalled();
       });
@@ -775,8 +775,8 @@ describe("Angular Workspace", () => {
     expect(button("Create Draft").disabled).toBe(false);
     for (const label of [
       "Publish",
-      "Enable Openview",
-      "Disable Openview",
+      "Enable OpenView",
+      "Disable OpenView",
       "Open in OpenView",
     ])
       expect(button(label).disabled).toBe(true);

@@ -116,7 +116,7 @@ const screens = {
   },
   "OpenView confirmation": async (page) => {
     await dashboard(page);
-    await action(page, "Enable Openview");
+    await action(page, "Enable OpenView");
   },
   // The preview shows the artifact in CEE, which its own suite checks.
   preview: async (page) => {

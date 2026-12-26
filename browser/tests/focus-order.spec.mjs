@@ -700,7 +700,7 @@ test("Tab leaves an open resource menu for the control after the listing, and Sh
     'button "Move"',
     'button "Rename"',
     'button "Delete"',
-    'button "Enable Openview"',
+    'button "Enable OpenView"',
   ]);
   await expect(menu).toBeVisible();
   // Focus leaving the menu closes it, and stays where Tab put it. The listing is one Tab stop, so

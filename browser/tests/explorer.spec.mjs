@@ -691,7 +691,7 @@ test("card icons share colour, spacing and the right-hand column", async ({page,
   if (comparePixels()) await expect(cards.last()).toHaveScreenshot('template-card-actions.png');
   await cards.first().getByRole('button', {name: 'Actions for Archive'}).click();
   const entries = page.locator('.resource-menu button');
-  await expect(entries).toHaveText(['Open', 'Permissions', 'Move', 'Rename', 'Delete', 'Enable Openview', 'Disable Openview', 'Open in OpenView']);
+  await expect(entries).toHaveText(['Open', 'Permissions', 'Move', 'Rename', 'Delete', 'Enable OpenView', 'Disable OpenView', 'Open in OpenView']);
 });
 
 for (const target of ['.explorer-name', '.resource-icon']) {

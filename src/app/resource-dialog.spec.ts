@@ -145,17 +145,17 @@ describe("Conditional action dialogs", () => {
     [
       "make-not-open",
       [home, shared],
-      "This item stays available through OpenView while the folder “Shared” is open. Disable Openview on that folder to remove it.",
+      "This item stays available through OpenView while the folder “Shared” is open. Disable OpenView on that folder to remove it.",
     ],
     [
       "make-open",
       [home, shared],
-      "This item is already available through OpenView because the folder “Shared” is open. Enabling it keeps it available if Openview is later disabled on that folder.",
+      "This item is already available through OpenView because the folder “Shared” is open. Enabling it keeps it available if OpenView is later disabled on that folder.",
     ],
     [
       "make-not-open",
       [archive, shared],
-      "This item stays available through OpenView while the folders “Archive”, “Shared” are open. Disable Openview on those folders to remove it.",
+      "This item stays available through OpenView while the folders “Archive”, “Shared” are open. Disable OpenView on those folders to remove it.",
     ],
   ] as const)(
     "confirms %s for a resource below %j by what will happen",
@@ -173,7 +173,7 @@ describe("Conditional action dialogs", () => {
     const d = dialog("make-not-open");
     d.resource = { ...resource, isOpenImplicitly: true };
     expect(d.openViewMessage()).toBe(
-      "This item stays available through OpenView while a folder above it is open. Disable Openview on that folder to remove it.",
+      "This item stays available through OpenView while a folder above it is open. Disable OpenView on that folder to remove it.",
     );
   });
   // A folder moved on its own is held to the rule a group of items meets: not into itself and not
