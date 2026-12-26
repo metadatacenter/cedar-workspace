@@ -77,7 +77,7 @@ export function findCategory(root: CategoryNode, id: string): PlacedCategory | u
   return undefined;
 }
 /** A text as a search compares it, without its case or accents. */
-const folded = (text: string, language: string) =>
+export const folded = (text: string, language: string) =>
   text.toLocaleLowerCase(language).normalize("NFD").replace(/\p{M}/gu, "");
 /** The categories a search finds, and those together with every category above one. */
 export interface CategorySearch {

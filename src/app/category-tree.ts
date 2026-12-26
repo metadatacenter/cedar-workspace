@@ -14,9 +14,12 @@ import {
   untracked,
 } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
-import { CategoryNode, findCategory, searchCategories } from "./category";
+import { CategoryNode, findCategory, folded, searchCategories } from "./category";
 import { I18n } from "./i18n";
 import { Icon } from "./icon";
+
+/** The pause, in milliseconds, after which typing starts another name, as in Chrome's own lists. */
+export const typingPause = 1000;
 
 interface Row {
   id: string;
@@ -32,9 +35,9 @@ interface Row {
 /**
  * The independent category hierarchies beneath the internal root. It is one Tab stop, and the
  * arrow keys move through it as WAI-ARIA describes: Up and Down between the rows, Right to open
- * a category or enter it, and Left to close it or go to its parent. While a search is typed it
- * holds the categories that match and the ones above them, and a category that matches can be
- * opened to show everything within it.
+ * a category or enter it, and Left to close it or go to its parent. Typing the start of a name
+ * moves to the next row that begins so. While a search is typed it holds the categories that match
+ * and the ones above them, and a category that matches can be opened to show everything within it.
  */
 @Component({
   selector: "cedar-category-tree",
@@ -91,6 +94,9 @@ export class CategoryTree {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly open = signal<ReadonlySet<string>>(new Set());
   private readonly active = signal("");
+  /** The start of a name being typed in the tree, and when its last letter was. */
+  private typed = "";
+  private typedAt = 0;
   private readonly search = computed(() => {
     this.i18n.version();
     return searchCategories(this.root(), this.query(), this.i18n.language);
@@ -204,6 +210,22 @@ export class CategoryTree {
       return next;
     });
   }
+  /**
+   * The row to move to for the name being typed. More letters keep a row that still fits, and one
+   * letter typed again goes on to the next row that begins with it.
+   */
+  private typedRow(rows: Row[], index: number) {
+    const language = this.i18n.language;
+    const text = folded(this.typed, language);
+    const next = (start: string, from: number) =>
+      [...rows.slice(from), ...rows.slice(0, from)].find((row) => folded(row.name, language).startsWith(start));
+    const letter = text.charAt(0);
+    if (text.length > 1) {
+      const row = next(text, index);
+      if (row || text !== letter.repeat(text.length)) return row;
+    }
+    return next(letter, index + 1);
+  }
   key(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const rows = this.rows();
@@ -218,6 +240,16 @@ export class CategoryTree {
         { injector: this.injector },
       );
     };
+    if (event.timeStamp - this.typedAt > typingPause) this.typed = "";
+    // A space belongs to a name being typed, and otherwise picks the category.
+    if (event.key.length === 1 && !event.isComposing && (event.key !== " " || this.typed)) {
+      this.typed += event.key;
+      this.typedAt = event.timeStamp;
+      const found = this.typedRow(rows, index);
+      focus(found);
+      if (found || event.key === " ") event.preventDefault();
+      return;
+    }
     switch (event.key) {
       case "ArrowDown": focus(rows[index + 1]); break;
       case "ArrowUp": focus(rows[index - 1]); break;
@@ -235,6 +267,7 @@ export class CategoryTree {
       case " ": this.choose(row); break;
       default: return;
     }
+    this.typed = "";
     event.preventDefault();
   }
 }

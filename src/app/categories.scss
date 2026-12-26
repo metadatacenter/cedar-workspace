@@ -32,6 +32,9 @@ p {
   margin: 0;
   color: var(--cedar-text-muted);
 }
+.field-error {
+  @include patterns.field-error($size: body);
+}
 .alert {
   @include patterns.notice(error, $inset: var(--cedar-space-3));
   // The shared notice clears its margins.

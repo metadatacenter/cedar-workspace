@@ -17,6 +17,7 @@ import { TranslatePipe } from "@ngx-translate/core";
 import { samePermissions, validPermissions } from "./access-validation";
 import { Backend, HttpError } from "./backend.service";
 import { CategoryNode, mayWith } from "./category";
+import { categoryRefusal } from "./category-refusal";
 import { Confirmation } from "./confirmation";
 import { focusTakenFrom } from "./focus-return";
 import { GroupPicker } from "./group-picker";
@@ -240,7 +241,7 @@ export class CategoryAccess {
     return this.etag;
   }
   private fail(e: unknown) {
-    this.error.set(e instanceof Error ? e.message : String(e));
+    this.error.set(categoryRefusal(e, this.i18n));
     if (e instanceof HttpError && e.status === 412) this.stale.set(true);
   }
   async load() {
@@ -295,12 +296,17 @@ export class CategoryAccess {
     if (!this.rolesFor(person).includes(role)) return;
     if (await this.save([...this.grants(), { node: person, kind: person.kind, role }])) this.pick("");
   }
-  changeRole(grant: Grant, role: string) {
-    if (!this.rolesFor(grant.node).includes(role)) return;
-    return this.save(this.grants().map((g) => (g.node["@id"] === grant.node["@id"] ? { ...g, role } : g)));
+  async changeRole(grant: Grant, role: string) {
+    if (!this.canManage() || !this.rolesFor(grant.node).includes(role)) return;
+    // Only a Manager gives roles, so someone who gives up that role cannot always take it back.
+    const givesUp =
+      grant.role === "manager" && role !== "manager" && grant.node["@id"] === this.api.profile["@id"];
+    if (givesUp && !(await this.confirmed("Categories.Access.ConfirmOwnRole", grant, { role: this.roleName(role) })))
+      return;
+    await this.save(this.grants().map((g) => (g.node["@id"] === grant.node["@id"] ? { ...g, role } : g)));
   }
   async remove(grant: Grant) {
-    if (!this.canManage() || !(await this.confirmed("Categories.Access.ConfirmRemove", grant, "delete"))) return;
+    if (!this.canManage() || !(await this.confirmed("Categories.Access.ConfirmRemove", grant, { heading: "delete" }))) return;
     await this.save(this.grants().filter((g) => g.node["@id"] !== grant.node["@id"]));
   }
   async transfer(grant: Grant) {
@@ -314,12 +320,12 @@ export class CategoryAccess {
     );
   }
   /** Ask first, and give up if what was asked about has changed by the time of the answer. */
-  private async confirmed(key: string, grant: Grant, heading = "") {
+  private async confirmed(key: string, grant: Grant, { heading = "", role = "" } = {}) {
     if (this.busy() || this.stale()) return false;
     const decision = this.coordinator.checkpoint();
     const permissions = this.permissions();
     const answer = await this.confirmation.confirm(
-      this.i18n.t(key, { name: this.principalName(grant.node), category: this.category()["schema:name"] }),
+      this.i18n.t(key, { name: this.principalName(grant.node), category: this.category()["schema:name"], role }),
       "permissions",
       heading,
     );

@@ -32,6 +32,7 @@ import {
 } from "./category";
 import { CategoryAccess } from "./category-access";
 import { CATEGORY_PARAM } from "./category-route";
+import { categoryRefusal } from "./category-refusal";
 import { CategoryTree } from "./category-tree";
 import { Confirmation } from "./confirmation";
 import { focusTakenFrom, returnFocus } from "./focus-return";
@@ -154,6 +155,8 @@ export class Categories implements OnInit, OnDestroy {
         this.description().trim() !== (node["schema:description"] ?? ""))
     );
   });
+  /** Whether the name was emptied, which keeps Save disabled. */
+  readonly nameMissing = computed(() => this.canUpdate() && !this.name().trim());
   /** For a browser that cannot size the box to its text, which then counts only the lines typed. */
   readonly descriptionRows = computed(() => Math.min(8, Math.max(2, this.description().split("\n").length)));
   /** Whether selecting another category would lose something typed. */
@@ -248,7 +251,7 @@ export class Categories implements OnInit, OnDestroy {
     return "/categories/" + encodeURIComponent(id);
   }
   private fail(e: unknown) {
-    this.error.set(e instanceof Error ? e.message : String(e));
+    this.error.set(categoryRefusal(e, this.i18n));
     if (e instanceof HttpError && e.status === 412) this.stale.set(true);
   }
 

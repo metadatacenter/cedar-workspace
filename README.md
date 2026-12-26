@@ -286,6 +286,8 @@ changed on the category that gives it. What the page offers follows the capabili
 The address names the selected category, so Back, a refresh and a shared link keep it.
 A change asked for during a read waits for it, and the page asks before it discards
 anything typed.
+`category-refusal.ts` words the server's refusals in the page's language, by their error
+code. A refusal it does not know keeps the server's English.
 
 Groups uses the same coordinator for directory loads, selection, membership, details,
 creation and deletion. Group and membership ETags remain independent. Incoming rosters

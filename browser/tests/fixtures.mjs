@@ -397,7 +397,14 @@ function categoryReply(state, request, path) {
   if (method === "POST") {
     const { node: parent } = find(tree, sent.parentCategoryId);
     if (parent.children.some((child) => child["schema:name"] === sent["schema:name"]))
-      return { status: 409, json: { errorKey: "uniqueConstraintCollision", message: "A sibling with the same name already exists" } };
+      return {
+        status: 409,
+        json: {
+          errorKey: "uniqueConstraintCollision",
+          message: "A sibling with the same name already exists",
+          parameters: { name: sent["schema:name"] },
+        },
+      };
     const made = category(sent["schema:name"].toLowerCase(), sent["schema:name"], managed);
     made["schema:description"] = sent["schema:description"] ?? "";
     parent.children.push(made);

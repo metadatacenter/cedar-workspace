@@ -137,7 +137,14 @@
               [readOnly]="!canUpdate()"
               [class.is-read-only]="!canUpdate()"
               [disabled]="canUpdate() && busy()"
+              [attr.aria-invalid]="nameMissing() ? true : null"
+              [attr.aria-describedby]="nameMissing() ? 'category-name-error' : null"
             />
+            @if(nameMissing()){
+            <p id="category-name-error" class="field-error" role="alert">
+              {{'ResourceDialog.NameRequired' | translate}}
+            </p>
+            }
           </div>
           <div>
             <label for="category-description">{{'Common.Description' | translate}}</label>

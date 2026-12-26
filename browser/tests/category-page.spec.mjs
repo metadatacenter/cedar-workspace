@@ -51,6 +51,18 @@ test("the tree is one Tab stop that the arrow keys move through", async ({ page,
   expect(writes(api)).toEqual([]);
 });
 
+test("typing the start of a name moves through the tree", async ({ page, api }) => {
+  await open(page);
+  await page.getByRole("textbox", { name: "Find a category", exact: true }).press("Tab");
+  await page.keyboard.press("b");
+  await expect(item(page, "Biology")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("assa");
+  await expect(item(page, "Assays")).toBeFocused();
+  await expect(tree(page).locator("[aria-selected=true]")).toHaveCount(0);
+  expect(writes(api)).toEqual([]);
+});
+
 test("a search shows the matching categories beneath the ones that hold them", async ({ page, api }) => {
   await open(page);
   const search = page.getByRole("textbox", { name: "Find a category", exact: true });
@@ -88,7 +100,7 @@ test("a manager renames a category, adds one beneath it and deletes that", async
   // Enter submits nothing until the page has enabled the form's button.
   await expect(page.locator(".new-category button")).toBeEnabled();
   await child.press("Enter");
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText("There is already a category named “Assays” here.");
   await expect(child).toHaveValue("Assays");
   // A name already taken is corrected and sent again without a reload.
   await expect(page.getByRole("button", { name: "Reload categories", exact: true })).toHaveCount(0);
@@ -418,6 +430,49 @@ test("a description grows with its text, and readers see its lines", async ({ pa
   const text = page.locator(".readonly-value");
   await expect(text).toHaveText("One Two Three Four Five");
   expect(await text.evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))).toBeCloseTo(5, 0);
+});
+
+test("a name that is emptied says what is missing", async ({ page, api }) => {
+  await open(page, "Biology");
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await name.fill("");
+  await expect(page.getByRole("alert")).toHaveText("Enter a name.");
+  await expect(name).toHaveAccessibleDescription("Enter a name.");
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await name.fill("Life");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(name).not.toHaveAttribute("aria-invalid");
+  expect(writes(api)).toEqual([]);
+});
+
+test("a manager is asked before giving up their own role", async ({ page, api }) => {
+  const [owner, me] = [{ "@id": "collaborator", firstName: "Sam", lastName: "Curator" }, { "@id": "owner", firstName: "Alex", lastName: "Researcher" }];
+  api.categoryRoles = { biology: { owner, userPermissions: [{ user: me, role: "manager" }], groupPermissions: [] } };
+  await open(page, "Biology");
+  const role = page.getByRole("combobox", { name: "Role for Alex Researcher", exact: true });
+  const question = page.locator("dialog.confirmation-dialog");
+  await role.selectOption("editor");
+  await expect(question).toContainText("Change your own role on “Biology” to Editor? You may not be able to change it back.");
+  await question.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(role).toHaveValue("manager");
+  expect(writes(api)).toEqual([]);
+  await role.selectOption("editor");
+  await question.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(role).toHaveValue("editor");
+  expect(writes(api).at(-1).body.userPermissions).toEqual([{ user: { "@id": "owner" }, role: "editor" }]);
+});
+
+test("a refusal is in the page's language", async ({ page, api }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["hu-HU"] }));
+  await page.goto("/categories");
+  await page.locator('[data-category="biology"]').click();
+  await page.locator("#new-category-name").fill("Assays");
+  await page.locator("#new-category-name").press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Itt már van „Assays” nevű kategória.");
+  await expect(page.getByRole("alert").locator("[lang]")).toHaveCount(0);
+  expect(writes(api)).toHaveLength(1);
 });
 
 test("a manager who lost the role stops seeing its controls once the roles are read again", async ({ page, api }) => {

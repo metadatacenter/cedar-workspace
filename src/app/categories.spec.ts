@@ -59,6 +59,7 @@ const provide = ({ request }: Server) => {
       useValue: {
         request,
         init: async () => true,
+        profile: { "@id": "me" },
         config: { groupRestAPI: "https://group.example", resourceRestAPI: "https://resource.example" },
       },
     }],
@@ -228,6 +229,16 @@ describe("the categories page", () => {
     expect(confirm.mock.calls.map(([message]) => message)).toEqual([
       "Discard unsaved changes?", "Discard unsaved changes?",
     ]);
+  });
+
+  it("says that a name is required only to someone who can change it", async () => {
+    const { host } = await page();
+    expect(host.nameMissing()).toBe(false);
+    host.name.set("  ");
+    expect(host.nameMissing()).toBe(true);
+    await host.select("archive");
+    host.name.set("");
+    expect(host.nameMissing()).toBe(false);
   });
 
   it("asks about an unfinished root only when the page is left", async () => {
@@ -531,6 +542,26 @@ describe("a category's people and groups", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("asks before someone gives up their own Manager role, and only then", async () => {
+    const from = accepting(server());
+    from.state.permissions.userPermissions = [
+      { user: { "@id": "bob" }, role: "manager" },
+      { user: { "@id": "me" }, role: "manager" },
+    ];
+    const { host, sent, confirm } = await access(from);
+    const grant = (id: string) => defined(host.grants().find((g) => g.node["@id"] === id));
+    confirm.mockResolvedValueOnce(false);
+    await host.changeRole(grant("me"), "classifier");
+    expect(confirm.mock.calls[0]?.[0]).toBe("Change your own role on “Biology” to Classifier? You may not be able to change it back.");
+    expect(sent()).toEqual([]);
+    await host.changeRole(grant("bob"), "editor");
+    await host.changeRole(grant("me"), "manager");
+    expect(confirm).toHaveBeenCalledTimes(1);
+    await host.changeRole(grant("me"), "editor");
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(grant("me").role).toBe("editor");
   });
 
   it("asks for the person's own rights again along with the roles", async () => {
