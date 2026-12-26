@@ -28,3 +28,16 @@ for (const width of [1440, 375]) {
     }
   });
 }
+
+test('Workspace return leads back to the listing last left in the tab', async ({page, api}) => {
+  await page.goto('/dashboard?search=study&view=list&sort=name');
+  await expect(page.getByRole('link', {name:'Study metadata', exact:true})).toBeVisible();
+  for (const name of ['Categories', 'Groups']) {
+    await page.locator('header.topbar summary[aria-label="Actions menu"]').click();
+    await page.getByRole('link', {name, exact:true}).click();
+    await expect(page.getByRole('heading', {level:1, name, exact:true})).toBeVisible();
+    await page.locator('cedar-workspace-return').getByLabel('Back to Workspace', {exact:true}).click();
+    await expect(page).toHaveURL(/\/dashboard\?search=study&view=list&sort=name$/);
+    await expect(page.getByRole('link', {name:'Study metadata', exact:true})).toBeVisible();
+  }
+});

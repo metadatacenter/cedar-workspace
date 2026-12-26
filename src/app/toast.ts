@@ -1,8 +1,21 @@
 import { Tooltip } from "./tooltip";
-import { ChangeDetectionStrategy, Component, effect, input, signal } from "@angular/core";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  effect,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Icon } from "./icon";
 import { StatusRegion } from "./status-region";
+
+const controls = "a[href], button, input, select, textarea, [role=treeitem], [tabindex='0']";
 
 @Component({
   selector: "cedar-toast",
@@ -10,6 +23,7 @@ import { StatusRegion } from "./status-region";
   imports: [Tooltip, Icon, TranslatePipe, StatusRegion],
   template: `@if (message() && visible()) {
     <div
+      #toast
       class="toast"
       (mouseenter)="pause()"
       (mouseleave)="resume()"
@@ -43,7 +57,13 @@ export class Toast {
   readonly live = input(true);
   /** Whether a status region elsewhere says the current message, so that the toast only shows it. */
   readonly saidElsewhere = input(false);
+  /**
+   * Whether the toast keeps off the page's controls, for a page that has them down to the bottom of
+   * the window. It then shows at the top, or at the bottom when only there it would cover none.
+   */
+  readonly clearsControls = input(false);
   readonly visible = signal(false);
+  private readonly toast = viewChild<ElementRef<HTMLElement>>("toast");
   private timer?: ReturnType<typeof setTimeout>;
   constructor() {
     effect((onCleanup) => {
@@ -51,6 +71,26 @@ export class Toast {
       this.resume();
       onCleanup(() => this.pause());
     });
+    const injector = inject(Injector);
+    effect(() => {
+      const toast = this.toast()?.nativeElement;
+      this.message();
+      if (toast && this.clearsControls()) afterNextRender(() => this.place(toast), { injector });
+    });
+  }
+  private place(toast: HTMLElement) {
+    const covers = (atTop: boolean) => {
+      toast.classList.toggle("at-top", atTop);
+      const own = toast.getBoundingClientRect();
+      return [...document.querySelectorAll<HTMLElement>(controls)].some((control) => {
+        if (toast.contains(control)) return false;
+        const { left, right, top, bottom, width } = control.getBoundingClientRect();
+        const over = width > 0 && left < own.right && right > own.left && top < own.bottom && bottom > own.top;
+        // A closed menu keeps the boxes of the controls inside it.
+        return over && control.checkVisibility();
+      });
+    };
+    if (covers(true) && covers(false)) toast.classList.add("at-top");
   }
   pause() {
     clearTimeout(this.timer);

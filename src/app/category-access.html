@@ -3,9 +3,13 @@
 @if(error()){
 <p role="alert" [attr.lang]="error() | serverLanguage">{{error()}}</p>
 @if(!permissions() || stale()){
-<button type="button" [disabled]="busy()" (click)="load()">{{'Permissions.Reload' | translate}}</button>
+<button type="button" [disabled]="busy()" (click)="reload()">{{'Permissions.Reload' | translate}}</button>
 } } @else if(searchError()){
 <p role="alert" [attr.lang]="searchError() | serverLanguage">{{searchError()}}</p>
+}
+<cedar-status [text]="slow() ? ('Common.Loading' | translate) : ''" />
+@if(slow()){
+<p>{{'Common.Loading' | translate}}</p>
 } @if(permissions(); as p){ @if(canManage()){
 <form class="add-controls" (ngSubmit)="add()">
   <cedar-group-picker
@@ -15,6 +19,7 @@
     [placeholder]="'Permissions.SearchByName' | translate"
     [options]="options()"
     [find]="findUsers()"
+    [leftOut]="leftOut()"
     (failed)="searchError.set($event)"
     [value]="personId()"
     (valueChange)="pick($event)"

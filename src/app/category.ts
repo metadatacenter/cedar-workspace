@@ -76,5 +76,33 @@ export function findCategory(root: CategoryNode, id: string): PlacedCategory | u
   }
   return undefined;
 }
+/** A text as a search compares it, without its case or accents. */
+const folded = (text: string, language: string) =>
+  text.toLocaleLowerCase(language).normalize("NFD").replace(/\p{M}/gu, "");
+/** The categories a search finds, and those together with every category above one. */
+export interface CategorySearch {
+  matches: ReadonlySet<string>;
+  shown: ReadonlySet<string>;
+}
+/** Search the categories beneath the internal root by name, or nothing when no text is given. */
+export function searchCategories(root: CategoryNode, text: string, language: string): CategorySearch | null {
+  const query = folded(text.trim(), language);
+  if (!query) return null;
+  const matches = new Set<string>();
+  const shown = new Set<string>();
+  const holds = (node: CategoryNode): boolean => {
+    const id = node["@id"];
+    let found = folded(node["schema:name"], language).includes(query);
+    if (found) matches.add(id);
+    for (const child of node.children) if (holds(child)) found = true;
+    if (found) shown.add(id);
+    return found;
+  };
+  root.children.forEach(holds);
+  return { matches, shown };
+}
+/** Whether a search lets a person reach a category: it is shown, or lies within one that matches. */
+export const searchReaches = ({ matches, shown }: CategorySearch, { node, path }: PlacedCategory) =>
+  shown.has(node["@id"]) || path.some((above) => matches.has(above["@id"]));
 export const mayWith = (node: CategoryNode | undefined, capability: string) =>
   !!node?.currentUserPermissions.capabilities.includes(capability);

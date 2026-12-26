@@ -1,5 +1,5 @@
 import { comparePixels } from "./browser-tags.mjs";
-import { test, expect } from "./fixtures.mjs";
+import { categoryTree, test, expect } from "./fixtures.mjs";
 
 const tree = (page) => page.getByRole("tree", { name: "Categories", exact: true });
 const item = (page, name) => tree(page).getByRole("treeitem", { name, exact: true });
@@ -104,17 +104,23 @@ test("a manager renames a category, adds one beneath it and deletes that", async
     parentCategoryId: "biology",
   });
 
-  // A category that still holds another is refused, and the page stays usable.
+  // The new category is in the tree at once, though its parent stays selected.
+  await expect(item(page, "Genomics")).toBeVisible();
+  await expect(item(page, "Life sciences")).toHaveAttribute("aria-selected", "true");
+
+  // A category that still holds others is refused without a question, and the page stays usable.
+  const sent = writes(api).length;
   await page.getByRole("button", { name: "Delete category", exact: true }).click();
-  await page.locator("dialog.confirmation-dialog").getByRole("button", { name: "Yes", exact: true }).click();
   const refused = page.getByRole("alert");
-  await expect(refused).toContainText("can not be deleted");
+  await expect(refused).toHaveText("“Life sciences” has 2 subcategories. Delete the subcategories first.");
+  await expect(page.locator("dialog.confirmation-dialog")).toHaveCount(0);
+  await expect(page.locator(".toast")).toHaveCount(0);
+  expect(writes(api)).toHaveLength(sent);
   const introduction = await page.locator("main > header").boundingBox();
   const message = await refused.boundingBox();
   expect(message.y - (introduction.y + introduction.height), "the message stands apart from the introduction").toBeGreaterThanOrEqual(8);
   await expect(page.getByRole("button", { name: "Reload categories", exact: true })).toHaveCount(0);
 
-  await item(page, "Life sciences").press("ArrowRight");
   await item(page, "Genomics").click();
   await page.getByRole("button", { name: "Delete category", exact: true }).click();
   const confirm = page.locator("dialog.confirmation-dialog");
@@ -123,6 +129,9 @@ test("a manager renames a category, adds one beneath it and deletes that", async
   await expect(item(page, "Genomics")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 2, name: "Life sciences", exact: true })).toBeVisible();
   expect(writes(api).at(-1)).toMatchObject({ method: "DELETE", path: "/api/resource/categories/genomics" });
+  // Enter again must not ask to delete the category above.
+  await expect(item(page, "Life sciences")).toBeFocused();
+  await expect(page).toHaveURL(/categoryId=biology$/);
 });
 
 test("a refusal is scrolled to when the person is further down the page", async ({ page, api }) => {
@@ -132,11 +141,10 @@ test("a refusal is scrolled to when the person is further down the page", async 
   await page.evaluate(() => window.scrollTo(0, 260));
   await expect(page.locator("main > header")).not.toBeInViewport();
   await remove.click();
-  await page.locator("dialog.confirmation-dialog").getByRole("button", { name: "Yes", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("can not be deleted");
+  await expect(page.getByRole("alert")).toContainText("Delete the subcategory first.");
   await expect(page.getByRole("alert")).toBeInViewport({ ratio: 0.9 });
   await expect(remove).toBeFocused();
-  expect(writes(api)).toHaveLength(1);
+  expect(writes(api)).toEqual([]);
 });
 
 test("the roles a category inherits are shown with the category they come from", async ({ page, api }) => {
@@ -227,7 +235,7 @@ test("someone without a role on a category sees clear guidance and static detail
   await expect(page.getByRole("textbox", { name: "Add a subcategory", exact: true })).toHaveCount(0);
   await expect(page.getByRole("table").getByRole("combobox")).toHaveCount(0);
   await expect(page.getByRole("table").locator(".owner-role")).toHaveText("Category owner");
-  await expect(page.getByRole("table").locator(".readonly-role-text")).toHaveText(["Classifier", "Editor"]);
+  await expect(page.getByRole("table").locator(".readonly-role-text")).toHaveText(["Editor", "Classifier"]);
   expect(writes(api)).toEqual([]);
 });
 
@@ -248,14 +256,18 @@ test("an administrator can create a new top-level root category", async ({ page,
     ],
   };
   await open(page);
-  await page.getByRole("button", { name: "New root", exact: true }).click();
+  const newRoot = page.getByRole("button", { name: "New root", exact: true });
+  await newRoot.click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(newRoot).toBeFocused();
+  await newRoot.click();
   // The labels are drawn, so each field can still be told apart once it is filled.
   for (const [label, value] of [["Name", "CDE"], ["Description", "Common Data Elements"]]) {
     await page.locator(".new-root-form").getByRole("textbox", { name: label, exact: true }).fill(value);
     await expect(page.locator(".new-root-form label", { hasText: label })).toBeVisible();
   }
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(tree(page).getByRole("treeitem", { name: /^CDE\b/ })).toBeVisible();
+  await expect(tree(page).getByRole("treeitem", { name: /^CDE\b/ })).toBeFocused();
   await expect(page.getByRole("heading", { level: 2, name: "CDE", exact: true })).toBeVisible();
   await expect(page.locator(".access-banner")).toContainText("You can attach this category through the REST API");
   expect(writes(api).at(-1)).toMatchObject({
@@ -267,4 +279,193 @@ test("an administrator can create a new top-level root category", async ({ page,
       parentCategoryId: "categories",
     },
   });
+});
+
+const details = (page) => page.getByRole("textbox", { name: "Description", exact: true });
+const question = (page) => page.locator("dialog.confirmation-dialog");
+/** Biology with many categories beneath it. */
+const longTree = (count) => {
+  const rights = categoryTree.children[0].currentUserPermissions;
+  const all = structuredClone(categoryTree);
+  all.children[0].children = Array.from({ length: count }, (_, i) => ({
+    "@id": `panel-${i + 1}`, resourceType: "category", "schema:name": `Panel ${i + 1}`, currentUserPermissions: rights, children: [],
+  }));
+  return all;
+};
+
+test("what was typed is lost only after a question", async ({ page, api }) => {
+  await open(page, "Biology");
+  await details(page).fill("Half an hour of work");
+  await item(page, "Archive").click();
+  await expect(question(page)).toContainText("Discard unsaved changes?");
+  await question(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(details(page)).toHaveValue("Half an hour of work");
+  await expect(item(page, "Biology")).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/categoryId=biology$/);
+
+  await page.getByRole("button", { name: "Back to Workspace", exact: true }).click();
+  await question(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(details(page)).toHaveValue("Half an hour of work");
+
+  // The browser asks for itself when the page is loaded again.
+  const asked = page.waitForEvent("dialog").then(async (dialog) => {
+    await dialog.dismiss();
+    return dialog.type();
+  });
+  await page.evaluate(() => setTimeout(() => location.reload(), 0));
+  expect(await asked).toBe("beforeunload");
+  await expect(details(page)).toHaveValue("Half an hour of work");
+
+  await item(page, "Archive").click();
+  await question(page).getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Archive", exact: true })).toBeVisible();
+  // Nothing typed, nothing asked.
+  await item(page, "Biology").click();
+  await expect(details(page)).toHaveValue("");
+  await page.getByRole("button", { name: "Back to Workspace", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  expect(writes(api)).toEqual([]);
+});
+
+test("the address keeps the selected category through a refresh and Back", async ({ page, api }) => {
+  await open(page, "Biology");
+  await item(page, "Biology").press("ArrowRight");
+  await item(page, "Assays").click();
+  await expect(page).toHaveURL(/\/categories\?categoryId=assays$/);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 2, name: "Assays", exact: true })).toBeVisible();
+  await expect(item(page, "Assays")).toHaveAttribute("aria-selected", "true");
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 2, name: "Biology", exact: true })).toBeVisible();
+  await page.goto("/categories?categoryId=gone");
+  await expect(page.getByText("This category was not found. It may have been deleted.")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await item(page, "Archive").click();
+  await expect(page.getByRole("heading", { level: 2, name: "Archive", exact: true })).toBeVisible();
+});
+
+test("a category found by a search can be opened to show what it holds", async ({ page, api }) => {
+  await open(page);
+  await page.getByRole("textbox", { name: "Find a category", exact: true }).fill("BIÓLOGY");
+  await expect(tree(page).getByRole("treeitem")).toHaveText(["Biology"]);
+  await item(page, "Biology").locator(".toggle").click();
+  await expect(tree(page).getByRole("treeitem")).toHaveText(["Biology", "Assays"]);
+  await item(page, "Biology").locator(".toggle").click();
+  await expect(tree(page).getByRole("treeitem")).toHaveText(["Biology"]);
+});
+
+test("the category picked shows its details, on a phone and far down a long tree", async ({ page, api }) => {
+  api.categoryTree = longTree(120);
+  await open(page);
+  await item(page, "Biology").locator(".toggle").click();
+  const far = item(page, "Panel 95");
+  await far.scrollIntoViewIfNeeded();
+  await far.click();
+  await expect(page.getByRole("heading", { level: 2, name: "Panel 95", exact: true })).toBeInViewport();
+  await expect(far).toBeInViewport();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await item(page, "Panel 3").click();
+  await expect(page.getByRole("heading", { level: 2, name: "Panel 3", exact: true })).toBeInViewport();
+});
+
+test("a notice covers no control", async ({ page, api }) => {
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await open(page, "Biology");
+    await details(page).fill(`Seen at ${width}`);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const toast = page.locator(".toast");
+    await expect(toast).toBeVisible();
+    const covered = await toast.evaluate((notice) => {
+      const own = notice.getBoundingClientRect();
+      return [...document.querySelectorAll("a[href], button, input, select, textarea, [role=treeitem]")]
+        .filter((control) => {
+          const box = control.getBoundingClientRect();
+          return !notice.contains(control) && control.checkVisibility() && box.left < own.right && box.right > own.left && box.top < own.bottom && box.bottom > own.top;
+        })
+        .map((control) => control.outerHTML.slice(0, 80));
+    });
+    expect(covered, `covered at ${width}px`).toEqual([]);
+  }
+});
+
+test("the people search opens within the window, and says who already has a role", async ({ page, api }) => {
+  api.everyone = true;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "Biology");
+  const person = page.getByRole("combobox", { name: "User or group", exact: true });
+  await person.fill("e");
+  await expect(page.getByRole("listbox")).toBeInViewport({ ratio: 1 });
+  const add = page.locator("cedar-category-access").getByRole("button", { name: "Add", exact: true });
+  const beside = async () => (await add.boundingBox()).y - (await person.boundingBox()).y;
+  const before = await beside();
+  await person.fill("Research team");
+  await expect(page.locator("cedar-group-picker p")).toHaveText("Research team already has a role here.");
+  expect(await beside()).toBe(before);
+});
+
+test("a description grows with its text, and readers see its lines", async ({ page, api }) => {
+  const lines = ["One", "Two", "Three", "Four", "Five"];
+  api.categoryTree = structuredClone(categoryTree);
+  api.categoryTree.children[1]["schema:description"] = lines.join("\n");
+  await open(page, "Biology");
+  await details(page).fill(lines.join("\n"));
+  const { shown, held } = await details(page).evaluate((e) => ({ shown: e.clientHeight, held: e.scrollHeight }));
+  expect(shown).toBeGreaterThanOrEqual(held);
+  await details(page).fill("");
+  await item(page, "Archive").click();
+  const text = page.locator(".readonly-value");
+  await expect(text).toHaveText("One Two Three Four Five");
+  expect(await text.evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))).toBeCloseTo(5, 0);
+});
+
+test("a manager who lost the role stops seeing its controls once the roles are read again", async ({ page, api }) => {
+  await open(page, "Biology");
+  const access = page.locator("cedar-category-access");
+  await page.route("**/categories/biology/permissions", (route) =>
+    route.request().method() === "PUT" ? route.fulfill({ status: 412, json: { message: "Changed" } }) : route.fallback(),
+  );
+  await access.getByRole("combobox", { name: /^Role for / }).first().selectOption("manager");
+  await expect(access.getByRole("alert")).toBeVisible();
+  api.categoryTree.children[0].currentUserPermissions = categoryTree.children[1].currentUserPermissions;
+  await access.getByRole("button", { name: "Reload permissions", exact: true }).click();
+  await expect(access.getByRole("combobox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+  await expect(page.locator(".access-banner")).toContainText("You cannot attach this category");
+});
+
+test("a subcategory added the moment its parent is picked is not lost", async ({ page, api }) => {
+  await open(page, "Archive");
+  await page.route("**/categories/biology", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.fallback();
+  });
+  await item(page, "Biology").click();
+  await expect(page.getByRole("heading", { level: 2, name: "Biology", exact: true })).toBeVisible();
+  await page.locator("#new-category-name").fill("Histology");
+  await page.locator("#new-category-name").press("Enter");
+  await expect(item(page, "Histology")).toBeVisible();
+  await expect(page.locator("#new-category-name")).toHaveValue("");
+});
+
+test("slow roles say they are loading, and a category picked during a save is selected after it", async ({ page, api }) => {
+  await open(page, "Biology");
+  await page.route("**/categories/archive/permissions", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await route.fallback();
+  });
+  await page.route("**/categories/biology", async (route) => {
+    if (route.request().method() === "PATCH") await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.fallback();
+  });
+  await details(page).fill("Living things");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await item(page, "Archive").click();
+  await expect(page.getByRole("heading", { level: 2, name: "Archive", exact: true })).toBeVisible();
+  await expect(page.locator("cedar-category-access").getByText("Loading…").first()).toBeVisible();
+  await expect(page.locator("cedar-category-access").getByRole("table")).toBeVisible();
+  await expect(page.locator("cedar-category-access").getByText("Loading…")).toHaveCount(0);
+  await item(page, "Biology").click();
+  await expect(details(page)).toHaveValue("Living things");
 });

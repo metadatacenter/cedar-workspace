@@ -283,6 +283,9 @@ category its details, a field that adds a category beneath it, and who has a rol
 it, directly or from a category above. A role from above is read-only, since it is
 changed on the category that gives it. What the page offers follows the capabilities
 `GET /categories/tree` states.
+The address names the selected category, so Back, a refresh and a shared link keep it.
+A change asked for during a read waits for it, and the page asks before it discards
+anything typed.
 
 Groups uses the same coordinator for directory loads, selection, membership, details,
 creation and deletion. Group and membership ETags remain independent. Incoming rosters

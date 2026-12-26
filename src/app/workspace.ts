@@ -14,6 +14,7 @@ import { ExplorerSelection } from "./explorer-selection";
 import { ResourceMoves, validMoveShape } from "./resource-moves";
 import { CopyButton } from "./copy-button";
 import { categoryLabels } from "./category";
+import { leaveListing } from "./listing-return";
 import { DescriptionChange, DescriptionEditor } from "./description-editor";
 import { answerSearch } from "./answer-search";
 import { SortMenu } from "./sort-menu";
@@ -866,6 +867,7 @@ export class Workspace {
     if (event.navigationTrigger !== "imperative" || this.router.currentNavigation()?.extras.replaceUrl) return;
     const here = this.returnHere();
     if (here !== location.href) history.replaceState(history.state, "", here);
+    leaveListing(here);
   }
   private async loadFolder() {
     const operation = this.state.begin("folder");
@@ -892,6 +894,7 @@ export class Workspace {
     this.stopTemplateActions();
   }
   @HostListener("window:pagehide") suspendTemplateActions() {
+    leaveListing(this.returnHere());
     this.documentActive = false;
     this.stopTemplateActions();
   }
@@ -1457,9 +1460,8 @@ export class Workspace {
     entries: Map<string, Record<string, string | null>>;
   };
   navigationQuery(destination: Record<string, string> = {}) {
-    // The listing preferences go wherever a link inside the Workspace goes, and so does the category
-    // filter, which the profile does not keep: a category can be deleted, and the next visit would
-    // then open on nothing. Location, search and paging do not.
+    // The listing preferences go wherever a link inside the Workspace goes. Location, search and
+    // paging do not.
     const baseKey = `${this.paramsKey}\0${this.grid() ? "g" : "l"}`;
     if (this.navQueryCache?.key !== baseKey) {
       this.navQueryCache = {

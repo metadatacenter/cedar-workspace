@@ -1,7 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
+  HostListener,
   Injector,
   OnDestroy,
   OnInit,
@@ -10,9 +12,11 @@ import {
   effect,
   inject,
   signal,
+  viewChild,
 } from "@angular/core";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormsModule } from "@angular/forms";
-import { Router } from "@angular/router";
+import { ActivatedRoute, Router } from "@angular/router";
 import { TranslatePipe } from "@ngx-translate/core";
 import { nonempty, record, uniquePrincipals } from "./access-validation";
 import { AppHeader } from "./app-header";
@@ -22,14 +26,18 @@ import {
   categoryPath,
   findCategory,
   mayWith,
+  searchCategories,
+  searchReaches,
   validCategoryTree,
 } from "./category";
 import { CategoryAccess } from "./category-access";
+import { CATEGORY_PARAM } from "./category-route";
 import { CategoryTree } from "./category-tree";
 import { Confirmation } from "./confirmation";
-import { focusTakenFrom } from "./focus-return";
+import { focusTakenFrom, returnFocus } from "./focus-return";
 import { I18n } from "./i18n";
 import { Icon } from "./icon";
+import { listingAddress } from "./listing-return";
 import { NoticeRepeater } from "./notice-repeater";
 import type { Operation } from "./operation-coordinator";
 import type { Principal } from "./permissions-dialog";
@@ -41,6 +49,17 @@ import { Toast } from "./toast";
 import { Tooltip } from "./tooltip";
 import { WorkspaceReturn } from "./workspace-return";
 import { refusedByCategoryTree, writeRequiresRecovery } from "./write-failure";
+
+/** What a change leaves to show. */
+interface Outcome {
+  /** The category to select. */
+  selected: string;
+  /** A category the change added, which the tree shows though another stays selected. */
+  added?: string;
+}
+
+/** The identity the server gave a category it added. */
+const createdId = (data: unknown) => (record(data) && nonempty(data["@id"]) ? data["@id"] : "");
 
 /** The categories: browsing system hierarchies, seeing attach permission, and administering roots and roles. */
 @Component({
@@ -68,6 +87,9 @@ export class Categories implements OnInit, OnDestroy {
   private readonly injector = inject(Injector);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroy = inject(DestroyRef);
+  private readonly tree = viewChild(CategoryTree);
   private readonly confirmation = inject(Confirmation);
   /** A change the tree rules out can be corrected and sent again without a reload. */
   readonly coordinator = new RevisionCoordinator(
@@ -77,7 +99,11 @@ export class Categories implements OnInit, OnDestroy {
   readonly root = signal<CategoryNode | null>(null);
   readonly groups = signal<Principal[]>([]);
   readonly query = signal("");
+  /** The category the address names. A tree that does not hold it leaves nothing selected. */
   readonly selectedId = signal("");
+  /** Whether the address names a category the tree does not hold. */
+  readonly missing = signal(false);
+  readonly added = signal("");
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal("");
@@ -90,6 +116,10 @@ export class Categories implements OnInit, OnDestroy {
   readonly newRootName = signal("");
   readonly newRootDescription = signal("");
   private etag: string | null = null;
+  /** Ends when the change under way does. */
+  private changing: Promise<void> = Promise.resolve();
+  /** Ends when the latest read does. */
+  private reading: Promise<void> = Promise.resolve();
 
   private readonly placed = computed(() => {
     const root = this.root();
@@ -124,29 +154,91 @@ export class Categories implements OnInit, OnDestroy {
         this.description().trim() !== (node["schema:description"] ?? ""))
     );
   });
+  /** For a browser that cannot size the box to its text, which then counts only the lines typed. */
+  readonly descriptionRows = computed(() => Math.min(8, Math.max(2, this.description().split("\n").length)));
+  /** Whether selecting another category would lose something typed. */
+  private readonly unsaved = computed(
+    () => (this.canUpdate() && this.dirty()) || (this.canCreate() && !!this.newName().trim()),
+  );
+  private readonly unsavedRoot = computed(
+    () => this.newRootOpen() && !!(this.newRootName().trim() || this.newRootDescription().trim()),
+  );
 
   constructor() {
     // A change can fail while the person is far down the page, and the message is at the top. Focus
     // returned to a control scrolls to it a microtask after the page is drawn, so the message is
     // scrolled to after that.
     effect(() => {
-      if (!this.error()) return;
-      afterNextRender(
-        () =>
-          queueMicrotask(() =>
-            this.host.nativeElement.querySelector(".alert")?.scrollIntoView({ block: "nearest" }),
-          ),
-        { injector: this.injector },
-      );
+      if (this.error()) this.showError();
     });
+  }
+  private showError() {
+    afterNextRender(
+      () =>
+        queueMicrotask(() =>
+          this.host.nativeElement.querySelector(".alert")?.scrollIntoView({ block: "nearest" }),
+        ),
+      { injector: this.injector },
+    );
+  }
+  /**
+   * Bring the selected category's details into view when they are not. On a narrow page they are
+   * below the tree, and in a long tree they can be far above the category picked.
+   */
+  private showDetails() {
+    afterNextRender(
+      () => {
+        const details = this.host.nativeElement.querySelector(".details");
+        const top = details?.getBoundingClientRect().top ?? 0;
+        if (top < 0 || top > window.innerHeight / 2) details?.scrollIntoView({ block: "start" });
+      },
+      { injector: this.injector },
+    );
   }
 
   /** A search from the header lists its results in Workspace. */
   searchWorkspace(search: string) {
     void this.router.navigate(["/dashboard"], search ? { queryParams: { search } } : {});
   }
-  ngOnInit() {
-    return this.reload();
+  async ngOnInit() {
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroy)).subscribe((map) => {
+      const id = map.get(CATEGORY_PARAM) ?? "";
+      if (this.root()) void this.select(id);
+      else this.selectedId.set(id);
+    });
+    await this.reload();
+    if (this.selected()) this.showDetails();
+  }
+  /**
+   * Whether the selected category may be left, for another or for another page. A change under way
+   * ends first, so that a category picked meanwhile is selected after it.
+   */
+  async mayLeave(page: boolean) {
+    await this.changing;
+    if (!this.unsaved() && !(page && this.unsavedRoot())) return true;
+    return this.confirmation.confirm(this.i18n.t("Categories.DiscardChanges"));
+  }
+  @HostListener("window:beforeunload", ["$event"]) beforeUnload(event: BeforeUnloadEvent) {
+    if (this.unsaved() || this.unsavedRoot() || this.busy()) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  }
+  back() {
+    void this.router.navigateByUrl(listingAddress());
+  }
+  /** Select a category through its address, which Back, a refresh and a shared link then keep. */
+  pick(id: string) {
+    if (id === this.selectedId()) this.showDetails();
+    else void this.navigate(id);
+  }
+  private navigate(id: string, replaceUrl = false) {
+    return this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { [CATEGORY_PARAM]: id || null },
+      queryParamsHandling: "merge",
+      replaceUrl,
+    });
   }
   ngOnDestroy() {
     this.notices.cancel();
@@ -198,26 +290,43 @@ export class Categories implements OnInit, OnDestroy {
     const editedName = kept && this.name() !== before["schema:name"];
     const editedDescription = kept && this.description() !== (before["schema:description"] ?? "");
     this.root.set(root);
+    this.missing.set(!!validId && !node);
     this.selectedId.set(node ? validId : "");
     this.etag = node ? etag : null;
     if (!editedName) this.name.set(node?.["schema:name"] ?? "");
     if (!editedDescription) this.description.set(node?.["schema:description"] ?? "");
   }
 
+  /** Start a read, which a change asked for meanwhile waits for. Call `ended` when it is over. */
+  private read() {
+    const operation = this.coordinator.read();
+    if (!operation) return null;
+    let ended = () => {};
+    this.reading = new Promise((resolve) => (ended = resolve));
+    return { operation, ended };
+  }
+  /**
+   * Start a change once the read under way is over. A category just selected can still be waiting
+   * for its revision, and a change asked for then would otherwise be lost.
+   */
+  private async startWrite() {
+    while (this.coordinator.active && this.coordinator.phase() === "read") await this.reading;
+    return this.coordinator.write();
+  }
   /** Read everything the page shows, again after a failure. */
   async reload() {
-    const operation = this.coordinator.read();
-    if (!operation) return;
+    const read = this.read();
+    if (!read) return;
+    const { operation, ended } = read;
     this.loading.set(true);
     this.error.set("");
     try {
       if (!(await this.api.init()) || !operation.current()) return;
       const root = await this.readTree(operation.signal);
-      const currentId = this.selectedId();
-      const id = currentId && currentId !== root["@id"] && findCategory(root, currentId) ? currentId : "";
+      const id = this.selectedId();
       const [groups, etag] = await Promise.all([
         this.readGroups(operation.signal),
-        this.readRevision(root, id, operation.signal),
+        findCategory(root, id) ? this.readRevision(root, id, operation.signal) : null,
       ]);
       if (!operation.current()) return;
       this.groups.set(groups);
@@ -229,21 +338,38 @@ export class Categories implements OnInit, OnDestroy {
       this.fail(e);
     } finally {
       if (operation.current()) this.loading.set(false);
+      ended();
     }
   }
   async select(id: string) {
+    if (this.busy()) {
+      await this.changing;
+      if (this.route.snapshot.queryParamMap.get(CATEGORY_PARAM) !== id) return;
+    }
     const root = this.root();
-    if (!root || this.busy() || id === this.selectedId() || id === root["@id"]) return;
+    if (!root) return;
+    if (id === this.selectedId()) {
+      this.missing.set(false);
+      return;
+    }
     if (this.stale()) {
       this.newName.set("");
       this.show(root, id, null);
       return this.reload();
     }
-    const operation = this.coordinator.read();
-    if (!operation) return;
+    const read = this.read();
+    if (!read) return;
+    const { operation, ended } = read;
     this.error.set("");
     this.newName.set("");
+    this.added.set("");
     this.show(root, id, null);
+    if (!this.selected()) {
+      operation.finish();
+      ended();
+      return;
+    }
+    this.showDetails();
     try {
       const etag = await this.readRevision(root, id, operation.signal);
       if (!operation.current()) return;
@@ -254,13 +380,24 @@ export class Categories implements OnInit, OnDestroy {
       operation.fail(e);
       this.fail(e);
       this.stale.set(true);
+    } finally {
+      ended();
     }
   }
-  /** Read the tree again after a role changed, since that can change what the person may do. */
   async accessChanged(notice: string) {
     this.notices.show(notice);
-    const operation = this.coordinator.read();
-    if (!operation) return;
+    await this.readAgain();
+  }
+  /** A notice of what was done before does not stay beside a refusal. */
+  dropNotice() {
+    this.notices.cancel();
+    this.notice.set("");
+  }
+  /** Read the tree again when what it holds, or what the person may do, can have changed. */
+  async readAgain() {
+    const read = this.read();
+    if (!read) return;
+    const { operation, ended } = read;
     try {
       const root = await this.readTree(operation.signal);
       if (!operation.current()) return;
@@ -271,6 +408,8 @@ export class Categories implements OnInit, OnDestroy {
       operation.fail(e);
       this.stale.set(true);
       this.fail(e);
+    } finally {
+      ended();
     }
   }
 
@@ -281,6 +420,7 @@ export class Categories implements OnInit, OnDestroy {
     if (!next) {
       this.newRootName.set("");
       this.newRootDescription.set("");
+      returnFocus(null, () => this.host.nativeElement.querySelector(".new-root-toggle"), this.injector);
     }
   }
 
@@ -300,8 +440,10 @@ export class Categories implements OnInit, OnDestroy {
         this.newRootDescription.set("");
         this.newRootOpen.set(false);
       }
-      return record(data) && nonempty(data["@id"]) ? data["@id"] : this.selectedId();
-    }, this.i18n.t("Categories.Created", { name }));
+      const added = createdId(data);
+      // Details being edited stay open, and the tree shows the new category.
+      return { selected: added && !this.unsaved() ? added : this.selectedId(), added };
+    }, this.i18n.t("Categories.Created", { name }), { focusTree: true });
   }
 
   async save() {
@@ -317,10 +459,10 @@ export class Categories implements OnInit, OnDestroy {
           { "schema:name": name, "schema:description": description },
           this.revision(),
         );
-        return node["@id"];
+        return { selected: node["@id"] };
       },
       this.i18n.t("Categories.DetailsSaved"),
-      true,
+      { saved: true },
     );
   }
   async create() {
@@ -328,14 +470,14 @@ export class Categories implements OnInit, OnDestroy {
     const name = this.newName().trim();
     if (!parent || !this.canCreate() || !name) return;
     await this.write(async (operation) => {
-      await this.api.request<unknown>("/categories", "POST", {
+      const { data } = await this.api.request<unknown>("/categories", "POST", {
         "schema:name": name,
         "schema:description": "",
         parentCategoryId: parent["@id"],
       });
       if (operation.current()) this.newName.set("");
       // The parent stays selected, so that the next category beneath it can be added.
-      return parent["@id"];
+      return { selected: parent["@id"], added: createdId(data) };
     }, this.i18n.t("Categories.Created", { name }));
   }
   async remove() {
@@ -345,21 +487,48 @@ export class Categories implements OnInit, OnDestroy {
     if (!node || !root || !parent || !this.canDelete() || this.busy() || this.stale()) return;
     const decision = this.coordinator.checkpoint();
     const name = node["schema:name"];
+    if (node.children.length) {
+      this.dropNotice();
+      this.error.set(this.whyKept(name, node.children.length, 0));
+      this.showError();
+      return;
+    }
     if (
       !(await this.confirmation.confirm(
         this.i18n.t("Categories.ConfirmDelete", { name }),
         "field-attribute-value",
         "delete",
-      )) ||
-      !decision() ||
-      this.selected() !== node
+      ))
     )
       return;
+    await this.reading;
+    if (!decision() || this.selected() !== node) return;
     const nextSelected = parent["@id"] === root["@id"] ? "" : parent["@id"];
     await this.write(async () => {
-      await this.api.request<unknown>(this.path(node["@id"]), "DELETE", undefined, this.revision());
-      return nextSelected;
-    }, this.i18n.t("Categories.Deleted", { name }));
+      try {
+        await this.api.request<unknown>(this.path(node["@id"]), "DELETE", undefined, this.revision());
+      } catch (e) {
+        throw this.explained(e, name);
+      }
+      this.newName.set("");
+      return { selected: nextSelected };
+    }, this.i18n.t("Categories.Deleted", { name }), { focusTree: true });
+  }
+  /** What keeps a category from being deleted, and what to do about it. */
+  private whyKept(name: string, subcategories: number, artifacts: number) {
+    return [
+      subcategories && this.i18n.counted("Categories.HoldsSubcategories", subcategories, { name, count: subcategories }),
+      artifacts && this.i18n.counted("Categories.OnArtifacts", artifacts, { name, count: artifacts }),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  /** The server says how much a category it would not delete still holds. */
+  private explained(e: unknown, name: string) {
+    if (!(e instanceof HttpError) || e.code !== "categoryCanNotBeDeleted") return e;
+    const count = (key: string) => Number(e.parameters[key]) || 0;
+    const why = this.whyKept(name, count("childCategoryCount"), count("artifactCount"));
+    return why ? new HttpError(e.status, why, e.code) : e;
   }
   private revision() {
     if (!this.etag?.trim()) {
@@ -368,36 +537,91 @@ export class Categories implements OnInit, OnDestroy {
     }
     return this.etag;
   }
-  /** Make a change, then read the tree again and select the category the change names. */
-  private async write(change: (operation: Operation) => Promise<string>, notice: string, saved = false) {
+  /**
+   * Move focus to the tree from a control the change removed, and from Delete, which now deletes the
+   * category above. Focus the person has put elsewhere since stays there.
+   */
+  private focusTree() {
+    afterNextRender(
+      () =>
+        queueMicrotask(() => {
+          const active = document.activeElement;
+          if (!active || active === document.body || active.matches(":disabled, .delete"))
+            this.tree()?.stopItem()?.focus({ preventScroll: true });
+        }),
+      { injector: this.injector },
+    );
+  }
+  /** Clear the search when it would hide a category a change left to show, or left it finding nothing. */
+  private keepShown(root: CategoryNode, id: string) {
+    const search = searchCategories(root, this.query(), this.i18n.language);
+    if (!search) return;
+    const placed = findCategory(root, id);
+    if (placed ? !searchReaches(search, placed) : !search.matches.size) this.query.set("");
+  }
+  /**
+   * Make a change, then read the tree again and show what the change left. After a change that
+   * removes the control that made it, `focusTree` moves focus to the tree.
+   */
+  private async write(
+    change: (operation: Operation) => Promise<Outcome>,
+    notice: string,
+    { saved = false, focusTree = false } = {},
+  ) {
     if (this.busy() || this.stale()) return;
-    const operation = this.coordinator.write();
-    if (!operation) return;
-    const refocus = focusTakenFrom(this.host.nativeElement.querySelector<HTMLElement>(".details"), this.injector);
+    let refocus = focusTakenFrom(this.host.nativeElement.querySelector<HTMLElement>(".columns"), this.injector);
     this.busy.set(true);
     this.error.set("");
+    this.added.set("");
+    let ended = () => {};
+    this.changing = new Promise((resolve) => (ended = resolve));
+    const operation = await this.startWrite();
+    if (!operation) {
+      this.busy.set(false);
+      refocus();
+      ended();
+      return;
+    }
     let done = false;
+    let refused = false;
     try {
-      const id = await change(operation);
+      const { selected: id, added = "" } = await change(operation);
       if (!operation.current()) return;
       done = true;
-      this.notices.show(notice);
       const root = await this.readTree();
       const etag = await this.readRevision(root, id);
       if (!operation.current()) return;
+      const before = this.selectedId();
       this.show(root, id, etag, saved);
+      this.added.set(added);
+      this.keepShown(root, added || id);
+      this.notices.show(notice);
       operation.finish();
+      if (focusTree) refocus = () => this.focusTree();
+      if (id !== before) {
+        this.showDetails();
+        // A deleted category's address would lead nowhere, so another takes its place. A category
+        // picked during the change is selected next instead.
+        if (!this.router.currentNavigation()) void this.navigate(id, !added);
+      }
     } catch (e) {
       if (!operation.current()) return;
       operation.fail(e);
       // The change was made and what it left was not read, so nothing here is certain.
-      if (done) this.stale.set(true);
+      if (done) {
+        this.stale.set(true);
+        this.notices.show(notice);
+      } else this.dropNotice();
       this.fail(e);
+      refused = refusedByCategoryTree(e);
     } finally {
       if (operation.current()) {
         this.busy.set(false);
         refocus();
       }
+      ended();
     }
+    // What the tree already holds, and the page may not show yet, is why it was refused.
+    if (refused) await this.readAgain();
   }
 }

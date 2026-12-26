@@ -25,6 +25,7 @@ import { Icon } from "./icon";
 import { Grant, Permissions, Principal, principalName } from "./permissions-dialog";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { ServerLanguage } from "./server-text";
+import { StatusRegion } from "./status-region";
 import { UserSearch } from "./user-search";
 import { Tooltip } from "./tooltip";
 
@@ -36,11 +37,14 @@ const offeredRoles = ["classifier", "editor", "manager"];
 /** Every role, each allowing all that those before it do. */
 const roleOrder = ["viewer", ...offeredRoles];
 
+/** How long the roles are read before the page says so, which spares a quick answer the flicker. */
+export const slowReadDelay = 300;
+
 /** Who owns a category and who has a role on it. Each change is saved as it is made. */
 @Component({
   selector: "cedar-category-access",
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, GroupPicker, Icon, ServerLanguage, Tooltip, TranslatePipe],
+  imports: [FormsModule, GroupPicker, Icon, ServerLanguage, StatusRegion, Tooltip, TranslatePipe],
   templateUrl: "./category-access.html",
   styleUrl: "./category-access.scss",
 })
@@ -51,6 +55,10 @@ export class CategoryAccess {
   readonly groups = input.required<Principal[]>();
   /** A role or the owner changed, which may change what the person themselves may do. */
   readonly changed = output<string>();
+  /** The person asked for the roles again, as when theirs changed while they worked. */
+  readonly reread = output();
+  /** A change was refused. */
+  readonly refused = output();
   private readonly api = inject(Backend);
   private readonly i18n = inject(I18n);
   private readonly injector = inject(Injector);
@@ -62,6 +70,9 @@ export class CategoryAccess {
   /** The roles on each category above, with the nearest first. */
   private readonly aboveRoles = signal<{ from: string; permissions: Permissions }[]>([]);
   readonly busy = signal(false);
+  /** Whether the roles have been read for long enough to say so. */
+  readonly slow = signal(false);
+  private slowTimer?: ReturnType<typeof setTimeout>;
   readonly error = signal("");
   /** Why the last search for a user failed. */
   readonly searchError = signal("");
@@ -98,9 +109,14 @@ export class CategoryAccess {
       })),
     ];
   }
+  /** Names in the order the person's language gives them. */
+  private readonly order = computed(() => {
+    this.i18n.version();
+    return new Intl.Collator(this.i18n.locale(undefined), { numeric: true });
+  });
   readonly rows = computed(() => {
     this.i18n.version();
-    return this.grants().map((grant) => {
+    const rows = this.grants().map((grant) => {
       const name = this.principalName(grant.node);
       const roles = this.rolesFor(grant.node);
       return {
@@ -113,6 +129,7 @@ export class CategoryAccess {
         removeAria: this.i18n.t("Permissions.RemoveAccessFor", { name }),
       };
     });
+    return rows.sort((a, b) => this.order().compare(a.name, b.name));
   });
   /**
    * The roles that reach this category from those above it, where they are changed. The owner of a
@@ -135,7 +152,7 @@ export class CategoryAccess {
         rows.set(id, { id, name: this.principalName(node), isGroup: kind === "group", role, from });
       }
     }
-    return [...rows.values()];
+    return [...rows.values()].sort((a, b) => this.order().compare(a.name, b.name));
   });
   /** The owner and everyone who has a role, who are not offered again. */
   private readonly present = computed(() => {
@@ -145,16 +162,26 @@ export class CategoryAccess {
     return present;
   });
   readonly findUsers = computed(() => this.userSearch.excluding(this.present()));
+  /** Someone the picker leaves out because they have a role already, which it then says. */
+  readonly leftOut = computed(() => {
+    this.i18n.version();
+    const owner = this.permissions()?.owner;
+    const names = [...(owner ? [this.principalName(owner)] : []), ...this.rows().map((row) => row.name)];
+    return (text: string) => {
+      const matches = names.filter((name) => name.toLowerCase().includes(text.toLowerCase()));
+      if (matches.length > 1) return this.i18n.t("Categories.Access.AllHaveRole");
+      return matches[0] ? this.i18n.t("Categories.Access.HasRole", { name: matches[0] }) : "";
+    };
+  });
   readonly options = computed(() => {
     this.i18n.version();
-    const order = new Intl.Collator(this.i18n.locale(undefined));
     return this.groups()
       .filter((group) => !this.present().has(group["@id"]))
       .map((group) => ({
         id: group["@id"],
         label: this.i18n.t("Permissions.GroupSuffix", { name: this.principalName(group) }),
       }))
-      .sort((a, b) => order.compare(a.label, b.label));
+      .sort((a, b) => this.order().compare(a.label, b.label));
   });
   /** The user or group chosen in the picker, unless they have come to have a role. */
   readonly person = computed((): (Principal & { kind: "user" | "group" }) | undefined => {
@@ -171,7 +198,10 @@ export class CategoryAccess {
   }
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.coordinator.dispose());
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.slowTimer);
+      this.coordinator.dispose();
+    });
     const id = computed(() => this.category()["@id"]);
     effect(() => {
       id();
@@ -219,6 +249,9 @@ export class CategoryAccess {
     this.busy.set(true);
     this.error.set("");
     this.searchError.set("");
+    clearTimeout(this.slowTimer);
+    this.slow.set(false);
+    this.slowTimer = setTimeout(() => this.slow.set(this.busy() && !this.permissions()), slowReadDelay);
     try {
       const read = (category: CategoryNode) =>
         this.api.request<unknown>(this.pathOf(category), "GET", undefined, undefined, operation.signal);
@@ -241,8 +274,19 @@ export class CategoryAccess {
       this.permissions.set(null);
       this.fail(e);
     } finally {
-      if (operation.current()) this.busy.set(false);
+      if (operation.current()) {
+        clearTimeout(this.slowTimer);
+        this.slow.set(false);
+        this.busy.set(false);
+      }
     }
+  }
+  /** Read the roles again when asked to. What the person may do here can have changed with them. */
+  async reload() {
+    const refocus = focusTakenFrom(this.host.nativeElement, this.injector);
+    this.reread.emit();
+    await this.load();
+    refocus();
   }
   async add() {
     const person = this.person();
@@ -322,6 +366,7 @@ export class CategoryAccess {
       if (operation.current()) {
         operation.fail(e);
         this.fail(e);
+        this.refused.emit();
       }
       return false;
     } finally {

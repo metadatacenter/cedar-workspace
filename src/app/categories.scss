@@ -112,11 +112,30 @@ p {
   font-weight: var(--cedar-font-weight-medium);
 }
 .readonly-value {
+  white-space: pre-line;
   color: var(--cedar-text-primary);
   overflow-wrap: anywhere;
 }
 cedar-category-tree {
   margin-top: var(--cedar-space-2);
+}
+// A tree longer than the window scrolls by itself, so the details stay beside the category picked.
+@media (min-width: 769px) {
+  .finder {
+    position: sticky;
+    top: var(--cedar-space-3);
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 2 * var(--cedar-space-3));
+  }
+  // The list clips what lies outside it, so it leaves room for the focus ring around a row.
+  cedar-category-tree {
+    --ring-room: calc(var(--cedar-focus-ring-width) + var(--cedar-focus-ring-offset));
+    min-height: 0;
+    margin: calc(var(--cedar-space-2) - var(--ring-room)) calc(-1 * var(--ring-room)) 0;
+    padding: var(--ring-room);
+    overflow-y: auto;
+  }
 }
 label {
   @include patterns.field-label($size: body);
@@ -136,8 +155,12 @@ textarea {
     color: var(--cedar-text-muted);
   }
 }
+// As the description in Workspace's Details does, it grows with its text to eight lines.
 textarea {
   resize: none;
+  field-sizing: content;
+  min-height: calc(2lh + 2 * var(--cedar-space-1) + 2px);
+  max-height: calc(8lh + 2 * var(--cedar-space-1) + 2px);
 }
 .category-details {
   display: grid;

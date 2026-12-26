@@ -1,4 +1,5 @@
 import { JsonSourcePolicy, parseJson } from "./json-policy";
+import { forgetListing } from "./listing-return";
 import { record } from "./access-validation";
 import { resourcePathId } from "./resource-address";
 import type { UserProfile } from "./account-types";
@@ -42,6 +43,8 @@ export class HttpError extends Error {
     readonly objects: Readonly<Record<string, unknown>> = {},
     /** The server's finer error reason key (e.g. definitionWritesDisabled, valueConstraintBinding). */
     readonly reason?: string,
+    /** The values the refusal is about, such as how many subcategories keep a category. */
+    readonly parameters: Readonly<Record<string, unknown>> = {},
   ) {
     super(message);
   }
@@ -162,6 +165,7 @@ export class Backend {
    */
   async logout() {
     this.visit.abort();
+    forgetListing();
     addEventListener("pageshow", this.restored);
     if (this.profile) this.profile.apiKeys = undefined;
     try {
@@ -277,12 +281,14 @@ export class Backend {
         let reason: string | undefined;
         let validationReport: unknown;
         let objects: Record<string, unknown> = {};
+        let parameters: Record<string, unknown> = {};
         try {
           const data = await response.json();
           message = data.message || data.error || "";
           if (typeof data.errorKey === "string") code = data.errorKey;
           if (typeof data.errorReasonKey === "string") reason = data.errorReasonKey;
           if (record(data.objects)) objects = data.objects;
+          if (record(data.parameters)) parameters = data.parameters;
           validationReport =
             data.objects?.validationReport ?? data.validationReport;
         } catch {}
@@ -310,6 +316,7 @@ export class Backend {
           false,
           objects,
           reason,
+          parameters,
         );
       }
       return response;

@@ -1,12 +1,16 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
   Input,
   Output,
   EventEmitter,
   OnChanges,
   SimpleChanges,
   OnDestroy,
+  afterNextRender,
+  effect,
   inject,
   signal,
   viewChild,
@@ -37,7 +41,7 @@ export const searchDelay = 200;
     <cedar-status
       [text]="
         open && query.trim() && !matches.length && lookup() === 'settled'
-          ? ('GroupPicker.NoMatches' | translate)
+          ? nothingOffered || ('GroupPicker.NoMatches' | translate)
           : ''
       "
     />
@@ -70,6 +74,7 @@ export const searchDelay = 200;
     />
     @if (open && matches.length) {
       <div
+        #popup
         class="options"
         role="listbox"
         [attr.aria-label]="label"
@@ -93,7 +98,7 @@ export const searchDelay = 200;
         }
       </div>
     } @else if (open && query.trim() && lookup() === 'settled') {
-      <p>{{ "GroupPicker.NoMatches" | translate }}</p>
+      <p #popup class="options">{{ nothingOffered || ("GroupPicker.NoMatches" | translate) }}</p>
     }
   `,
   styleUrl: "./group-picker.scss",
@@ -127,6 +132,12 @@ export const searchDelay = 200;
         border: 1px solid var(--cedar-border-rule);
         border-radius: var(--cedar-radius);
         box-shadow: var(--cedar-shadow-overlay);
+        scroll-margin-block-end: var(--cedar-space-2);
+      }
+      p.options {
+        margin: 0;
+        padding: var(--cedar-space-2) var(--cedar-space-3);
+        color: var(--cedar-text-muted);
       }
       button {
         display: block;
@@ -157,6 +168,8 @@ export class GroupPicker implements OnChanges, OnDestroy {
   @Input() options: PickerOption[] = [];
   /** Finds more options as the person types, for a list too long to be given whole in `options`. */
   @Input() find?: FindOptions;
+  /** Says why someone the text matches is not offered, or nothing when nobody is left out. */
+  @Input() leftOut?: (text: string) => string;
   @Input() value = "";
   @Input() clearOnPick = false;
   @Input() disabled = false;
@@ -166,6 +179,8 @@ export class GroupPicker implements OnChanges, OnDestroy {
   @Output() failed = new EventEmitter<string>();
   query = "";
   private readonly inputModel = viewChild(NgModel);
+  /** The options, or what is said in their place. */
+  private readonly popup = viewChild<ElementRef<HTMLElement>>("popup");
   open = false;
   active = 0;
   private readonly i18n = inject(I18n);
@@ -185,6 +200,15 @@ export class GroupPicker implements OnChanges, OnDestroy {
     found: PickerOption[];
     result: PickerOption[];
   };
+  constructor() {
+    // A field near the bottom of the window would otherwise open its options below it.
+    const injector = inject(Injector);
+    effect(() => {
+      const popup = this.popup()?.nativeElement;
+      this.found();
+      if (popup) afterNextRender(() => popup.scrollIntoView({ block: "nearest" }), { injector });
+    });
+  }
   ngOnChanges(changes: SimpleChanges) {
     if (changes["value"] && !this.value && !this.open) {
       this.query = "";
@@ -206,6 +230,9 @@ export class GroupPicker implements OnChanges, OnDestroy {
   }
   ngOnDestroy() {
     this.cancel();
+  }
+  get nothingOffered() {
+    return this.leftOut?.(this.query.trim()) ?? "";
   }
   get matches() {
     const found = this.found();

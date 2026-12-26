@@ -1,10 +1,11 @@
 import { TestBed } from "@angular/core/testing";
+import { Router, provideRouter } from "@angular/router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defined } from "../testing/defined";
 import { host as rendered } from "../testing/host";
 import { Backend, HttpError } from "./backend.service";
 import { Categories } from "./categories";
-import { CategoryAccess } from "./category-access";
+import { CategoryAccess, slowReadDelay } from "./category-access";
 import { CategoryNode, findCategory } from "./category";
 import { Confirmation } from "./confirmation";
 import { Permissions } from "./permissions-dialog";
@@ -53,7 +54,7 @@ function server(root = tree()) {
 type Server = ReturnType<typeof server>;
 const provide = ({ request }: Server) => {
   TestBed.configureTestingModule({
-    providers: [{
+    providers: [provideRouter([{ path: "**", children: [] }]), {
       provide: Backend,
       useValue: {
         request,
@@ -163,7 +164,7 @@ describe("the categories page", () => {
   it.each([["save", "categoryAlreadyPresent"], ["remove", "categoryCanNotBeDeleted"]] as const)(
     "stays usable when the tree rules out a %s",
     async (action, code) => {
-      const { host, state } = await page();
+      const { host, state } = await page(undefined, "assay");
       host.name.set("Archive");
       state.answer = (_path, method) => {
         if (method !== "GET") throw new HttpError(409, "Refused", code);
@@ -187,6 +188,144 @@ describe("the categories page", () => {
     await host.remove();
     expect(sent()[0]).toEqual(["/categories/assay", "DELETE", undefined, '"1"']);
     expect(host.selectedId()).toBe("biology");
+  });
+
+  it("says at once why a category that holds others is kept, and asks nothing", async () => {
+    const { host, sent, confirm } = await page();
+    await host.remove();
+    expect(host.error()).toBe("“Biology” has a subcategory. Delete the subcategory first.");
+    expect([host.stale(), confirm.mock.calls.length, sent()]).toEqual([false, 0, []]);
+  });
+
+  it("says how much the server found in a category it would not delete, and shows it", async () => {
+    const { host, state } = await page(undefined, "assay");
+    host.notice.set("Category saved.");
+    state.answer = (_path, method) => {
+      if (method !== "DELETE") return undefined;
+      defined(findCategory(state.root, "assay")).node.children.push(node("rna", "RNA", manager), node("dna", "DNA", manager));
+      throw new HttpError(409, "Refused", "categoryCanNotBeDeleted", undefined, false, {}, undefined, {
+        childCategoryCount: 2, artifactCount: 1,
+      });
+    };
+    await host.remove();
+    expect(host.error()).toBe(
+      "“Assay” has 2 subcategories. Delete the subcategories first. “Assay” is attached to an artifact. " +
+        "Remove it from that artifact first, through the REST API.",
+    );
+    expect([host.stale(), host.notice()]).toEqual([false, ""]);
+    expect(defined(host.selected()).children).toHaveLength(2);
+  });
+
+  it("asks before anything typed is lost, and only then", async () => {
+    const { host, confirm } = await page();
+    expect(await host.mayLeave(false)).toBe(true);
+    host.description.set("Half an hour of work");
+    confirm.mockResolvedValueOnce(false);
+    expect(await host.mayLeave(false)).toBe(false);
+    host.description.set("");
+    host.newName.set("Genomics");
+    expect(await host.mayLeave(false)).toBe(true);
+    expect(confirm.mock.calls.map(([message]) => message)).toEqual([
+      "Discard unsaved changes?", "Discard unsaved changes?",
+    ]);
+  });
+
+  it("asks about an unfinished root only when the page is left", async () => {
+    const { host, confirm } = await page(server(node("root", "CEDAR", ["createChildCategory"], tree().children)), "");
+    host.toggleNewRoot();
+    host.newRootName.set("CDE");
+    expect(await host.mayLeave(false)).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    await host.mayLeave(true);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a change end before another category is selected", async () => {
+    const { host, state } = await page();
+    let answer = () => {};
+    state.answer = (_path, method) =>
+      method === "PATCH"
+        ? new Promise((resolve) => {
+            answer = () => {
+              defined(findCategory(state.root, "biology")).node["schema:name"] = "Life";
+              resolve({});
+            };
+          })
+        : undefined;
+    host.name.set("Life");
+    const saving = host.save();
+    let left = false;
+    const leaving = host.mayLeave(false).then((may) => (left = may));
+    await Promise.resolve();
+    expect(left).toBe(false);
+    answer();
+    await Promise.all([saving, leaving]);
+    expect([left, host.name(), host.dirty()]).toEqual([true, "Life", false]);
+  });
+
+  it("makes a change asked for while the category's revision is still being read", async () => {
+    const { host, state, sent } = await page();
+    let answer = () => {};
+    state.answer = (path) =>
+      path === "/categories/assay" ? new Promise((resolve) => (answer = () => resolve({ "@id": "assay", "schema:name": "Assay" }))) : undefined;
+    const selecting = host.select("assay");
+    host.newName.set("Blot");
+    const adding = host.create();
+    await Promise.resolve();
+    expect([host.busy(), sent().length]).toEqual([true, 0]);
+    state.etag = '"2"';
+    answer();
+    await selecting;
+    state.answer = undefined;
+    await adding;
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0]).toEqual(["/categories", "POST", expect.objectContaining({ parentCategoryId: "assay", "schema:name": "Blot" })]);
+    expect([host.busy(), host.newName(), host.error()]).toEqual([false, "", ""]);
+  });
+
+  it("makes no change when the read before it failed", async () => {
+    const { host, state, sent } = await page();
+    let fail = () => {};
+    state.answer = (path) =>
+      path === "/categories/assay" ? new Promise((_resolve, reject) => (fail = () => reject(new HttpError(500, "Down")))) : undefined;
+    const selecting = host.select("assay");
+    host.newName.set("Blot");
+    const adding = host.create();
+    fail();
+    await Promise.all([selecting, adding]);
+    expect([sent().length, host.busy(), host.stale(), host.newName(), host.error()]).toEqual([0, false, true, "Blot", "Down"]);
+  });
+
+  it("opens on the category its address names, and says when the tree does not hold it", async () => {
+    const { host } = await page(undefined, "");
+    const router = TestBed.inject(Router);
+    host.selectedId.set("assay");
+    await host.reload();
+    expect([host.selected()?.["schema:name"], host.missing()]).toEqual(["Assay", false]);
+    await host.select("gone");
+    expect([host.selected(), host.missing(), host.error()]).toEqual([undefined, true, ""]);
+    host.pick("biology");
+    await vi.waitFor(() => expect(router.url).toBe("/?categoryId=biology"));
+  });
+
+  it("clears a search that would hide what a change left to show", async () => {
+    const { host, state } = await page();
+    const adding = (id: string, name: string) => {
+      state.answer = (_path, method) => {
+        if (method !== "POST") return undefined;
+        defined(findCategory(state.root, "biology")).node.children.push(node(id, name, manager));
+        return { "@id": id };
+      };
+      host.newName.set(name);
+      return host.create();
+    };
+    // Biology matches, so what it holds can be reached.
+    host.query.set("biol");
+    await adding("genomics", "Genomics");
+    expect([host.query(), host.added()]).toEqual(["biol", "genomics"]);
+    host.query.set("assay");
+    await adding("imaging", "Imaging");
+    expect([host.query(), host.added()]).toEqual(["", "imaging"]);
   });
 
   it("asks for a reload when a change was made and its result could not be read", async () => {
@@ -338,6 +477,68 @@ describe("a category's people and groups", () => {
     expect(host.options().map((o) => o.id)).toEqual(["team"]);
     expect(await search(host, "n")).toEqual([]);
     expect(await search(host, "b")).toEqual([{ id: "bob", label: "Bob" }]);
+  });
+
+  it("lists people and groups by name", async () => {
+    const from = server();
+    from.state.permissions = {
+      owner: { "@id": "ann" },
+      userPermissions: [
+        { user: { "@id": "u2", firstName: "Zoe" }, role: "editor" },
+        { user: { "@id": "u1", firstName: "Bob" }, role: "manager" },
+      ],
+      groupPermissions: [{ group: { "@id": "team", "schema:name": "Team" }, role: "classifier" }],
+    } as Permissions;
+    const { host } = await access(from);
+    expect(host.rows().map((row) => row.name)).toEqual(["Bob", "Team", "Zoe"]);
+  });
+
+  it("says why someone who has a role already is not offered", async () => {
+    const from = server();
+    from.state.permissions = {
+      owner: { "@id": "ann", firstName: "Ann" },
+      userPermissions: [
+        { user: { "@id": "bob", firstName: "Bob" }, role: "editor" },
+        { user: { "@id": "bobby", firstName: "Bobby" }, role: "editor" },
+      ],
+      groupPermissions: [],
+    } as Permissions;
+    const { host } = await access(from);
+    expect(host.leftOut()("ann")).toBe("Ann already has a role here.");
+    expect(host.leftOut()("BOB")).toBe("All matches already have a role here.");
+    expect(host.leftOut()("Zoe")).toBe("");
+  });
+
+  it("says the roles are being read only when that takes a while", async () => {
+    vi.useFakeTimers();
+    try {
+      const from = server();
+      let answer = () => {};
+      from.state.answer = (path) =>
+        path.endsWith("/permissions") ? new Promise((resolve) => (answer = () => resolve(from.state.permissions))) : undefined;
+      provide(from);
+      const fixture = TestBed.createComponent(CategoryAccess);
+      fixture.componentRef.setInput("category", node("biology", "Biology", manager));
+      fixture.componentRef.setInput("groups", [team]);
+      fixture.detectChanges();
+      const host = fixture.componentInstance;
+      expect(host.slow()).toBe(false);
+      await vi.advanceTimersByTimeAsync(slowReadDelay);
+      expect(host.slow()).toBe(true);
+      answer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect([host.slow(), host.busy()]).toEqual([false, false]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks for the person's own rights again along with the roles", async () => {
+    const { host } = await access();
+    const asked = vi.fn();
+    host.reread.subscribe(asked);
+    await host.reload();
+    expect(asked).toHaveBeenCalledTimes(1);
   });
 
   it("shows why a search for a user failed", async () => {
