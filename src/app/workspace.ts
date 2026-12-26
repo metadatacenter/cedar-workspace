@@ -36,6 +36,7 @@ import {
   sortPreferences,
 } from "./listing-preferences";
 import { ArtifactPreview } from "./artifact-preview";
+import { DownloadDialog } from "./download-dialog";
 import { Toast } from "./toast";
 import {
   ReturnAffix,
@@ -161,6 +162,7 @@ class ReportOrder {
     ExplorerRows,
     Tooltip,
     ArtifactPreview,
+    DownloadDialog,
     CdkDropList,
     ExplorerSelection,
     Toast,

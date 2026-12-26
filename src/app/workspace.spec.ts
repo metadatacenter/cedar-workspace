@@ -656,6 +656,7 @@ describe("Angular Workspace", () => {
       "open",
       "permissions",
       "copy",
+      "download",
       "move",
       "rename",
       "publish",
@@ -715,7 +716,7 @@ describe("Angular Workspace", () => {
           ...(resourceType === "template" ? ["Populate"] : []),
           "Open",
           "Permissions",
-          ...(resourceType !== "folder" ? ["Copy"] : []),
+          ...(resourceType !== "folder" ? ["Copy", "Download"] : []),
           "Move",
           "Rename",
           ...(["folder", "instance"].includes(resourceType)
@@ -732,7 +733,10 @@ describe("Angular Workspace", () => {
             `${name} item`,
           ).disabled;
         expect(disabled("Permissions")).toBe(false);
-        if (resourceType !== "folder") expect(disabled("Copy")).toBe(!editable);
+        if (resourceType !== "folder") {
+          expect(disabled("Copy")).toBe(!editable);
+          expect(disabled("Download")).toBe(false);
+        }
         if (resourceType === "template")
           expect(disabled("Populate")).toBe(!editable);
         expect(disabled("Delete")).toBe(!editable);

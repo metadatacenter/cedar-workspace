@@ -312,11 +312,23 @@
     "Unsaved": "Próbálja ki — semmit sem mentünk. A mód elhagyásakor a beírt adatok elvesznek.",
     "Unavailable": "Az előnézet nem tölthető be. Zárja be, és próbálja újra."
   },
+  "Download": {
+    "Title": "Letöltés",
+    "Format": "Fájlformátum",
+    "Preparing": "A fájl előkészítése",
+    "Yaml": "YAML",
+    "CompactYaml": "Tömör YAML",
+    "JsonSchema": "JSON Séma",
+    "Json": "JSON",
+    "JsonLd": "JSON-LD",
+    "NQuads": "N-Quads"
+  },
   "ResourceActions": {
     "Populate": "Kitöltés",
     "Open": "Megnyitás",
     "Permissions": "Jogosultságok",
     "Copy": "Másolás",
+    "Download": "Letöltés",
     "Move": "Áthelyezés",
     "Rename": "Átnevezés",
     "Publish": "Közzététel",

@@ -431,6 +431,7 @@ describe("Value constraint Workspace display support", () => {
       "open",
       "permissions",
       "copy",
+      "download",
       "move",
       "rename",
       "publish",

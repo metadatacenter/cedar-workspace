@@ -34,7 +34,7 @@ describe("Resource actions", () => {
     (capability, action) => {
       const ids = enabled(resource("template", [capability]));
       expect(ids).toEqual(
-        capability === "readResource" ? ["open", "permissions"] : [action],
+        capability === "readResource" ? ["open", "permissions", "download"] : [action],
       );
     },
   );

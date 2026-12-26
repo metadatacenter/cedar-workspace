@@ -39,6 +39,10 @@ const identical = new Set([
   "Account.Profile.Uuid",
   "Account.Profile.Id",
   "VersionDiff.Iri",
+  "Download.Yaml",
+  "Download.Json",
+  "Download.JsonLd",
+  "Download.NQuads",
 ]);
 
 describe("the translation files", () => {

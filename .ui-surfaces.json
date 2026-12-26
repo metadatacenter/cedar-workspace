@@ -851,6 +851,23 @@
       "test": "browser/tests/surfaces.spec.mjs"
     },
     {
+      "id": "workspace.download",
+      "name": "Download",
+      "section": "Resource Dialogs",
+      "parent": "workspace.artifact-menu",
+      "contract": "dialog",
+      "scenario": "download",
+      "selector": "cedar-download-dialog dialog",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/download-dialog.ts",
+          "anchor": "aria-labelledby=\"download-title\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.mjs"
+    },
+    {
       "id": "workspace.compare-versions",
       "name": "Compare Versions",
       "section": "Resource Dialogs",

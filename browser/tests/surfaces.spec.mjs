@@ -125,6 +125,7 @@ scenarios["logout-page"] = async (page) => {
 for (const [key, label] of Object.entries({
   rename: "Rename",
   copy: "Copy",
+  download: "Download",
   move: "Move",
   publish: "Publish",
   draft: "Create Draft",
@@ -431,7 +432,7 @@ async function checkDialogSpacing(dialog) {
 }
 
 const stackedDialogs = new Set([
-  'new-folder', 'rename', 'copy', 'move', 'publish', 'draft', 'delete', 'make-open', 'compare-versions',
+  'new-folder', 'rename', 'copy', 'move', 'publish', 'draft', 'delete', 'make-open', 'download', 'compare-versions',
   'selection-delete-simple', 'selection-delete', 'confirmation', 'recursive-delete-owner', 'recursive-delete-confirmation',
   'recursive-delete-permissions', 'recursive-delete-references',
   'delete-group', 'group-administrator', 'transfer-ownership', 'delete-api-key', 'discard-metadata',

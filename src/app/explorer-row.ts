@@ -61,6 +61,11 @@ export function actions(r: Resource, i18n: Pick<I18n, "t">): Action[] {
       enabled: r.resourceType !== "folder" && cap("copyFromResource"),
     },
     {
+      id: "download",
+      label: label("ResourceActions.Download"),
+      enabled: r.resourceType !== "folder" && cap("readResource"),
+    },
+    {
       id: "move",
       label: label("ResourceActions.Move"),
       enabled: cap("moveResource"),
@@ -110,6 +115,7 @@ export function actions(r: Resource, i18n: Pick<I18n, "t">): Action[] {
       case "populate":
         return r.resourceType === "template";
       case "copy":
+      case "download":
         return r.resourceType !== "folder";
       case "publish":
       case "draft":

@@ -694,9 +694,10 @@ test("Tab leaves an open resource menu for the control after the listing, and Sh
   await trigger.focus();
   await page.keyboard.press("Enter");
   await expect.poll(() => focusedControl(page)).toBe('button "Open"');
-  expect(await tabSequence(page, 6)).toEqual([
+  expect(await tabSequence(page, 7)).toEqual([
     'button "Permissions"',
     'button "Copy"',
+    'button "Download"',
     'button "Move"',
     'button "Rename"',
     'button "Delete"',

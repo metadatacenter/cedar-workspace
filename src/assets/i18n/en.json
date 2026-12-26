@@ -312,11 +312,23 @@
     "Unsaved": "Try it out — nothing is saved. Leaving this mode discards your entries.",
     "Unavailable": "This preview could not be loaded. Close it and try again."
   },
+  "Download": {
+    "Title": "Download",
+    "Format": "File format",
+    "Preparing": "Preparing the file",
+    "Yaml": "YAML",
+    "CompactYaml": "Compact YAML",
+    "JsonSchema": "JSON Schema",
+    "Json": "JSON",
+    "JsonLd": "JSON-LD",
+    "NQuads": "N-Quads"
+  },
   "ResourceActions": {
     "Populate": "Populate",
     "Open": "Open",
     "Permissions": "Permissions",
     "Copy": "Copy",
+    "Download": "Download",
     "Move": "Move",
     "Rename": "Rename",
     "Publish": "Publish",

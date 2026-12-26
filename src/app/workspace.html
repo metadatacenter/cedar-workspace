@@ -863,6 +863,11 @@
   [resource]="d.resource"
   (closed)="permissionsClosed($event)"
 />
+} @else if(d.action === 'download' && d.resource) {
+<cedar-download-dialog
+  [resource]="d.resource"
+  (closed)="dialog.set(null)"
+/>
 } @else if(d.action === 'compare-versions' && d.resource) {
 <cedar-version-diff-dialog
   [resource]="d.resource"
