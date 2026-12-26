@@ -1,4 +1,5 @@
 @use "@org.metadatacenter/cedar-design-tokens/spacing";
+@use "@org.metadatacenter/cedar-design-tokens/tokens";
 
 :host {
   display: block;
@@ -11,6 +12,10 @@
   padding: var(--cedar-space-1) var(--cedar-space-2);
   border-radius: var(--cedar-radius);
   cursor: pointer;
+}
+// Drawn inside the row, since a list that scrolls clips what lies outside it.
+[role="treeitem"]:focus-visible {
+  outline-offset: -(tokens.$focus-ring-offset);
 }
 [role="treeitem"].is-root-entry .name {
   font-weight: var(--cedar-font-weight-medium);
