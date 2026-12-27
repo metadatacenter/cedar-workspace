@@ -420,3 +420,36 @@ test("in a phone's list the mark follows the last word, and a row grows only whe
     expect(after.some((at) => at.starts)).toBe(true);
   }
 });
+
+test("the highlight of a mark leaves the line of the name above it whole", async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await open(page, "list", { items: items.map((each) => ({ ...each, isShared: true })) });
+  const line = await rowOf(page, "soil").evaluate((row) => {
+    const [first, ...more] = row.querySelector("[id^=resource-name-]").getClientRects(),
+      button = row.querySelector(".explorer-shared").getBoundingClientRect();
+    return { lines: more.length + 1, reaches: button.top < first.bottom, clip: { x: first.x, y: first.y, width: first.width, height: first.height } };
+  });
+  expect(line).toMatchObject({ lines: 2, reaches: true });
+  const ink = async () => {
+    const png = (await page.screenshot({ clip: line.clip })).toString("base64");
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }),
+        context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
+      let dark = 0;
+      for (let at = 0; at < pixels.length; at += 4) if (pixels[at] + pixels[at + 1] + pixels[at + 2] < 300) dark++;
+      return dark;
+    }, png);
+  };
+  await page.mouse.move(0, 0);
+  const before = await ink();
+  await mark(page, "Soil Sample Form").click();
+  await expect(popup(page).locator("li")).toHaveCount(3);
+  await page.mouse.move(0, 0);
+  expect(before).toBeGreaterThan(50);
+  expect(await ink()).toBeGreaterThanOrEqual(before);
+});

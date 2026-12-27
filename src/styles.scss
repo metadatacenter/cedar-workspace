@@ -930,6 +930,10 @@ th:nth-child(2) {
         height: 1lh;
         vertical-align: bottom;
       }
+      // The button reaches into the line above, so its highlight tints the letters there and never covers them.
+      .explorer-shared {
+        mix-blend-mode: multiply;
+      }
     }
   }
   .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table > * > tr > :nth-child(3) {
