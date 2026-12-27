@@ -24,7 +24,7 @@
     </div>
     } @if(notice()) {
     <!-- The status region beside it says each outcome, so the toast only shows it. -->
-    <cedar-toast [message]="notice()" [live]="false" [clearsControls]="true" />
+    <cedar-toast [message]="notice()" [live]="false" clearsControls="top" />
     }
     <span class="sr-only groups-announcement" role="status" aria-live="polite" aria-atomic="true">{{ announcement() }}</span>
     <cedar-status [text]="loading() || selecting() ? ('Common.Loading' | translate) : saving() ? ('Common.Saving' | translate) : ''" />

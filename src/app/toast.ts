@@ -58,11 +58,12 @@ export class Toast {
   /** Whether a status region elsewhere says the current message, so that the toast only shows it. */
   readonly saidElsewhere = input(false);
   /**
-   * Whether the toast keeps off the page's controls, for a page that has them down to the bottom of
-   * the window. It then shows at the top, or at the bottom when only there it would cover none. In a
-   * window too small for either, it shows where it covers the least of them.
+   * The end of the window the toast shows at while it covers no control there, for a page or dialog
+   * whose controls reach the end of the window. It otherwise shows at the other end, or, in a window
+   * too small for either, where it covers the least of them. Without a value, it stays at the bottom
+   * whatever it covers.
    */
-  readonly clearsControls = input(false);
+  readonly clearsControls = input<"top" | "bottom">();
   readonly visible = signal(false);
   private readonly toast = viewChild<ElementRef<HTMLElement>>("toast");
   private timer?: ReturnType<typeof setTimeout>;
@@ -73,33 +74,44 @@ export class Toast {
       onCleanup(() => this.pause());
     });
     const injector = inject(Injector);
-    effect(() => {
+    effect((onCleanup) => {
       const toast = this.toast()?.nativeElement;
       this.message();
-      if (toast && this.clearsControls()) afterNextRender(() => this.place(toast), { injector });
+      if (!toast || !this.clearsControls()) return;
+      afterNextRender(() => this.place(toast), { injector });
+      // A dialog that grows or shrinks under the toast moves its controls.
+      const dialog = toast.closest("dialog");
+      if (!dialog || typeof ResizeObserver === "undefined") return;
+      const resizes = new ResizeObserver(() => this.place(toast));
+      resizes.observe(dialog);
+      onCleanup(() => resizes.disconnect());
     });
   }
   private place(toast: HTMLElement) {
     toast.removeAttribute("style");
-    const controls = controlBoxes((control) => toast.contains(control));
+    // The page behind a dialog cannot be used, so only the dialog's own controls count.
+    const controls = controlBoxes(toast.closest("dialog") ?? document, (control) => toast.contains(control));
     const at = (atTop: boolean) => {
       toast.classList.toggle("at-top", atTop);
       return toast.getBoundingClientRect();
     };
-    const bottom = at(false);
-    const top = at(true);
-    if (!covered(top, controls)) return;
-    if (!covered(bottom, controls)) {
-      toast.classList.remove("at-top");
+    const atTop = this.clearsControls() === "top";
+    const other = at(!atTop);
+    const first = at(atTop);
+    if (!covered(first, controls)) return;
+    if (!covered(other, controls)) {
+      toast.classList.toggle("at-top", !atTop);
       return;
     }
-    let least = covered(top, controls);
+    let least = covered(first, controls);
     let best: { left: number; top: number } | undefined;
-    // From the top down, first along the end of the window and then along its start.
-    for (const left of [top.left, innerWidth - top.right])
-      for (let y = top.top; y <= bottom.top && least > 0; y += 4) {
+    // From the one end to the other, first along the end of the line and then along its start.
+    const distance = Math.abs(other.top - first.top);
+    for (const left of [first.left, innerWidth - first.right])
+      for (let moved = 0; moved <= distance && least > 0; moved += 4) {
+        const y = atTop ? first.top + moved : first.top - moved;
         const area = covered(
-          { left, right: left + top.width, top: y, bottom: y + top.height },
+          { left, right: left + first.width, top: y, bottom: y + first.height },
           controls,
         );
         if (area < least) {

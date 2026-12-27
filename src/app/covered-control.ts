@@ -2,15 +2,38 @@ const controls = "a[href], button, input, select, textarea, [role=treeitem], [ta
 
 export type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
 
-/** Where the controls in the window are, other than those `ignored` leaves out. */
-export function controlBoxes(ignored: (control: HTMLElement) => boolean): Box[] {
-  return [...document.querySelectorAll<HTMLElement>(controls)]
+/** The part of the window `element` can show its content in, which the areas that scroll around it limit. */
+function shownIn(element: Element | null, known: Map<Element, Box>): Box {
+  // The page itself scrolls the window, so its own box limits nothing.
+  if (!element || element === document.body) return { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  const before = known.get(element);
+  if (before) return before;
+  let area = shownIn(element.parentElement, known);
+  if (/auto|scroll|hidden|clip/.test(getComputedStyle(element).overflowY))
+    area = common(area, element.getBoundingClientRect());
+  known.set(element, area);
+  return area;
+}
+const common = (a: Box, b: Box): Box => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+});
+
+/**
+ * Where the controls of `within` show in the window, other than those `ignored` leaves out. One that
+ * is scrolled out of sight shows nowhere.
+ */
+export function controlBoxes(within: ParentNode, ignored: (control: HTMLElement) => boolean): Box[] {
+  const areas = new Map<Element, Box>();
+  return [...within.querySelectorAll<HTMLElement>(controls)]
     .filter((control) => !ignored(control))
-    .map((control) => ({ control, box: control.getBoundingClientRect() }))
-    .filter(
-      ({ control, box }) =>
-        box.width > 0 && box.bottom > 0 && box.top < innerHeight && control.checkVisibility(),
-    )
+    .map((control) => ({
+      control,
+      box: common(shownIn(control.parentElement, areas), control.getBoundingClientRect()),
+    }))
+    .filter(({ control, box }) => box.right > box.left && box.bottom > box.top && control.checkVisibility())
     .map(({ box }) => box);
 }
 

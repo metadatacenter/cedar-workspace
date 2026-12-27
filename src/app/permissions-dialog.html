@@ -45,7 +45,7 @@
     </div>
     }
     <!-- The toast and the status region stay in the dialog while empty, so that a screen reader announces each message that arrives in them. -->
-    <cedar-toast [message]="notice()" />
+    <cedar-toast [message]="notice()" clearsControls="bottom" />
     <cedar-status
       [text]="busy() ? ((permissions() ? 'Permissions.Saving' : 'Common.Loading') | translate) : ''"
     />

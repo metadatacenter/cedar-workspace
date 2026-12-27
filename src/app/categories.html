@@ -18,7 +18,7 @@
       }
     </div>
     }
-    <cedar-toast [message]="notice()" [clearsControls]="true" />
+    <cedar-toast [message]="notice()" clearsControls="top" />
     <cedar-status [text]="loading() ? ('Common.Loading' | translate) : ''" />
     @if(loading() && !root()){
     <p>{{'Common.Loading' | translate}}</p>

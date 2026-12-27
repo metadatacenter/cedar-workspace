@@ -218,6 +218,64 @@ for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 950 }])
     await expect(question).toHaveCount(0);
   });
 
+/** The dialog's controls in sight that its notice covers, and whether the whole notice is in the window. */
+const underNotice = (page) => page.locator("cedar-permissions-dialog .toast").evaluate((toast) => {
+  const box = toast.getBoundingClientRect(), body = document.querySelector("cedar-permissions-dialog .permissions-body");
+  return {
+    whole: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+    controls: [...toast.closest("dialog").querySelectorAll("button, input, select, a[href], [tabindex='0']")]
+      .filter((control) => !toast.contains(control) && control.checkVisibility())
+      .filter((control) => {
+        const { left, right, width, ...edges } = control.getBoundingClientRect().toJSON();
+        const shown = body.contains(control) ? body.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+        const top = Math.max(edges.top, shown.top), bottom = Math.min(edges.bottom, shown.bottom);
+        return width && top < bottom && left < box.right && right > box.left && top < box.bottom && bottom > box.top;
+      })
+      .map((control) => control.getAttribute("aria-label") || control.textContent.trim()),
+  };
+});
+for (const [width, height] of [[1280, 800], [1024, 600], [768, 1024], [390, 844], [375, 667], [844, 390]])
+  test(`the notice of a saved role covers no control of the dialog at ${width} by ${height}`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height });
+    let permissions = { owner, userPermissions: [{ user, role: "viewer" }], groupPermissions: [{ group, role: "viewer" }] };
+    await page.route("**/templates/template/permissions", route => {
+      if (route.request().method() === "PUT") permissions = { ...permissions, userPermissions: [{ user, role: "editor" }] };
+      return route.fulfill({ json: permissions, headers: { ETag: '"acl"' } });
+    });
+    await dashboard(page);
+    await action(page, "Permissions");
+    const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
+    await dialog.getByRole("combobox", { name: /Role for Sam/ }).selectOption("editor");
+    const notice = dialog.locator(".toast");
+    await expect(notice).toContainText("Permissions saved.");
+    await expect.poll(() => underNotice(page)).toEqual({ whole: true, controls: [] });
+    // Where it covers nothing at the bottom, it stays there. That is beside the dialog in a wide
+    // window, and below Done in a small one, whatever is scrolled out of sight behind it.
+    if ([1280, 1024].includes(width)) {
+      const box = await notice.boundingBox();
+      expect(height - box.y - box.height).toBeLessThanOrEqual(24);
+      expect(width - box.x - box.width).toBeLessThanOrEqual(24);
+    }
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+
+test("the notice moves off a dialog that changes height under it", async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/templates/template/permissions", route => route.fulfill({
+    json: { owner, userPermissions: [{ user, role: route.request().method() === "PUT" ? "editor" : "viewer" }], groupPermissions: [] }, headers: { ETag: '"acl"' },
+  }));
+  await dashboard(page);
+  await action(page, "Permissions");
+  const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
+  await dialog.getByRole("combobox", { name: /Role for Sam/ }).selectOption("editor");
+  await expect(dialog.locator(".toast")).toBeVisible();
+  for (const height of [420, 520, 640]) {
+    await page.evaluate((height) => { document.querySelector("cedar-permissions-dialog .permissions-body").style.maxHeight = `${height}px`; }, height);
+    await expect.poll(() => underNotice(page)).toEqual({ whole: true, controls: [] });
+  }
+});
+
 test("an unchanged ACL acknowledgement blocks repeat writes until reload", async ({ page, api }) => {
   let writes = 0;
   await page.route("**/templates/template/permissions", route => {
