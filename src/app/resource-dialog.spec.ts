@@ -267,7 +267,7 @@ describe("Conditional action dialogs", () => {
         expect(api.request).not.toHaveBeenCalled();
       }
     });
-  it("labels Publish's and Create Draft's button Ok and closes them after a version change without asking", async () => {
+  it("closes Publish and Create Draft after a version change without asking", async () => {
     const asked = vi.spyOn(TestBed.inject(Confirmation), "confirm").mockResolvedValue(false);
     api.request.mockResolvedValue({
       data: { resources: [], totalCount: 0, pathInfo: [] },
@@ -276,7 +276,6 @@ describe("Conditional action dialogs", () => {
       const d = dialog(action);
       d.resource = { ...resource, "pav:version": "0.3.0" };
       await d.load();
-      expect(d.submitLabel).toBe("ResourceDialog.Ok");
       const closed = vi.fn();
       d.closed.subscribe(closed);
       d.version = [1, 0, 0];
@@ -287,14 +286,77 @@ describe("Conditional action dialogs", () => {
     // A rename still asks before discarding a changed name.
     const rename = dialog("rename");
     await rename.load();
-    expect(rename.submitLabel).toBe("Common.Save");
     rename.name = "Changed";
     await rename.close();
     expect(asked).toHaveBeenCalledOnce();
   });
+  it.each([
+    ["new-folder", "ResourceDialog.Create"],
+    ["rename", "ResourceActions.Rename"],
+    ["copy", "ResourceActions.Copy"],
+    ["move", "ResourceActions.Move"],
+    ["delete", "ResourceActions.Delete"],
+    ["publish", "ResourceActions.Publish"],
+    ["draft", "ResourceActions.CreateDraft"],
+    ["make-open", "ResourceActions.MakeOpen"],
+    ["make-not-open", "ResourceActions.MakeNotOpen"],
+  ])("the button of %s says what it does", (action, label) => {
+    const d = dialog(action);
+    d.busy.set(false);
+    expect(d.submitLabel).toBe(label);
+    d.busy.set(true);
+    expect(d.submitLabel).toBe("Common.Working");
+  });
+  it("sends a rename only once the name or the description differs from what is stored", async () => {
+    api.request.mockResolvedValue({ data: resource });
+    const d = dialog();
+    await d.load();
+    expect(d.sendable).toBe(false);
+    await d.submit();
+    expect(api.request).not.toHaveBeenCalled();
+    d.name = "Original ";
+    expect(d.sendable).toBe(false);
+    d.description = "Described";
+    expect(d.sendable).toBe(true);
+    d.description = "";
+    expect(d.sendable).toBe(false);
+    d.name = "Changed";
+    expect(d.sendable).toBe(true);
+    const saved = vi.fn();
+    d.saved.subscribe(saved);
+    await d.submit();
+    expect(saved).toHaveBeenCalledExactlyOnceWith({ id: "id", name: "Changed" });
+  });
+  it.each(["nodeAlreadyPresent", "uniqueConstraintCollision"])(
+    "keeps a new folder ready to send under another name when the name is taken (%s)",
+    async (code) => {
+      const d = dialog("new-folder");
+      await d.load();
+      d.name = "Reports";
+      api.request.mockRejectedValueOnce(new HttpError(409, "Server words", code));
+      await d.submit();
+      expect(d.nameError).toBe("This folder already contains an item named “Reports”. Enter another name.");
+      expect(d.error()).toBe("");
+      expect(d.reloadRequired()).toBe(false);
+      expect(d.inspectionRequired()).toBe(false);
+      d.name = "Reports 2";
+      expect(d.nameError).toBe("");
+      expect(d.sendable).toBe(true);
+    },
+  );
+  it("still settles a folder whose identity an earlier attempt took", async () => {
+    const d = dialog("new-folder");
+    await d.load();
+    d.name = "Reports";
+    api.request.mockRejectedValueOnce(new HttpError(409, "Server words", "resourceAlreadyExists"));
+    await d.submit();
+    expect(d.nameError).toBe("");
+    expect(d.inspectionRequired()).toBe(true);
+  });
   it("blocks duplicate submissions while a write is pending", async () => {
     const d = dialog();
     await d.load();
+    d.name = "Changed";
     api.request.mockReturnValue(new Promise(() => {}));
     void d.submit();
     void d.submit();

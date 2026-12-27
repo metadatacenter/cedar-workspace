@@ -100,9 +100,8 @@ for (const width of [1440, 768, 375]) for (const view of ['list', 'grid']) {
     await expect(previous).toBeDisabled();
     const action = page.getByRole('button', { name: 'Actions for Record 1', exact: true });
     if (view === 'list') {
-      await region.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
-      // A phone listing still scrolls sideways to reach the row actions; a tablet one holds them.
-      if (width < 768) expect(await region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      // The listing holds each row's actions at every width, without scrolling sideways to them.
+      expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     }
     await action.scrollIntoViewIfNeeded();
     await expect(action).toBeInViewport();
@@ -287,18 +286,19 @@ for (const width of [1440, 1280, 1180]) test(`selecting an item leaves the listi
   const toolbar = page.locator('.explorer-toolbar');
   const remove = toolbar.locator('.selection-delete');
   await expect(remove).toHaveCount(0);
-  const place = await toolbar.locator('.selection-delete-space').evaluate((el) => el.getBoundingClientRect().width);
+  const place = await toolbar.locator('.selection-actions').evaluate((el) => el.getBoundingClientRect().width);
   const second = page.locator('[data-resource-id="record-2"]');
   const before = await second.boundingBox();
   await page.mouse.click(before.x + before.width / 3, before.y + before.height / 2);
   await expect(second).toHaveAttribute('aria-selected', 'true');
   await expect(remove).toBeVisible();
   expect(await second.boundingBox()).toEqual(before);
-  expect(await remove.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(place, 0);
+  const [left, right] = [await toolbar.locator('.selection-move').boundingBox(), await remove.boundingBox()];
+  expect(right.x + right.width - left.x).toBeCloseTo(place, 0);
 });
 
-// Selecting a row adds Delete beside the filters. The view switch stays on that row while the
-// filters, Delete and the switch fit, and moves below the filters only when they do not.
+// Selecting a row adds Move and Delete beside the filters. The view switch stays on that row while the
+// filters, both buttons and the switch fit, and moves below the filters only when they do not.
 for (const width of [900, 768, 375]) test(`the view switch stays beside the filters and Delete at ${width} unless they do not fit`, async ({ page, api }) => {
   await page.setViewportSize({ width, height: 667 });
   await listing(page, 'list');

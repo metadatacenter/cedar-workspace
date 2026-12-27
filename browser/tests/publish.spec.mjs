@@ -8,7 +8,7 @@ test("Publish asks for the publication version and refuses 0.0.0 as soon as it i
   await page.getByRole("button", { name: "Actions for Study metadata" }).click();
   await page.locator(".resource-menu").getByRole("button", { name: "Publish", exact: true }).click();
   const dialog = page.locator("dialog[open]");
-  const instruction = dialog.getByText("Please select the publication version.", { exact: true });
+  const instruction = dialog.getByText("Please select the publication version. A published version can no longer be changed.", { exact: true });
   await expect(instruction).toBeVisible();
   const version = dialog.getByText("Version", { exact: true });
   expect((await instruction.boundingBox()).y).toBeLessThan((await version.boundingBox()).y);
@@ -26,7 +26,7 @@ test("Publish asks for the publication version and refuses 0.0.0 as soon as it i
   await patch.fill("2");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await patch.fill("0");
-  await dialog.getByRole("button", { name: "Ok", exact: true }).click();
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Use version 0.0.1 or later.");
   expect(api.requests.filter((request) => request.method !== "GET")).toEqual([]);
 });
@@ -56,12 +56,12 @@ test("Create Draft asks only for a version and a destination, and checks the ver
   await expect(dialog.getByText("Keep sharing permissions")).toHaveCount(0);
   await expect(dialog.getByText("New folder name (optional)")).toHaveCount(0);
   await expect(dialog.getByRole("table", { name: "Destination folder" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Ok", exact: true })).toHaveCount(0);
   const patch = dialog.getByRole("textbox", { name: "Patch", exact: true });
   await expect(patch).toHaveValue("1");
   await patch.fill("0");
   await expect(dialog.getByRole("alert")).toHaveText("Use a version later than 1.0.0.");
-  await expect(dialog.getByRole("button", { name: "Ok", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Create Draft", exact: true })).toBeVisible();
   // Cancelling after a version change closes without asking.
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.locator("cedar-resource-dialog dialog")).toHaveCount(0);
@@ -90,7 +90,7 @@ for (const refused of [false, true])
     await page.getByRole("button", { name: "Actions for Study metadata" }).click();
     await page.locator(".resource-menu").getByRole("button", { name: "Publish", exact: true }).click();
     const dialog = page.locator("dialog[open]");
-    await dialog.getByRole("button", { name: "Ok", exact: true }).click();
+    await dialog.getByRole("button", { name: "Publish", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
     const warning = dialog.getByText(
       "The browser could not keep a record of this action. Keep this dialog open until the action is complete.",

@@ -93,13 +93,18 @@ test("sort menu, column arrows, folder grouping and URL stay synchronized", asyn
   await modifiedHeader.getByRole("button").click();
   await trigger.click();
   await expect(choice("Last modified")).toHaveAttribute("aria-checked", "true");
-  await expect(choice("Oldest first")).toHaveAttribute("aria-checked", "true");
-  await choice("Newest first").click();
+  await expect(choice("Newest first")).toHaveAttribute("aria-checked", "true");
   await expect(modifiedHeader).toHaveAttribute("aria-sort", "descending");
+  await choice("Oldest first").click();
+  await expect(modifiedHeader).toHaveAttribute("aria-sort", "ascending");
   await trigger.click();
   await choice("Date created").click();
   await expect(nameHeader).toHaveAttribute("aria-sort", "none");
   await expect(modifiedHeader).toHaveAttribute("aria-sort", "none");
+  // One date replaces the other in the direction chosen.
+  await expect.poll(() => requests.at(-1)?.searchParams.get("sort")).toBe("foldersFirst,createdOnTS");
+  await trigger.click();
+  await choice("Newest first").click();
   await expect.poll(() => requests.at(-1)?.searchParams.get("sort")).toBe("foldersFirst,-createdOnTS");
 
   await page.reload();
@@ -121,7 +126,7 @@ test("sort menu supports keyboard selection, dismissal and accessible groups", a
   await expect(menu.getByRole("menuitemradio", { name: "Name", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/sort=lastUpdatedOnTS/);
+  await expect(page).toHaveURL(/sort=-lastUpdatedOnTS/);
   await expect(trigger).toBeFocused();
   await trigger.click();
   expect((await new AxeBuilder({ page }).include("cedar-sort-menu").analyze()).violations).toEqual([]);

@@ -131,6 +131,9 @@ textarea {
 .search input::placeholder {
   color: var(--cedar-text-muted);
 }
+.search .search-clear {
+  border-radius: 0;
+}
 .search button {
   border-radius: 0 var(--cedar-radius-pill)
     var(--cedar-radius-pill) 0;
@@ -184,6 +187,15 @@ textarea {
 }
 .new-menu nav cedar-icon {
   flex-shrink: 0;
+}
+// Why the choices above are off.
+.new-menu-note {
+  max-width: 220px;
+  margin: 0;
+  padding: var(--cedar-space-2) var(--cedar-space-3);
+  border-top: 1px solid var(--cedar-border-rule);
+  color: var(--cedar-text-muted);
+  white-space: normal;
 }
 // The dashboard fills the viewport. The top bar, the listing's toolbars and both panels stay in
 // place while the listing scrolls in its own region; a panel whose contents outgrow it scrolls
@@ -636,6 +648,15 @@ dialog h2 {
   align-items: center;
   gap: var(--cedar-space-2);
 }
+.dialog-resources {
+  display: grid;
+  gap: var(--cedar-space-2);
+  max-height: 30vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .resource-dialog-resource cedar-icon {
   flex: none;
 }
@@ -847,12 +868,12 @@ th:nth-child(2) {
    room for every column once the name gives way, so there the name shortens first, down to 160
    pixels, as it does beside an open panel in a window wider than a tablet's. With the panel open on
    a tablet there is no such room, and the floor stays. */
-@mixin name-gives-way {
+@mixin name-gives-way($floor: 160px) {
   .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table {
     min-width: 0;
   }
   .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table td:first-child {
-    min-width: 160px;
+    min-width: $floor;
   }
 }
 @media (min-width: 761px) {
@@ -865,13 +886,31 @@ th:nth-child(2) {
     @include name-gives-way;
   }
 }
-/* With the panel open, the table still scrolls sideways, and its last column, each row's actions
+/* From 372 px, a phone has room for the name, the modification date and the row's actions. The Info panel
+   gives the version, which the listing leaves out there. A phone has no pointer to show a shortened name
+   in full, so the name wraps. */
+@media (max-width: 760px) {
+  .workspace {
+    @include name-gives-way(112px);
+  }
+  .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table > tbody > tr > td:first-child {
+    a,
+    .explorer-name {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+  .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table > * > tr > :nth-child(3) {
+    display: none;
+  }
+}
+/* With the panel open or on a narrower phone, the table still scrolls sideways, and its last column, each row's actions
    and the heading's Sort options, stays at the listing's right edge while the other columns scroll
    beneath it. A pinned cell paints its row's background so that the columns beneath stay hidden,
    and the cell of a row whose menu is open rises to the menu's layer, so the rows below leave the
    menu uncovered. Where the table fits, the column already sits at the edge and nothing moves. */
-@media (min-width: 761px) {
-  .workspace:not(.right-collapsed) .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table {
+@mixin pinned-actions {
+  .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table {
     th:last-child,
     td:last-child {
       position: sticky;
@@ -925,6 +964,16 @@ th:nth-child(2) {
     tr.explorer-item:focus-visible > td:last-child::after {
       border-right: var(--cedar-focus-ring-width) solid var(--cedar-color-primary);
     }
+  }
+}
+@media (min-width: 761px) {
+  .workspace:not(.right-collapsed) {
+    @include pinned-actions;
+  }
+}
+@media (max-width: 760px) {
+  .workspace {
+    @include pinned-actions;
   }
 }
 th:last-child {
@@ -1274,6 +1323,10 @@ cedar-resource-filters .popover cedar-icon {
     color: var(--cedar-color-on-primary);
     background: var(--cedar-status-error-text);
   }
+}
+.selection-move {
+  display: inline-flex;
+  align-items: center;
 }
 .selection-delete {
   display: inline-flex;

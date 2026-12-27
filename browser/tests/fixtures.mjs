@@ -493,6 +493,9 @@ export async function action(page, name) {
     .locator(".resource-menu")
     .getByRole("button", { name, exact: true })
     .click();
-  await expect(page.locator("dialog[open]")).toBeVisible();
-  await expect(page.locator("dialog[open] button").last()).toBeEnabled();
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog).toBeVisible();
+  // Rename and Move stay off until something changes, so the other buttons say that the dialog is ready.
+  await expect(dialog.locator('form[aria-busy="true"]')).toHaveCount(0);
+  await expect(dialog.locator('button:not([type="submit"])').last()).toBeEnabled();
 }

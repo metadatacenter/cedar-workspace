@@ -19,6 +19,7 @@ import { Backend, Reply, failureText } from "./backend.service";
 import { Resource, can } from "./resource";
 import { ServerLanguage } from "./server-text";
 import { returnFocus } from "./focus-return";
+import { ChangeUnderWay } from "./change-under-way";
 import { statusRegionDelay } from "./status-region";
 import { record } from "./access-validation";
 
@@ -113,6 +114,12 @@ export class DescriptionEditor {
       !!this.snapshot() &&
       this.draft() !== (this.snapshot()!.data["schema:description"] || "")
     );
+  }
+  /** The save under way, whose refusal would leave the text here unsaved. */
+  readonly changing = new ChangeUnderWay();
+  /** Put the stored description back in the box, as the person agreed to lose what they typed. */
+  discard() {
+    this.draft.set(this.snapshot()?.data["schema:description"] || "");
   }
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -218,6 +225,7 @@ export class DescriptionEditor {
     if (!snapshot || !this.editable || !this.dirty || this.busy()) return;
     const operation = this.state.write();
     if (!operation) return;
+    const ended = this.changing.begin();
     const focused = document.activeElement,
       state = this.state;
     this.busy.set(true);
@@ -253,6 +261,7 @@ export class DescriptionEditor {
       // The draft stays in the box, so a conflict says the edits were kept.
       if (operation.current()) this.error.set(failureText(e, this.i18n, true));
     } finally {
+      ended();
       if (operation.current()) this.busy.set(false);
     }
     this.refocus(focused, state);

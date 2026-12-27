@@ -739,7 +739,7 @@
       "source": [
         {
           "file": "src/app/workspace.html",
-          "anchor": "<main tabindex=\"-1\" (keydown)=\"explorerKeys($event)\">"
+          "anchor": "<main tabindex=\"-1\">"
         }
       ],
       "test": "browser/tests/surfaces.spec.mjs"

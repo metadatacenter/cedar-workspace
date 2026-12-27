@@ -1,7 +1,7 @@
 import { ConfirmationOutlet } from "./app/confirmation";
 import { Component, provideAppInitializer } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
-import { provideRouter, RouterOutlet, TitleStrategy } from "@angular/router";
+import { provideRouter, RouterOutlet, TitleStrategy, withRouterConfig } from "@angular/router";
 import { Workspace } from "./app/workspace";
 import {
   detectLanguage,
@@ -9,6 +9,7 @@ import {
   provideWorkspaceTranslations,
   startupFailureMessage,
 } from "./app/i18n";
+import { leaveDashboard } from "./app/dashboard-route";
 import { leaveCategories } from "./app/category-route";
 import { leaveGroups } from "./app/group-route";
 import { metadataRoute, leaveMetadata } from "./app/metadata-route";
@@ -35,7 +36,12 @@ void loadWorkspaceTranslations(language)
         { provide: TitleStrategy, useExisting: PageTitles },
         provideRouter([
           { path: "", pathMatch: "full", redirectTo: "dashboard" },
-          { path: "dashboard", component: Workspace },
+          {
+            path: "dashboard",
+            component: Workspace,
+            canDeactivate: [leaveDashboard],
+            runGuardsAndResolvers: "paramsOrQueryParamsChange",
+          },
           { path: "messaging", redirectTo: "dashboard", pathMatch: "full" },
           {
             path: "profile",
@@ -87,7 +93,9 @@ void loadWorkspaceTranslations(language)
             canDeactivate: [leaveMetadata],
           },
           { path: "**", redirectTo: "dashboard" },
-        ]),
+          // Staying on a page after Back returns to its own history entry, so that the next Back goes to
+          // the page before it. The router's default writes this page over that one.
+        ], withRouterConfig({ canceledNavigationResolution: "computed" })),
       ],
     }),
   )

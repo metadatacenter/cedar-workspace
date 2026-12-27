@@ -5,6 +5,7 @@
   [brandQuery]="navigationQuery()"
   [(search)]="search"
   (searched)="submitSearch($event)"
+  (cleared)="clearSearch()"
 >
   <button
     cedarHeaderStart
@@ -106,6 +107,9 @@
         ><button disabled>
           <cedar-icon name="field-multi-list" />{{'ResourceTypes.value-constraint' | translate}}</button
         >}
+        @if(currentFolder() && !can(currentFolder(),'createInFolder')){
+        <p class="new-menu-note">{{'Dashboard.CannotAddHere' | translate}}</p>
+        }
       </nav>
     </details>
     <nav class="destinations">
@@ -138,7 +142,7 @@
     </nav>
     }
   </aside>
-  <main tabindex="-1" (keydown)="explorerKeys($event)">
+  <main tabindex="-1">
     <!-- The page's one main heading, in each view. The Information panel's title is a section heading. -->
     <h1 class="sr-only">{{'Common.Workspace' | translate}}</h1>
     <!-- The toolbars and the listing, which scroll together above paging when the central
@@ -184,7 +188,7 @@
         }
         <button
           class="refresh-listing"
-          (click)="load(true)"
+          (click)="refresh()"
           [attr.aria-label]="'Dashboard.Refresh' | translate"
           [cedarTooltip]="'Dashboard.Refresh' | translate"
           [disabled]="loading()"
@@ -207,13 +211,16 @@
         (versionChange)="setVersion($event)"
         (filtersChange)="changeFilters($event)"
       />
-      @if(selection().length) {
-      <button class="selection-delete" [class.explorer-drop-eligible]="dragging().length > 0 && !deleteDrop()" [class.explorer-delete-target]="deleteDrop()" [attr.aria-label]="'SelectionDeletion.Action' | translate: {count: selection().length}" type="button" (click)="openSelectionDeletion($event)" [disabled]="loading() || moving()">
-        <cedar-icon name="delete" />
-      </button>
-      } @else {
-      <span class="selection-delete-space" aria-hidden="true"></span>
-      }
+      <div class="selection-actions">
+        @if(selection().length) {
+        <button class="selection-move" type="button" [attr.aria-label]="'Explorer.MoveSelected' | translate: {count: selection().length}" [cedarTooltip]="'Explorer.MoveSelected' | translate: {count: selection().length}" (click)="openSelectionMove($event)" [disabled]="loading() || moving() || !canMoveSelection()">
+          <cedar-icon name="move" />
+        </button>
+        <button class="selection-delete" [class.explorer-drop-eligible]="dragging().length > 0 && !deleteDrop()" [class.explorer-delete-target]="deleteDrop()" [attr.aria-label]="'SelectionDeletion.Action' | translate: {count: selection().length}" type="button" (click)="openSelectionDeletion($event)" [disabled]="loading() || moving()">
+          <cedar-icon name="delete" />
+        </button>
+        }
+      </div>
       <div class="explorer-view-controls">
         <div
           class="explorer-view-switch"
@@ -242,6 +249,7 @@
           [version]="version"
           (versionChange)="setVersion($event)"
           [foldersFirst]="params.get('folders') === 'first'"
+          [searching]="searching"
           (sortChange)="setSort($event)"
           (foldersFirstChange)="setFoldersFirst($event)"
         />}
@@ -260,6 +268,7 @@
       [selectionDisabled]="loading() || moving()"
       (selectionChange)="setSelection($event)"
       (openItem)="openItem($event)"
+      (chosen)="showDetails($event)"
     >
       <!-- A grid, so that its rows take aria-selected. It is one Tab stop: the arrow keys move
            between rows, and Tab reaches one row and the controls inside it. -->
@@ -310,6 +319,7 @@
                 [version]="version"
                 (versionChange)="setVersion($event)"
                 [foldersFirst]="params.get('folders') === 'first'"
+                [searching]="searching"
                 (sortChange)="setSort($event)"
                 (foldersFirstChange)="setFoldersFirst($event)"
               />
@@ -326,6 +336,7 @@
           [grid]="grid()"
           [selectedIds]="selectedIdSet()"
           [canDragSelection]="canDragSelection()"
+          [canMoveSelection]="canMoveSelection()"
           [dropTarget]="dropTarget()"
           [validDropIds]="validDropIds()"
           [movedTarget]="movedTarget()"
@@ -357,7 +368,7 @@
       @if(loading()&&!refreshing()){
       <p class="empty">{{'Common.Loading' | translate}}</p>
       } @else if(!rows().length && !listingFailed()){
-      <p class="empty">{{'Dashboard.NoItems' | translate}}</p>
+      <p class="empty">{{emptyText | translate}}</p>
       }
       </div>
     </div>
@@ -915,9 +926,12 @@ d.resource) {
 } @else {<cedar-resource-dialog
   [action]="d.action"
   [resource]="d.resource"
+  [resources]="d.resources ?? []"
   [folder]="d.folder"
+  [holder]="folderListing ? d.folder : undefined"
   (closed)="dialog.set(null)"
-  (saved)="saved()"
+  (saved)="saved($event)"
+  (chosen)="moveChosen($event)"
 />} } } @if(preview();as item){<cedar-artifact-preview
   [resource]="item"
   (closed)="preview.set(null)"
@@ -928,7 +942,7 @@ d.resource) {
   [resources]="items"
   (closed)="deletionSelection.set(null)"
   (changed)="forgetCut($event); load(true)"
-  (saved)="forgetCut($event); deletionSelection.set(null); selectionIds.set([]); saved(items)"
+  (saved)="forgetCut($event); deleted(items)"
 />
 }
 <!-- An artifact's version and status after its name, the status marked with its language where that is not the page's. -->

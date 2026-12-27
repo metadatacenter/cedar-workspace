@@ -271,7 +271,7 @@ describe("group resource moves", () => {
   it("moves an item selected twice once", async () => {
     const result = await TestBed.inject(ResourceMoves).move([item("a"), item("a")], "target");
     expect(posted()).toEqual(["a"]);
-    expect(result).toEqual({ moved: ["a"], failed: [] });
+    expect(result).toEqual({ moved: ["a"], failed: [], target });
   });
   it.each([
     ["no path", { ...target, pathInfo: undefined }],

@@ -92,7 +92,7 @@ test("artifact menu and resource dialog", async ({ page, api }) => {
   await action(page, "Enable OpenView");
   const openDialog = page.locator("dialog[open]");
   await expect(
-    openDialog.getByRole("button", { name: "Ok", exact: true }),
+    openDialog.getByRole("button", { name: "Enable OpenView", exact: true }),
   ).toBeEnabled();
   await expect(
     openDialog.locator(

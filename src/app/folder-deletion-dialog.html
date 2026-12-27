@@ -246,9 +246,7 @@
       [disabled]="busy() || !plan()?.allowed"
       (click)="confirm()"
     >
-      {{ (simpleConfirmation ? 'ResourceActions.Delete' : bulk ?
-      'SelectionDeletion.DeleteContents' : 'FolderDeletion.Delete') | translate
-      }}
+      {{ 'ResourceActions.Delete' | translate }}
     </button>
   </footer>
 </dialog>

@@ -10,18 +10,31 @@
   flex-wrap: wrap;
   border-bottom: 1px solid var(--cedar-border-rule);
 }
-// The filters take their natural width, so the delete and view controls stay beside them until the
-// row is genuinely too narrow for all three.
+// The filters take their natural width, so Move, Delete and the view controls stay beside them until
+// the row is genuinely too narrow for them all.
 .explorer-toolbar > cedar-resource-filters {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
 }
-// Delete's place is kept while nothing is selected. Were it not, selecting an item could wrap the
-// toolbar and move the listing under the pointer, and a second click would reach another item.
-.selection-delete-space {
+// Move and Delete keep their place while nothing is selected. Were it not, selecting an item could
+// wrap the toolbar and move the listing under the pointer, and a second click would reach another item.
+.selection-actions {
+  display: flex;
   flex: none;
-  width: calc(var(--cedar-icon-size-default) + 2 * var(--cedar-space-3));
+  gap: var(--cedar-space-1);
+  width: calc(2 * (var(--cedar-icon-size-default) + 2 * var(--cedar-space-2)) + var(--cedar-space-1));
+}
+.selection-actions button {
+  padding-inline: var(--cedar-space-2);
+}
+// In a narrower window the controls draw together, so that the toolbar stays on one row where it can.
+// It never fits one row on a phone.
+@media (min-width: 560px) and (max-width: 1160px) {
+  .explorer-toolbar,
+  .explorer-toolbar .explorer-view-controls {
+    column-gap: var(--cedar-space-1);
+  }
 }
 .explorer-view-controls {
   display: flex;

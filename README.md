@@ -47,9 +47,16 @@ indexed search results. It refuses a bound in epoch milliseconds.
 The sort menu above the row actions offers Name, Last modified and Date created,
 with ascending/descending order and optional folders on top. Its state is shared
 with the column headers and stored in the URL; changing it resets pagination.
+Choosing Name begins at A, and choosing a date begins with the newest.
 Folders remain mixed by default. Folder grouping uses the server's compound
 `sort=foldersFirst,<field>` order before pagination, including search and shared
 views, and requires the corresponding microservice-library support.
+
+A search lists its best matches first. The request then names no field in `sort`, and the
+Resource Server ranks the results. The sort menu offers Best match, Name and the dates for
+a search. An order chosen for a search is kept in `search_sort`, apart from the `sort` that
+folders keep, and is not written to the profile. The address of a search made from a folder
+other than Home also names that folder in `from`. Emptying the search opens it again.
 
 The type, last-modified and version filters, the sort, folder grouping and the view are
 listing preferences. Every link inside the Workspace carries them, so opening a folder, a
@@ -82,13 +89,21 @@ buttons retain their own behavior. List links retain single-click navigation and
 row Enter retains selection.
 
 Drag selected items onto a folder or breadcrumb, use Move to choose a destination,
-or Cut and Paste (also Cmd/Ctrl+X and Cmd/Ctrl+V). Cut items stay dimmed until they
-are pasted, and Escape cancels a cut. The keyboard pastes only into a folder listing.
+or Cut and Paste (also Cmd/Ctrl+X and Cmd/Ctrl+V). Move beside Delete, and Move in the
+menu of a selected item, take the whole selection. Cut items stay dimmed until they
+are pasted, and Escape cancels a cut. The keyboard pastes only into a folder listing,
+from anywhere on the page. A paste made before the folder has arrived waits for it.
 Moves recheck server permissions and obtain each resource's ETag before writing. The server remains authoritative.
 Group moves are individual conditional requests: partial failures are named, successful
 items are refreshed, and failed items can be explicitly retried. Selected descendants
 travel with selected ancestors; cycles are rejected. Selection clears when the listing
-changes, so operations cannot accidentally include a hidden page.
+changes, so operations cannot accidentally include a hidden page. An item that was just
+created, copied, renamed or pasted is the exception. The listing selects it, turning to
+the page that shows it.
+
+A page past the end of its listing, as a deletion can leave, gives way to the last page
+that has items. A description typed in the Info panel and not saved is lost with the item
+it describes, so whatever takes the item out of the panel asks first.
 
 Angular CDK is MIT licensed. CDK provides dragging, and Workspace draws the
 selection marquee itself. No commercial file-manager dependency is used.

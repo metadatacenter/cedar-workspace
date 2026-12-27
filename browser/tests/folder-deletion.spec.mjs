@@ -24,7 +24,7 @@ test('recursive delete inventories every type and sends only the confirmed token
   await expect(dialog.locator('.deletion-inventory')).toBeFocused();
   await expect(dialog.locator('tbody tr')).toHaveCount(7);
   await expect(dialog.getByText('Record two', {exact: true})).toBeVisible();
-  await dialog.getByRole('button', {name: 'Delete folder and contents', exact: true}).click();
+  await dialog.getByRole('button', {name: 'Delete', exact: true}).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.locator('.toast')).toHaveText('Deleted.');
   expect(submitted).toEqual({token: deletionPlan.token});
@@ -53,7 +53,7 @@ for (const blocker of ['permission', 'references']) {
     if (blocker === 'permission') { plan.restrictedItems = 1; Object.assign(plan.items[4], {id: null, name: null, deletable: false}); }
     else { plan.templatesWithOutsideInstances = 1; plan.instancesOutside = 3; plan.items[2].instancesOutside = 3; }
     const dialog = await openFolderDeletion(page, plan);
-    await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeDisabled();
+    await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeDisabled();
     await expect(dialog.getByRole('alert')).toContainText(blocker === 'permission' ? 'Items without delete permission: 1' : 'Templates with outside instances: 1 (3 instances)');
     await dialog.getByText('View complete inventory', {exact: true}).click();
     if (blocker === 'permission') await expect(dialog.getByText('Restricted item', {exact: true})).toBeVisible();
@@ -71,12 +71,12 @@ test('stale confirmation requires a refreshed inventory and never retries automa
       code: 'FOLDER_DELETE_CHANGED',
     }}})});
   });
-  await dialog.getByRole('button', {name: 'Delete folder and contents', exact: true}).click();
+  await dialog.getByRole('button', {name: 'Delete', exact: true}).click();
   await expect(dialog.getByRole('alert')).toContainText('The folder changed');
-  await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeDisabled();
   expect(attempts).toBe(1);
   await dialog.getByRole('button', {name: 'Refresh inventory'}).click();
-  await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeEnabled();
+  await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeEnabled();
   expect(attempts).toBe(1);
 });
 test('a confirmation whose inventory could not be repeated in full asks for a refreshed inventory', async ({page, api}) => {
@@ -87,22 +87,22 @@ test('a confirmation whose inventory could not be repeated in full asks for a re
       message: 'The complete inventory could not be checked. Refresh and try again.',
     })});
   });
-  await dialog.getByRole('button', {name: 'Delete folder and contents', exact: true}).click();
+  await dialog.getByRole('button', {name: 'Delete', exact: true}).click();
   await expect(dialog.getByRole('alert')).toHaveText('The complete inventory could not be checked. Refresh the inventory and try again.');
-  await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeDisabled();
   expect(attempts).toBe(1);
   await dialog.getByRole('button', {name: 'Refresh inventory'}).click();
-  await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeEnabled();
+  await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeEnabled();
   expect(attempts).toBe(1);
 });
 test('partial completion reports confirmed deletions and requires a new inventory', async ({page, api}) => {
   const dialog = await openFolderDeletion(page, deletionPlan, route => route.fulfill({json: {
     status: 'stopped', code: 'FOLDER_DELETE_ARTIFACT_REFUSED', deleted: {...deletionPlan.counts, folder: 0, template: 0, element: 0, field: 0}, remaining: 5, message: 'A template acquired an outside instance.',
   }}));
-  await dialog.getByRole('button', {name: 'Delete folder and contents', exact: true}).click();
+  await dialog.getByRole('button', {name: 'Delete', exact: true}).click();
   await expect(dialog.getByRole('alert')).toContainText('Deletion stopped');
   await expect(dialog.getByText('Confirmed deletions so far')).toBeVisible();
-  await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeDisabled();
 });
 for (const width of [1440, 375]) {
   test(`recursive delete confirmation layout at ${width}`, async ({page, api}) => {
@@ -112,7 +112,7 @@ for (const width of [1440, 375]) {
     const bounds = await dialog.boundingBox();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-    await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeInViewport();
+    await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeInViewport();
     if (comparePixels())
       await expect(dialog).toHaveScreenshot(`recursive-delete-${width}.png`);
   });
@@ -120,16 +120,16 @@ for (const width of [1440, 375]) {
 
 test('a non-owner receives a clear refusal with no deletion action available', async ({page, api}) => {
   const dialog = await openFolderDeletion(page, deletionOwnerRefusal);
-  await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeDisabled();
   await expect(dialog.getByRole('alert')).toHaveText('Only the owner of this folder can delete it and its contents.');
   await dialog.getByRole('button', {name: 'Cancel', exact: true}).click();
   await expect(dialog).not.toBeVisible();
 });
 test('ownership lost after review invalidates the confirmation with the specific refusal', async ({page, api}) => {
   const dialog = await openFolderDeletion(page, deletionPlan, route => route.fulfill({status: 403, json: deletionOwnerRefusal}));
-  await dialog.getByRole('button', {name: 'Delete folder and contents', exact: true}).click();
+  await dialog.getByRole('button', {name: 'Delete', exact: true}).click();
   await expect(dialog.getByRole('alert')).toHaveText(deletionOwnerRefusal.message);
-  await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeDisabled();
 });
 
 
@@ -161,7 +161,7 @@ test('pending deletion keeps the dialog and action positions steady', async ({pa
     await response;
     return route.fulfill({json: {status: 'completed', deleted: deletionPlan.counts, remaining: 0}});
   });
-  const remove = dialog.getByRole('button', {name: 'Delete folder and contents', exact: true});
+  const remove = dialog.getByRole('button', {name: 'Delete', exact: true});
   const refresh = dialog.getByRole('button', {name: 'Refresh inventory', exact: true});
   const before = await dialog.boundingBox();
   const buttonBefore = await remove.boundingBox();
@@ -189,10 +189,10 @@ for (const corruption of ["count", "duplicate", "cycle", "hidden-blocker", "stri
     if (corruption === "string-allowed") plan.allowed = "true";
     await dialog.getByRole("button", { name: "Refresh inventory", exact: true }).click();
     await expect(dialog.getByRole("alert")).toContainText("complete inventory");
-    await expect(dialog.getByRole("button", { name: "Delete folder and contents", exact: true })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Delete", exact: true })).toBeDisabled();
     Object.assign(plan, structuredClone(deletionPlan));
     await dialog.getByRole("button", { name: "Refresh inventory", exact: true }).click();
-    await expect(dialog.getByRole("button", { name: "Delete folder and contents", exact: true })).toBeEnabled();
+    await expect(dialog.getByRole("button", { name: "Delete", exact: true })).toBeEnabled();
     await expect(dialog.getByRole("alert")).toHaveCount(0);
   });
 }
@@ -200,7 +200,7 @@ for (const outcome of [{}, { status: "completed", deleted: { ...deletionPlan.cou
   test(`invalid deletion outcome ${JSON.stringify(outcome)} never closes as success or repeats the request`, async ({ page, api }) => {
     let attempts = 0;
     const dialog = await openFolderDeletion(page, deletionPlan, route => { attempts++; return route.fulfill({ json: outcome }); });
-    const remove = dialog.getByRole("button", { name: "Delete folder and contents", exact: true });
+    const remove = dialog.getByRole("button", { name: "Delete", exact: true });
     await remove.click();
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("alert")).toContainText("may already have been deleted");
@@ -218,7 +218,7 @@ for (const rootDepth of [3, 12]) {
     const dialog = await openFolderDeletion(page, plan, route => {
       attempts++; return route.fulfill({ json: { status: "completed", deleted: plan.counts, remaining: 0 } });
     });
-    await dialog.getByRole("button", { name: "Delete folder and contents", exact: true }).click();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(dialog).not.toBeVisible(); expect(attempts).toBe(1);
   });
 }
@@ -247,7 +247,7 @@ test('explains when blocking outside instances are not visible to the caller', a
     accessibleOutsideInstances: [],
   }));
   const dialog = await openFolderDeletion(page, plan);
-  await expect(dialog.getByRole('button', {name: 'Delete folder and contents', exact: true})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeDisabled();
   await expect(dialog.getByRole('alert')).toContainText('1 instance, not visible to you');
   await expect(dialog.getByRole('alert')).toContainText('Another user likely created metadata from a shared template');
   const details = dialog.locator('.outside-instances-details');

@@ -76,7 +76,8 @@
     "Privacy": "Adatvédelem",
     "Monitoring": "Felügyelet",
     "Help": "Súgó",
-    "About": "Névjegy"
+    "About": "Névjegy",
+    "ClearSearch": "Keresés törlése"
   },
   "Errors": {
     "InvalidResourceReport": "A kiszolgáló hiányos vagy eltérő erőforrásadatokat adott vissza. Próbálja újra.",
@@ -94,7 +95,10 @@
     "Unreachable": "A kiszolgáló nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra.",
     "UnreadableResponse": "A kiszolgáló olyan választ küldött, amelyet a CEDAR nem tud értelmezni. Próbálja újra.",
     "ChangedEditsKept": "Ez az elem megváltozott, mióta megnyitotta. A módosításai megmaradtak. A legújabb verzió áttekintéséhez válassza a Mégse gombot, és nyissa meg újra.",
-    "DeletedEditsKept": "Ezt az elemet törölték. A módosításai megmaradtak."
+    "DeletedEditsKept": "Ezt az elemet törölték. A módosításai megmaradtak.",
+    "FolderAccessLost": "Már nincs hozzáférése ehhez a mappához.",
+    "FolderAccessDenied": "Nincs hozzáférése ehhez a mappához.",
+    "ItemAccessLost": "Már nincs hozzáférése ehhez az elemhez."
   },
   "Confirmation": {
     "Title": "Biztos benne?"
@@ -103,7 +107,8 @@
     "Dismiss": "Értesítés bezárása"
   },
   "Description": {
-    "Empty": "Nincs leírás"
+    "Empty": "Nincs leírás",
+    "LeaveWhileSaving": "A leírás mentése még folyamatban van. Folytatja, és később ellenőrzi?"
   },
   "Categories": {
     "Title": "Kategóriák",
@@ -220,6 +225,7 @@
     "Mixed": "A fájlok között",
     "Version": "Verzió",
     "Fields": {
+      "BestMatch": "Legjobb egyezés",
       "Name": "Név",
       "LastModified": "Utolsó módosítás",
       "Created": "Létrehozás dátuma"
@@ -322,7 +328,9 @@
     "ControlledTermSources": "{{count}} ellenőrzött fogalomforrás",
     "ControlledTermSourcesOne": "{{count}} ellenőrzött fogalomforrás",
     "RulePattern": "minta",
-    "RuleTimezone": "időzóna"
+    "RuleTimezone": "időzóna",
+    "NoMatches": "Nincs a szűrőknek megfelelő elem.",
+    "CannotAddHere": "Ezt a mappát megtekintheti, de nem adhat hozzá elemeket."
   },
   "Preview": {
     "Label": "Előnézet",
@@ -385,12 +393,12 @@
     "NoSubfolders": "Nincsenek almappák",
     "DestinationNotAllowed": "Ez a mappa nem használható célként.",
     "ConfirmDelete": {
-      "folder": "Biztosan törölni szeretné a kiválasztott mappát?",
-      "element": "Biztosan törölni szeretné a kiválasztott elemet?",
-      "template": "Biztosan törölni szeretné a kiválasztott sablont?",
-      "field": "Biztosan törölni szeretné a kiválasztott mezőt?",
-      "instance": "Biztosan törölni szeretné a kiválasztott példányt?",
-      "value-constraint": "Biztosan törölni szeretné a kiválasztott értékkorlátot?"
+      "folder": "Véglegesen törli ezt a mappát? Ez a művelet nem vonható vissza.",
+      "element": "Véglegesen törli ezt az elemet? Ez a művelet nem vonható vissza.",
+      "template": "Véglegesen törli ezt a sablont? Ez a művelet nem vonható vissza.",
+      "field": "Véglegesen törli ezt a mezőt? Ez a művelet nem vonható vissza.",
+      "instance": "Véglegesen törli ezt a példányt? Ez a művelet nem vonható vissza.",
+      "value-constraint": "Véglegesen törli ezt az értékkorlátot? Ez a művelet nem vonható vissza."
     },
     "WillBeOpen": "Ez az elem elérhető lesz az OpenView-ban.",
     "WillNotBeOpen": "Ez az elem többé nem lesz elérhető az OpenView-ban.",
@@ -400,8 +408,6 @@
     "StaysOpenThroughFolder": "Ez az elem elérhető marad az OpenView-ban, amíg a(z) {{folders}} mappa nyitott. Az eltávolításához tiltsa le az OpenView-t ezen a mappán.",
     "StaysOpenThroughFolders": "Ez az elem elérhető marad az OpenView-ban, amíg a(z) {{folders}} mappák nyitottak. Az eltávolításához tiltsa le az OpenView-t ezeken a mappákon.",
     "StaysOpenThroughAFolder": "Ez az elem elérhető marad az OpenView-ban, amíg egy fölötte lévő mappa nyitott. Az eltávolításához tiltsa le az OpenView-t azon a mappán.",
-    "ConfirmDeleteButton": "Igen, törlöm!",
-    "Ok": "OK",
     "DiscardChanges": "Elveti a nem mentett módosításokat?",
     "NoRevision": "A szerver nem küldött egyidejűség-ellenőrző azonosítót. Mentés előtt nyissa meg újra ezt a párbeszédablakot.",
     "UnknownAction": "Ismeretlen művelet.",
@@ -413,7 +419,15 @@
     "HHEARVSCoverage": "HHEARVS · A lefedettség részleges. Egyes intézmények és szülőkapcsolatok hiányoznak.",
     "ChoosePublicationVersion": "Kérjük, válassza ki a közzététel verzióját.",
     "VersionAfter": "Adjon meg a(z) {{version}} verziónál későbbi verziót.",
-    "VersionNotBefore": "Adjon meg {{version}} vagy annál későbbi verziót."
+    "VersionNotBefore": "Adjon meg {{version}} vagy annál későbbi verziót.",
+    "Create": "Létrehozás",
+    "NameTaken": "Ebben a mappában már van „{{name}}” nevű elem. Adjon meg másik nevet.",
+    "NameTakenThere": "A célmappában már van „{{name}}” nevű elem. Válasszon másik mappát.",
+    "NameHasSlash": "A mappa neve nem tartalmazhat „/” karaktert.",
+    "NameHasControlCharacter": "A mappa neve nem tartalmazhat tabulátort, sortörést vagy más vezérlőkaraktert.",
+    "PublicationIsFinal": "A közzétett verzió többé nem módosítható.",
+    "TemplateInUse": "Ehhez a sablonhoz {{count}} példány tartozik, ezért nem törölhető. Először törölje a példányokat.",
+    "TemplateInUseOne": "Ehhez a sablonhoz {{count}} példány tartozik, ezért nem törölhető. Először törölje a példányt."
   },
   "VersionPicker": {
     "Major": "Főverzió",
@@ -756,8 +770,13 @@
     "MoveLocationUnavailable": "Az aktuális mappa nem ellenőrizhető. Frissítse a munkaterületet, majd próbálja újra.",
     "MoveDestinationUnavailable": "A célmappa nem ellenőrizhető. Frissítse a munkaterületet, majd próbálja újra.",
     "MoveNotAttempted": "Nem történt kísérlet, mert egy korábbi áthelyezés nem sikerült.",
-    "MovedOne": "{{count}} elem áthelyezve.",
-    "Moved": "{{count}} elem áthelyezve."
+    "MoveSelected": "Áthelyezés ({{count}})",
+    "MoveNameTaken": "A célmappában már van ilyen nevű elem.",
+    "CreatedIn": "Létrehozva: „{{name}}”. Mappa: {{folder}}.",
+    "DraftedIn": "Vázlat létrehozva: „{{name}}”. Mappa: {{folder}}.",
+    "MovedTo": "Áthelyezve: „{{name}}”. Mappa: {{folder}}.",
+    "MovedItemsTo": "{{count}} elem áthelyezve. Mappa: {{folder}}.",
+    "MovedItemsToOne": "{{count}} elem áthelyezve. Mappa: {{folder}}."
   },
   "FolderDeletion": {
     "Title": "Törlés",
@@ -799,7 +818,6 @@
     "ExternalCountMixedOne": "{{count}} külső példány ({{restricted}} nem látható Ön számára)",
     "Eligible": "Törölhető",
     "Refresh": "Leltár frissítése",
-    "Delete": "Mappa és tartalmának törlése",
     "Stopped": "A törlés nem fejeződött be. A folytatás előtt tekintse át az új leltárt.",
     "DeletedSoFar": "Eddig megerősített törlések",
     "NotOwner": "A mappát és annak tartalmát csak a mappa tulajdonosa törölheti.",
@@ -841,16 +859,14 @@
     "ReferencesAllRestrictedOne": "A törlendő mappájukon kívüli példányokkal rendelkező, illetve egyenként kijelölt, példányokkal rendelkező sablonok: {{templates}} ({{instances}} Ön számára nem látható példány). Valószínűleg egy másik felhasználó hozott létre metaadatot egy megosztott sablonból; kérje meg őt vagy egy adminisztrátort, hogy előbb törölje.",
     "ReferencesMixed": "A törlendő mappájukon kívüli példányokkal rendelkező, illetve egyenként kijelölt, példányokkal rendelkező sablonok: {{templates}} ({{instances}} példány, ebből {{restricted}} nem látható Ön számára). Törölje az alábbi elérhető példányokat, és kérje meg a többi felhasználót vagy egy adminisztrátort a korlátozott példányok törlésére.",
     "ReferencesMixedOne": "A törlendő mappájukon kívüli példányokkal rendelkező, illetve egyenként kijelölt, példányokkal rendelkező sablonok: {{templates}} ({{instances}} példány, ebből {{restricted}} nem látható Ön számára). Törölje az alábbi elérhető példányokat, és kérje meg a többi felhasználót vagy egy adminisztrátort a korlátozott példány törlésére.",
-    "DeleteContents": "Kijelölt elemek és tartalmuk törlése",
-    "Delete": "Kijelölt elemek törlése",
     "InventoryUnavailable": "A teljes kijelölés nem ellenőrizhető. A törléshez minden leltárnak, jogosultságnak és verziónak elérhetőnek kell lennie. Zárja be az ablakot és ellenőrizze a kijelölést, vagy frissítse a leltárt.",
     "Uncertain": "A törlés leállt. Egyes elemek már törlődhettek; az igazolt számok alább láthatók. A rendszer nem kísérelte meg a további kijelölt elemek törlését. Ellenőrizze a megmaradt elemeket és frissítse a leltárt az újabb megerősítés előtt.",
     "ItemsUnavailable": "A kijelölt elemek nem ellenőrizhetők. A törléshez minden elem jogosultságainak és verziójának elérhetőnek kell lennie. Használja az Újraellenőrzés gombot, vagy zárja be az ablakot és ellenőrizze a kijelölést.",
     "ItemsUncertain": "A törlés leállt. Egyes elemek már törlődhettek, az igazolt szám alább látható. A rendszer nem kísérelte meg a további kijelölt elemek törlését. Az újabb törlés előtt az Újraellenőrzés gombbal nézze meg, mi maradt.",
     "ItemChanged": "Egy elem vagy annak jogosultsága megváltozott. A folytatás előtt használja az Újraellenőrzés gombot.",
     "ItemsStopped": "A törlés leállt, mielőtt minden elem törlődött volna. A folytatás előtt használja az Újraellenőrzés gombot.",
-    "SimpleConfirmOne": "Törölni szeretné ezt az egy elemet?",
-    "SimpleConfirm": "Törölni szeretné ezt a(z) {{count}} elemet?",
+    "SimpleConfirmOne": "Véglegesen törli ezt az elemet? Ez a művelet nem vonható vissza.",
+    "SimpleConfirm": "Véglegesen törli ezt a(z) {{count}} elemet? Ez a művelet nem vonható vissza.",
     "CheckingItems": "Törlési jogosultságok ellenőrzése…",
     "ItemReferences": "A kijelölt sablonokhoz még {{instances}} példány tartozik. Először törölje ezeket a példányokat.",
     "ItemReferencesOne": "A kijelölt sablonokhoz még {{instances}} példány tartozik. Először törölje ezeket a példányokat.",

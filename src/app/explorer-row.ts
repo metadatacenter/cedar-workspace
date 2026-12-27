@@ -35,8 +35,14 @@ export interface Action {
   enabled: boolean;
 }
 
+/** A selection of several items, which the Move of any one of them takes together. */
+export interface MovedTogether {
+  count: number;
+  allowed: boolean;
+}
+
 /** Actions available for a resource row or inspector menu, translated via `i18n`. */
-export function actions(r: Resource, i18n: Pick<I18n, "t">): Action[] {
+export function actions(r: Resource, i18n: Pick<I18n, "t">, together?: MovedTogether): Action[] {
   const cap = (key: string) => can(r, key);
   const label = (key: string) => i18n.t(key);
   return [
@@ -67,8 +73,10 @@ export function actions(r: Resource, i18n: Pick<I18n, "t">): Action[] {
     },
     {
       id: "move",
-      label: label("ResourceActions.Move"),
-      enabled: cap("moveResource"),
+      label: together
+        ? i18n.t("Explorer.MoveSelected", { count: together.count })
+        : label("ResourceActions.Move"),
+      enabled: together ? together.allowed : cap("moveResource"),
     },
     {
       id: "rename",

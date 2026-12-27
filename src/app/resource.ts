@@ -1,6 +1,7 @@
 import { TitleCasePipe } from "@angular/common";
 import { resourceSelector, resourcePathId } from "./resource-address";
 import { applyListingFilters } from "./listing-filters";
+import { bestMatch } from "./listing-preferences";
 import type { Category } from "./category";
 import type { I18n } from "./i18n";
 import { serverLanguage } from "./server-text";
@@ -179,15 +180,23 @@ export const can = (r: Resource | undefined, action: string) => {
       !!permissions.availableActions?.includes(action))
   );
 };
+/** How many items a page of a listing holds. */
+export const pageSize = 50;
 export function listingPath(
   params: URLSearchParams,
   home: string,
   sort: string,
   offset: number,
+  limit = pageSize,
 ): string {
+  // The server ranks a search by best match when the sort names no column.
+  const order = [
+    ...(params.get("folders") === "first" ? ["foldersFirst"] : []),
+    ...(sort === bestMatch ? [] : [sort]),
+  ].join(",");
   const query = new URLSearchParams({
-    sort: params.get("folders") === "first" ? "foldersFirst," + sort : sort,
-    limit: "50",
+    ...(order ? { sort: order } : {}),
+    limit: String(limit),
     offset: String(offset),
   });
   if (params.get("version") === "latest") query.set("version", "latest");

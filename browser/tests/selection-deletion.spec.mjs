@@ -15,7 +15,7 @@ for(const grid of [true,false]) test(`selection delete reviews nested folders an
   await dialog.getByText('View complete inventory',{exact:true}).click();
   await expect(dialog.locator('tbody tr')).toHaveCount(8);
   expect(writes).toHaveLength(0);
-  await dialog.getByRole('button',{name:'Delete selected items and contents',exact:true}).click();
+  await dialog.getByRole('button',{name:'Delete',exact:true}).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('.toast')).toHaveText('Deleted.');
   expect(writes).toEqual([
@@ -33,18 +33,18 @@ test('cancellation returns keyboard focus without changing selection or sending 
 });
 test('permission refusal disables the complete selection, with accessible explanation',async({page,api})=>{
   const writes=await selectionFixture(page,{denied:true});const dialog=await selectDeletion(page,['folder','separate']);
-  await expect(dialog.getByRole('button',{name:'Delete selected items and contents'})).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Delete'})).toBeDisabled();
   await expect(dialog.getByRole('alert')).toContainText('Items without delete permission: 1');
   expect(writes).toHaveLength(0);
 });
 test('a failure after deleting a folder reports its confirmed contents and does not retry',async({page,api})=>{
   const writes=await selectionFixture(page,{failAt:2});const dialog=await selectDeletion(page,['folder','separate']);
-  await dialog.getByRole('button',{name:'Delete selected items and contents'}).click();
+  await dialog.getByRole('button',{name:'Delete'}).click();
   await expect(dialog).toContainText('Confirmed deletions so far');
   // The server refused the record, so nothing of it was deleted, and the dialog says which and why.
   await expect(dialog.getByRole('alert').first()).toHaveText('Separate record: An item changed or its permission changed. Refresh the inventory before continuing.');
   await expect(dialog).not.toContainText('Some items may already have been deleted');
-  await expect(dialog.getByRole('button',{name:'Delete selected items and contents'})).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Delete'})).toBeDisabled();
   expect(writes).toHaveLength(2);
   await dialog.getByRole('button',{name:'Refresh inventory'}).click();
   await expect(dialog).toContainText('Total items to delete: 1.');
@@ -54,7 +54,7 @@ for(const width of [1440,375]) test(`selection confirmation layout, central styl
   await page.setViewportSize({width,height:1000});await selectionFixture(page);const dialog=await selectDeletion(page);
   await dialog.getByText('View complete inventory',{exact:true}).click();
   const bounds=await dialog.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(width);
-  await expect(dialog.getByRole('button',{name:'Delete selected items and contents'})).toBeInViewport();
+  await expect(dialog.getByRole('button',{name:'Delete'})).toBeInViewport();
   expect((await new AxeBuilder({page}).include('cedar-folder-deletion-dialog').analyze()).violations).toEqual([]);
   const color=await dialog.locator('.destructive-action').evaluate(el=>{
     const probe=document.createElement('span');probe.style.color='var(--cedar-status-error-text)';el.append(probe);
@@ -72,7 +72,7 @@ for(const width of [1440,375]) test(`selection confirmation layout, central styl
 
 test('individual records share one confirmation and retain content revision guards',async({page,api})=>{
   const writes=await selectionFixture(page);const dialog=await selectDeletion(page,['instance1','separate']);
-  await expect(dialog).toContainText('Do you want to delete these 2 items?');
+  await expect(dialog).toContainText('Delete these 2 items permanently? This cannot be undone.');
   await expect(dialog.locator('details, .deletion-counts')).toHaveCount(0);
   await expect(dialog.getByRole('button',{name:'Refresh inventory'})).toHaveCount(0);
   await expect(dialog).not.toContainText('folder');
@@ -86,12 +86,14 @@ for(const width of [1440,375]) test(`item-only deletion is a simple confirmation
   await page.setViewportSize({width,height:1000});
   const writes=await selectionFixture(page);const dialog=await selectDeletion(page,['instance1','separate']);
   await expect(dialog).toHaveAccessibleName('Delete');
-  await expect(dialog.getByText('Do you want to delete these 2 items?',{exact:true})).toBeVisible();
+  await expect(dialog.getByText('Delete these 2 items permanently? This cannot be undone.',{exact:true})).toBeVisible();
   await expect(dialog.locator('details, .deletion-counts')).toHaveCount(0);
   await expect(dialog.getByRole('button',{name:'Refresh inventory'})).toHaveCount(0);
   await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
   expect((await dialog.boundingBox()).height).toBeLessThan(250);
   expect((await new AxeBuilder({page}).include('cedar-folder-deletion-dialog').analyze()).violations).toEqual([]);
+  // The dialog can open under the pointer that pressed Delete in the toolbar.
+  await page.mouse.move(0,0);
   if(comparePixels()) await expect(dialog).toHaveScreenshot(`simple-delete-${width}.png`);
   await page.keyboard.press('Escape');await expect(dialog).toBeHidden();
   expect(writes).toHaveLength(0);
@@ -112,6 +114,8 @@ test('a simple confirmation is busy while it checks the items, then offers Delet
   release();
   await expect(dialog.locator('.deletion-body')).toHaveAttribute('aria-busy','false');
   await expect(remove).toBeEnabled();
+  // The dialog can open with Delete under the pointer, where it shows its hover style.
+  await page.mouse.move(0,0);
   const style=await remove.evaluate(el=>{
     const probe=document.createElement('span');probe.style.color='var(--cedar-status-error-text)';el.append(probe);
     const result={color:getComputedStyle(el).color,expected:getComputedStyle(probe).color,opacity:getComputedStyle(el).opacity};probe.remove();return result;
@@ -185,10 +189,10 @@ for (const grid of [true,false]) {
     const dialog=page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     await expect(page.locator('body')).not.toHaveClass(/explorer-dragging/);
-    const confirm=dialog.getByRole('button',{name:kind==='folders'?'Delete selected items and contents':'Delete',exact:true});
+    const confirm=dialog.getByRole('button',{name:kind==='folders'?'Delete':'Delete',exact:true});
     await expect(confirm).toBeEnabled();
     if(kind==='folders') await expect(dialog).toContainText('Total items to delete: 8.');
-    else await expect(dialog).toContainText(kind==='single' ? 'Do you want to delete this one item?' : 'Do you want to delete these 2 items?');
+    else await expect(dialog).toContainText(kind==='single' ? 'Delete this item permanently? This cannot be undone.' : 'Delete these 2 items permanently? This cannot be undone.');
     expect(writes).toHaveLength(0);
     await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
     await expect(page.locator('.selection-delete')).toBeFocused();
@@ -265,7 +269,7 @@ test('a deletion with a folder that stops without a reason says it stopped once'
   const writes=await selectionFixture(page);
   await page.route('**/api/resource/template-instances/separate',route=>route.request().method()==='DELETE'?route.abort('failed'):route.fallback());
   const dialog=await selectDeletion(page,['folder','separate']);
-  await dialog.getByRole('button',{name:'Delete selected items and contents',exact:true}).click();
+  await dialog.getByRole('button',{name:'Delete',exact:true}).click();
   await expect(dialog).toContainText('Confirmed deletions so far');
   await expect(dialog.getByText('Deletion stopped before everything was removed. Review a fresh inventory before continuing.',{exact:true})).toHaveCount(1);
   expect(writes.map(w=>w.path.split('/').at(-1))).toEqual(['deletion']);

@@ -100,6 +100,7 @@ export class ExplorerRows {
   readonly grid = input.required<boolean>();
   readonly selectedIds = input.required<ReadonlySet<string>>();
   readonly canDragSelection = input.required<boolean>();
+  readonly canMoveSelection = input(false);
   readonly dropTarget = input("");
   readonly validDropIds = input.required<ReadonlySet<string>>();
   readonly movedTarget = input("");
@@ -165,6 +166,15 @@ export class ExplorerRows {
   readonly menuActions = computed(() => {
     this.i18n.version();
     const match = this.menuRow();
-    return match ? actions(match, this.i18n) : emptyRowActions;
+    const selected = this.selectedIds();
+    return match
+      ? actions(
+          match,
+          this.i18n,
+          selected.size > 1 && selected.has(match["@id"])
+            ? { count: selected.size, allowed: this.canMoveSelection() }
+            : undefined,
+        )
+      : emptyRowActions;
   });
 }

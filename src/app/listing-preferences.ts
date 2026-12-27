@@ -67,6 +67,20 @@ export function listingSort(value: string | null): string {
   const sort = sortPreferences(value);
   return (sort.sortDirection === "desc" ? "-" : "") + sort.sortBy;
 }
+/** The sort of a search that lists its results by how well they match. It is no column, so it has no direction. */
+export const bestMatch = "best-match";
+/** The query parameter that sorts a search by a column. A search without it lists the best matches first. */
+export const SEARCH_SORT_PARAM = "search_sort";
+/**
+ * The sort of the listing an address names. A search has a sort of its own, so that ranking its results
+ * leaves the order the person keeps for folders as it was. The address carries that order all the same,
+ * for the folder opened next.
+ */
+export function addressSort(params: URLSearchParams): string {
+  if (!params.get("search")?.trim()) return listingSort(params.get("sort"));
+  const sort = params.get(SEARCH_SORT_PARAM);
+  return sort ? listingSort(sort) : bestMatch;
+}
 /** The listing preferences an address names. The view is passed in, since it is kept apart from the listing. */
 export function preferencesFromParams(params: URLSearchParams, grid: boolean): ListingPreferences {
   return {

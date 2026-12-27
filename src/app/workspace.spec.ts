@@ -88,12 +88,14 @@ describe("Angular Workspace", () => {
           workspace.search = search;
           const navigate = vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true);
           workspace.submitSearch();
+          // A folder is what an empty search would return to, and it is on show already.
+          if (!sharing && !search.trim()) return expect(navigate).not.toHaveBeenCalled();
           expect(navigate).toHaveBeenCalledWith(["/dashboard"], {
             queryParams: {
               sort: "name",
               ...(list ? { view: "list" } : {}),
               ...(sharing ? { sharing } : {}),
-              ...(search.trim() ? { search: search.trim() } : sharing ? {} : { folderId: "home" }),
+              ...(search.trim() ? { search: search.trim() } : {}),
             },
           });
         });
@@ -212,7 +214,7 @@ describe("Angular Workspace", () => {
     defined(table.querySelectorAll("th button")[1], "second sort button")
       .dispatchEvent(new MouseEvent("click"));
     // Vitest types a matcher as `any`, so the spec holds it as `unknown` before placing it in an object.
-    const sorted: unknown = expect.objectContaining({ sort: "lastUpdatedOnTS" });
+    const sorted: unknown = expect.objectContaining({ sort: "-lastUpdatedOnTS" });
     expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: sorted }));
   });
   it("lists version and status after Last modified, blank for instances and folders", async () => {

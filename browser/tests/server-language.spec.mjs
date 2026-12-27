@@ -99,7 +99,7 @@ test("each place that shows a server's message marks it English", async ({ page,
   await page.locator(".row-actions > button").last().click();
   await page.locator(".resource-menu button").filter({ hasText: "Átnevezés" }).click();
   const dialog = page.locator("dialog[open]");
-  await expect(dialog.locator("button").last()).toBeEnabled();
+  await expect(dialog.locator("form")).toHaveAttribute("aria-busy", "false");
   await dialog.locator("input").first().fill("Renamed");
   await dialog.locator("footer button").last().click();
   await shown(badName);

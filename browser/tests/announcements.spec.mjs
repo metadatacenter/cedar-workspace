@@ -82,7 +82,7 @@ test("a search, a filter and a page change announce their results once, without 
   await type.click();
   await page.getByRole("checkbox", { name: "Field", exact: true }).check();
   await page.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(region).toHaveText("No items found.");
+  await expect(region).toHaveText("No items match these filters.");
   await expect(type).toBeFocused();
   await page.getByRole("button", { name: "Clear type filter" }).click();
   await expect(region).toHaveText("Displaying 1–50 of 120");
@@ -99,7 +99,7 @@ test("a search, a filter and a page change announce their results once, without 
     "Displaying 1–1 of 1",
     "No items found.",
     "Displaying 1–50 of 120",
-    "No items found.",
+    "No items match these filters.",
     "Displaying 1–50 of 120",
     "Displaying 51–100 of 120",
   ]);
@@ -341,7 +341,8 @@ test("each toast says its message from a status region already in the page", asy
 
   await page.getByRole("button", { name: "Actions for Study metadata", exact: true }).click();
   await page.locator(".resource-menu").getByRole("button", { name: "Rename", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Renamed");
+  await page.getByRole("dialog").getByRole("button", { name: "Rename", exact: true }).click();
   await expect(toast).toHaveText("Saved.");
   await expect(region).toHaveText("Saved.");
   // The toast only shows the message, so it is said once.
@@ -614,11 +615,12 @@ test("a dialog's notices and its folder list's loading row are said from regions
   await page.locator(".resource-menu").getByRole("button", { name: "Rename", exact: true }).click();
   const rename = page.locator("cedar-resource-dialog dialog");
   const dialogRegion = rename.locator(":scope > cedar-status");
-  await expect(rename.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+  // Nothing has changed yet, so there is nothing to save.
+  await expect(rename.getByRole("button", { name: "Rename", exact: true })).toBeDisabled();
   await expect(dialogRegion).toHaveText("");
   api.fail = true;
   await rename.getByRole("textbox").first().fill("Renamed");
-  await rename.getByRole("button", { name: "Save", exact: true }).click();
+  await rename.getByRole("button", { name: "Rename", exact: true }).click();
   const recover = "Reload the current revision before saving again. Your edits will be kept.";
   const notice = rename.locator("form > p").filter({ hasText: recover });
   await expect(notice).toBeVisible();
@@ -767,7 +769,7 @@ test("the delete dialog says it is checking and deleting from outside the part i
   expect(await insideBusy()).toBe(false);
   releasePlan();
   await expect(status).toHaveText("");
-  await dialog.getByRole("button", { name: "Delete folder and contents", exact: true }).click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(status).toHaveText("Deleting the confirmed items…");
   await expect(dialog.locator(".deletion-body")).toHaveAttribute("aria-busy", "true");
   expect(await insideBusy()).toBe(false);

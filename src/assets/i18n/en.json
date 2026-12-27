@@ -76,7 +76,8 @@
     "Privacy": "Privacy",
     "Monitoring": "Monitoring",
     "Help": "Help",
-    "About": "About"
+    "About": "About",
+    "ClearSearch": "Clear search"
   },
   "Errors": {
     "InvalidResourceReport": "The server returned incomplete or mismatched resource details. Please retry.",
@@ -94,7 +95,10 @@
     "Unreachable": "The server could not be reached. Check your connection and try again.",
     "UnreadableResponse": "The server sent an answer CEDAR cannot read. Please retry.",
     "ChangedEditsKept": "This item changed since you opened it. Your edits have been kept. Cancel and reopen to review the latest version.",
-    "DeletedEditsKept": "This item was deleted. Your edits have been kept."
+    "DeletedEditsKept": "This item was deleted. Your edits have been kept.",
+    "FolderAccessLost": "You no longer have access to this folder.",
+    "FolderAccessDenied": "You do not have access to this folder.",
+    "ItemAccessLost": "You no longer have access to this item."
   },
   "Confirmation": {
     "Title": "Are you sure?"
@@ -103,7 +107,8 @@
     "Dismiss": "Dismiss notification"
   },
   "Description": {
-    "Empty": "No description"
+    "Empty": "No description",
+    "LeaveWhileSaving": "The description is still being saved. Continue and check it later?"
   },
   "Categories": {
     "Title": "Categories",
@@ -220,6 +225,7 @@
     "Mixed": "Mixed with files",
     "Version": "Version",
     "Fields": {
+      "BestMatch": "Best match",
       "Name": "Name",
       "LastModified": "Last modified",
       "Created": "Date created"
@@ -322,7 +328,9 @@
     "ControlledTermSources": "{{count}} controlled-term sources",
     "ControlledTermSourcesOne": "{{count}} controlled-term source",
     "RulePattern": "pattern",
-    "RuleTimezone": "timezone"
+    "RuleTimezone": "timezone",
+    "NoMatches": "No items match these filters.",
+    "CannotAddHere": "You can view this folder but cannot add items to it."
   },
   "Preview": {
     "Label": "Preview",
@@ -385,12 +393,12 @@
     "NoSubfolders": "No subfolders",
     "DestinationNotAllowed": "You cannot use this folder as the destination.",
     "ConfirmDelete": {
-      "folder": "Are you sure you want to delete the selected folder?",
-      "element": "Are you sure you want to delete the selected element?",
-      "template": "Are you sure you want to delete the selected template?",
-      "field": "Are you sure you want to delete the selected field?",
-      "instance": "Are you sure you want to delete the selected instance?",
-      "value-constraint": "Are you sure you want to delete the selected value constraint?"
+      "folder": "Delete this folder permanently? This cannot be undone.",
+      "element": "Delete this element permanently? This cannot be undone.",
+      "template": "Delete this template permanently? This cannot be undone.",
+      "field": "Delete this field permanently? This cannot be undone.",
+      "instance": "Delete this instance permanently? This cannot be undone.",
+      "value-constraint": "Delete this value constraint permanently? This cannot be undone."
     },
     "WillBeOpen": "This item will be available through OpenView.",
     "WillNotBeOpen": "This item will no longer be available through OpenView.",
@@ -400,8 +408,6 @@
     "StaysOpenThroughFolder": "This item stays available through OpenView while the folder {{folders}} is open. Disable OpenView on that folder to remove it.",
     "StaysOpenThroughFolders": "This item stays available through OpenView while the folders {{folders}} are open. Disable OpenView on those folders to remove it.",
     "StaysOpenThroughAFolder": "This item stays available through OpenView while a folder above it is open. Disable OpenView on that folder to remove it.",
-    "ConfirmDeleteButton": "Yes, delete it!",
-    "Ok": "Ok",
     "DiscardChanges": "Discard unsaved changes?",
     "NoRevision": "No concurrency validator was returned. Reopen this dialog before saving.",
     "UnknownAction": "Unknown action.",
@@ -413,7 +419,15 @@
     "HHEARVSCoverage": "HHEARVS · Coverage is partial. Some institutions and parent links are missing.",
     "ChoosePublicationVersion": "Please select the publication version.",
     "VersionAfter": "Use a version later than {{version}}.",
-    "VersionNotBefore": "Use version {{version}} or later."
+    "VersionNotBefore": "Use version {{version}} or later.",
+    "Create": "Create",
+    "NameTaken": "This folder already contains an item named “{{name}}”. Enter another name.",
+    "NameTakenThere": "The destination folder already contains an item named “{{name}}”. Choose another folder.",
+    "NameHasSlash": "A folder name cannot contain “/”.",
+    "NameHasControlCharacter": "A folder name cannot contain a tab, a line break or another control character.",
+    "PublicationIsFinal": "A published version can no longer be changed.",
+    "TemplateInUse": "This template has {{count}} instances and cannot be deleted. Delete the instances first.",
+    "TemplateInUseOne": "This template has {{count}} instance and cannot be deleted. Delete the instance first."
   },
   "VersionPicker": {
     "Major": "Major",
@@ -756,8 +770,13 @@
     "MoveLocationUnavailable": "The current folder could not be confirmed. Refresh Workspace and try again.",
     "MoveDestinationUnavailable": "The destination folder could not be confirmed. Refresh Workspace and try again.",
     "MoveNotAttempted": "Not attempted, because an earlier move failed.",
-    "MovedOne": "Moved {{count}} item.",
-    "Moved": "Moved {{count}} items."
+    "MoveSelected": "Move ({{count}})",
+    "MoveNameTaken": "The destination folder already contains an item with this name.",
+    "CreatedIn": "Created “{{name}}” in {{folder}}.",
+    "DraftedIn": "Created a draft of “{{name}}” in {{folder}}.",
+    "MovedTo": "Moved “{{name}}” to {{folder}}.",
+    "MovedItemsTo": "Moved {{count}} items to {{folder}}.",
+    "MovedItemsToOne": "Moved {{count}} item to {{folder}}."
   },
   "FolderDeletion": {
     "Title": "Delete",
@@ -799,7 +818,6 @@
     "ExternalCountMixedOne": "{{count}} outside instance ({{restricted}} not visible to you)",
     "Eligible": "Eligible",
     "Refresh": "Refresh inventory",
-    "Delete": "Delete folder and contents",
     "Stopped": "Deletion stopped before everything was removed. Review a fresh inventory before continuing.",
     "DeletedSoFar": "Confirmed deletions so far",
     "NotOwner": "Only the owner of this folder can delete it and its contents.",
@@ -841,16 +859,14 @@
     "ReferencesAllRestrictedOne": "Templates with instances outside their deletion folder, or individually selected templates with instances: {{templates}} ({{instances}} instance, not visible to you). Another user likely created metadata from a shared template; ask them or an administrator to delete it first.",
     "ReferencesMixed": "Templates with instances outside their deletion folder, or individually selected templates with instances: {{templates}} ({{instances}} instances, including {{restricted}} not visible to you). Delete the accessible instances below, and ask other users or an administrator to delete any you cannot view.",
     "ReferencesMixedOne": "Templates with instances outside their deletion folder, or individually selected templates with instances: {{templates}} ({{instances}} instance, including {{restricted}} not visible to you). Delete the accessible instances below, and ask other users or an administrator to delete any you cannot view.",
-    "DeleteContents": "Delete selected items and contents",
-    "Delete": "Delete selected items",
     "InventoryUnavailable": "The complete selection could not be checked. Nothing can be deleted until all inventories, permissions and revisions are available. Close and review your selection, or refresh the inventory.",
     "Uncertain": "Deletion stopped. Some items may already have been deleted; confirmed counts are shown below. No further selected items were attempted. Review what remains and refresh the inventory before confirming again.",
     "ItemsUnavailable": "The selected items could not be checked. Nothing can be deleted until every item's permissions and revision are available. Use Check again, or close and review your selection.",
     "ItemsUncertain": "Deletion stopped. Some items may already have been deleted, and the number confirmed is shown below. No further selected items were attempted. Use Check again to see what remains before deleting again.",
     "ItemChanged": "An item changed or its permission changed. Use Check again before continuing.",
     "ItemsStopped": "Deletion stopped before every item was deleted. Use Check again before continuing.",
-    "SimpleConfirmOne": "Do you want to delete this one item?",
-    "SimpleConfirm": "Do you want to delete these {{count}} items?",
+    "SimpleConfirmOne": "Delete this item permanently? This cannot be undone.",
+    "SimpleConfirm": "Delete these {{count}} items permanently? This cannot be undone.",
     "CheckingItems": "Checking delete permissions…",
     "ItemReferences": "Selected templates still have {{instances}} instances. Delete those instances first.",
     "ItemReferencesOne": "Selected templates still have {{instances}} instance. Delete that instance first.",

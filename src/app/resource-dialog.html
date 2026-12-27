@@ -35,6 +35,14 @@
         >{{title(resource)}}</span
       >
     </p>
+    } @if(resources.length){
+    <ul class="dialog-resources" [attr.aria-label]="'SelectionDeletion.Selected' | translate">
+      @for(r of resources; track r['@id']){
+      <li class="resource-dialog-resource">
+        <cedar-icon [name]="resourceIcon(r.resourceType)" /><span>{{title(r)}}</span>
+      </li>
+      }
+    </ul>
     } @if(error()){
     <p class="alert" role="alert" [attr.lang]="error() | serverLanguage">{{error()}}</p>
     } @if(journalStorageError()){
@@ -68,7 +76,7 @@
           rows="3"
         ></textarea></label
       >} @if(action==='publish'){
-      <p>{{'ResourceDialog.ChoosePublicationVersion' | translate}}</p>
+      <p>{{'ResourceDialog.ChoosePublicationVersion' | translate}} {{'ResourceDialog.PublicationIsFinal' | translate}}</p>
       @if(currentSources.length){
         <div role="status">
           @for (source of currentSources; track source) {
@@ -115,7 +123,7 @@
           [sort]="folderSort"
           [busy]="busy()"
           [disabled]="reloadRequired()"
-          [disabledId]="resource?.['@id']"
+          [disabledIds]="movingIds"
           (openFolder)="browse($event)"
           (sortChange)="sortFolders($event)"
         />
@@ -142,7 +150,8 @@
       </section>
       } @if(action==='delete'){
       <p>
-        {{'ResourceDialog.ConfirmDelete.' + resource?.resourceType | translate}}
+        {{instances() ? i18n.counted('ResourceDialog.TemplateInUse', instances()) :
+        ('ResourceDialog.ConfirmDelete.' + resource?.resourceType | translate)}}
       </p>
       } @if(action==='make-open' || action==='make-not-open'){
       <p>{{openViewMessage()}}</p>
@@ -154,7 +163,7 @@
       ><button
         class="primary"
         type="submit"
-        [disabled]="busy()||reloadRequired()||!destinationAllowed"
+        [disabled]="busy()||!sendable"
       >
         {{submitLabel | translate}}
       </button>

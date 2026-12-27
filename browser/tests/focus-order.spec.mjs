@@ -132,6 +132,7 @@ test("with an item selected, Tab goes on from its row into the Information panel
     ...header,
     ...navigation,
     ...toolbar.slice(0, -2),
+    'button "Move (1)"',
     'button "Delete (1)"',
     ...toolbar.slice(-2),
     'button "Name"',
@@ -441,7 +442,7 @@ test("deleting the focused item moves focus to the row in its place, the last ro
   ]) {
     const dialog = await command(page, id, "Delete");
     await dialog
-      .getByRole("button", { name: "Yes, delete it!", exact: true })
+      .getByRole("button", { name: "Delete", exact: true })
       .focus();
     await page.keyboard.press("Enter");
     await expect(
@@ -481,7 +482,7 @@ test("moving the focused item moves focus to the row in its place", async ({
     "aria-busy",
     "false",
   );
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
   await expect(
     page.getByRole("row", { name: /^Instance Record b / }),
   ).toHaveCount(0);
@@ -813,9 +814,10 @@ test("dismissing a notification or an error returns focus to where it came from"
     .locator(".resource-menu")
     .getByRole("button", { name: "Rename", exact: true })
     .click();
+  await page.getByLabel("Name", { exact: true }).fill("Renamed");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Save", exact: true })
+    .getByRole("button", { name: "Rename", exact: true })
     .click();
   await expect(page.locator(".toast")).toContainText("Saved.");
   await toggle.focus();

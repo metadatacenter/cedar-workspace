@@ -265,9 +265,10 @@ const states = {
   notification: async (page) => {
     await dashboard(page);
     await action(page, "Rename");
+    await page.getByLabel("Name", { exact: true }).fill("Renamed");
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Save", exact: true })
+      .getByRole("button", { name: "Rename", exact: true })
       .click();
     await expect(page.locator(".toast")).toContainText("Saved.");
   },
@@ -530,20 +531,6 @@ const typeFilterStates = [
 const filters = [...typeFilterStates, "date filter"];
 const newMenu = "The open New menu";
 const datePopover = "The open date filter";
-/**
- * Text of the listing a narrow window's open type filter lies over in part. The table scrolls
- * sideways in its container there, so the text is measured scrolled into view.
- */
-const narrowListing = (target, text, measured = "at least 4.5:1") => ({
-  rule: "color-contrast",
-  target,
-  text,
-  states: ["narrow type filter"],
-  measured,
-  reason: `In a narrow window the open type filter lies over part of the listing${
-    measured.startsWith("at least") ? ", and its shadow falls across this text" : ""
-  }. What shows of this text meets 4.5:1 against the row.`,
-});
 /** Text of the Permissions dialog's access list that a narrow window's dialog body scrolls out of view. */
 const narrowAccess = (target, text, measured) => ({
   rule: "color-contrast",
@@ -628,15 +615,6 @@ const settled = [
     ["date filter"],
     datePopover,
   ),
-  {
-    rule: "color-contrast",
-    target: ".column-label",
-    text: "Version",
-    states: ["date filter"],
-    measured: "at least 4.5:1",
-    reason:
-      "The open date filter lies over part of the column's name, and its shadow falls across the rest, which meets 4.5:1.",
-  },
   covered("time", "1 day ago", ["date filter"], datePopover),
   covered(
     ".paging > span:nth-child(2)",
@@ -644,20 +622,8 @@ const settled = [
     ["date filter", "narrow type filter"],
     "The open filter popover",
   ),
-  {
-    rule: "color-contrast",
-    target: "td:nth-child(3)",
-    text: "1.0.0",
-    states: ["date filter"],
-    measured: "at least 4.5:1",
-    reason:
-      "The open date filter lies over part of the row's version. What shows meets 4.5:1 against the row.",
-  },
-  narrowListing('th[aria-sort="none"] > button', "Last modified"),
-  narrowListing(".column-label", "Version"),
-  narrowListing("time", "1 day ago"),
-  narrowListing("td:nth-child(3)", "1.0.0", "at least 4.5:1"),
-  narrowListing("td:nth-child(3) > span:nth-child(2)", "·", "16.10:1"),
+  covered('th[aria-sort="none"] > button', "Last modified", ["narrow type filter"], "The open type filter"),
+  covered("time", "1 day ago", ["narrow type filter"], "The open type filter"),
   // Text axe cannot see whole behind its background.
   {
     rule: "color-contrast",

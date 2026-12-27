@@ -41,6 +41,13 @@ export class AppHeader {
   readonly search = model("");
   /** Emits the trimmed search when the person submits it. */
   readonly searched = output<string>();
+  /** Emits when the person empties the search box with its button. */
+  readonly cleared = output<void>();
+  clear(input: HTMLInputElement) {
+    this.search.set("");
+    input.focus();
+    this.cleared.emit();
+  }
   submit() {
     this.searched.emit(this.search().trim());
   }
