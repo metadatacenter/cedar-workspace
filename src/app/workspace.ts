@@ -540,18 +540,25 @@ export class Workspace {
     panel?.focus({ preventScroll: true });
     panel?.scrollIntoView({ block: "start" });
   }
-  private detailsTimer?: ReturnType<typeof setTimeout>;
+  private pendingDetails?: AbortController;
   /**
    * In a narrow window the Info panel lies below the listing, out of sight. A tap on an item, or Enter,
-   * then brings its details into view. The second tap of a double tap opens the item instead.
+   * then brings its details into view. The second tap of a double tap opens the item instead. Whatever
+   * the person does in the meantime comes first: the page must not move under a press, a wheel or a key.
    */
   showDetails(id: string) {
-    clearTimeout(this.detailsTimer);
+    this.pendingDetails?.abort();
     if (this.viewportWidth() > 760 || !this.right()) return;
-    this.detailsTimer = setTimeout(() => {
+    const pending = (this.pendingDetails = new AbortController()),
+      { signal } = pending;
+    const timer = setTimeout(() => {
+      pending.abort();
       if (this.selected()?.["@id"] === id && this.right() && !this.menu() && !document.querySelector("dialog[open]"))
         this.focusInformation();
     }, doubleTap);
+    signal.addEventListener("abort", () => clearTimeout(timer));
+    for (const type of ["pointerdown", "wheel", "keydown"])
+      window.addEventListener(type, () => pending.abort(), { signal, capture: true, passive: true });
   }
   /**
    * The dialog open over the listing. `folder` is the folder shown when it opened, which a new folder
@@ -649,7 +656,7 @@ export class Workspace {
     this.destroy.onDestroy(() => {
       clearInterval(clock);
       clearTimeout(this.movedTimer);
-      clearTimeout(this.detailsTimer);
+      this.pendingDetails?.abort();
       this.notices.cancel();
       this.tooltips.resume();
       document.body.classList.remove("explorer-dragging", "explorer-can-drop");
@@ -1325,7 +1332,7 @@ export class Workspace {
   openItem(id: string) {
     const r = this.rows().find((r) => r["@id"] === id);
     if (!r) return;
-    clearTimeout(this.detailsTimer);
+    this.pendingDetails?.abort();
     void this.act("open", r);
   }
   startDrag(r: Resource, event?: CdkDragStart) {

@@ -791,12 +791,32 @@ for (const grid of [true, false]) {
   });
 }
 
+for (const [name, act] of [
+  ["press", (page) => page.mouse.down()],
+  ["turn of the wheel", (page) => page.mouse.wheel(0, 40)],
+  ["key", (page) => page.keyboard.press("Shift")],
+])
+  test(`on a narrow page a ${name} soon after a tap keeps the page where it is`, async ({ page, api }) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    await setup(page, many);
+    const item = page.locator('[data-resource-id="many-0"]');
+    await item.click();
+    await act(page);
+    // Longer than the page waits before it shows the details of a tapped item.
+    await page.waitForTimeout(700);
+    await expect(page.locator("#workspace-information")).not.toBeFocused();
+    await expect(item).toBeInViewport();
+    await page.mouse.up();
+  });
+
 test("a narrow page scrolls as a whole and a drag still finds the target under the pointer", async ({ page, api }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   await setup(page, many);
   // The Delete action appears once something is selected.
   const item = page.locator('[data-resource-id="many-0"]');
   await item.click();
+  // A tap brings the item's details into view a moment later, so the page is scrolled back after that.
+  await expect(page.locator("#workspace-information")).toBeFocused();
   const remove = page.locator(".selection-delete");
   await remove.evaluate((el) => el.scrollIntoView({ block: "start" }));
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
