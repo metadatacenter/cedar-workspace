@@ -87,7 +87,7 @@ test("an active chip's name begins with its choice in Hungarian too", async ({
   await expect(chip(page, "type")).toHaveAccessibleName(
     "Mappa, Sablon (szűrő: típus)",
   );
-  await expect(chip(page, "date")).toHaveAccessibleName("Utolsó módosítás");
+  await expect(chip(page, "date")).toHaveAccessibleName("Módosítva");
 });
 
 test("date presets and inclusive custom ranges are sent to the listing API, including after reload", async ({

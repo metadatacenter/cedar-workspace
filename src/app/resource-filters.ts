@@ -119,7 +119,7 @@ export class ResourceFilters {
     if (v.modified !== "custom")
       return (
         this.presetList().find((p) => p.value === v.modified)?.label ||
-        this.i18n.t("Common.LastModified")
+        this.i18n.t("Filters.LastModified")
       );
     if (v.after && v.before)
       return this.i18n.t("Filters.Range", {
@@ -130,7 +130,7 @@ export class ResourceFilters {
       ? this.i18n.t("Filters.From", { date: this.formatDate(v.after) })
       : v.before
         ? this.i18n.t("Filters.Through", { date: this.formatDate(v.before) })
-        : this.i18n.t("Common.LastModified");
+        : this.i18n.t("Filters.LastModified");
   });
   private readonly rangeErrorValue = computed<string>(() => {
     this.i18n.version();

@@ -206,16 +206,25 @@ test('a short folder name leaves no gap before the next separator on a phone', a
 });
 
 // The panels stack below 761 px, so the listing is narrowest at 761 px and again on a small window.
-for (const view of ['list', 'grid']) for (const width of [550, 562, 578, 600, 760, 761, 778, 840, 841]) test(`the ${view} view's toolbar stays on one row at ${width}`, async ({ page, api }) => {
+for (const language of ['English', 'Hungarian']) for (const view of ['list', 'grid']) for (const width of [550, 562, 578, 586, 600, 760, 761, 778, 786, 840, 841]) test(`the ${view} view's toolbar stays on one row at ${width} in ${language}`, async ({ page, api }) => {
+  if (language === 'Hungarian') await page.addInitScript(() => Object.defineProperty(navigator, 'languages', { get: () => ['hu-HU'] }));
   await page.setViewportSize({ width, height: 800 });
   await listing(page, view);
   const information = page.locator('[aria-controls="workspace-information"]');
   if (await information.getAttribute('aria-expanded') === 'true') await information.click();
   await expect(information).toHaveAttribute('aria-expanded', 'false');
-  const middles = await page.locator('.explorer-toolbar').evaluate((bar) =>
-    [...bar.querySelectorAll('cedar-filter-chip, .version-filter, .selection-actions, .explorer-view-controls')].map((el) => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; }));
-  expect(middles).toHaveLength(5);
-  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
+  const oneRow = async () => {
+    const middles = await page.locator('.explorer-toolbar').evaluate((bar) =>
+      [...bar.querySelectorAll('cedar-filter-chip, .version-filter, .selection-actions, .explorer-view-controls')].map((el) => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; }));
+    expect(middles).toHaveLength(5);
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
+  };
+  await oneRow();
+  // The version filter grows with its choice, and the latest version is the longer one.
+  const choice = page.locator('.version-choice-label'), all = await choice.textContent();
+  await page.locator('.version-filter select').selectOption('latest');
+  await expect(choice).not.toHaveText(all.trim());
+  await oneRow();
 });
 
 test('tablet central scrolling keeps filter actions reachable with both panels open', async ({ page, api }) => {

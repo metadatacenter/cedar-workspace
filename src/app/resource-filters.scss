@@ -144,7 +144,7 @@ footer span {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--explorer-filter-inset, var(--cedar-space-3));
+  gap: var(--explorer-filter-gap, var(--explorer-filter-inset, var(--cedar-space-3)));
   padding-inline: var(--explorer-filter-inset, var(--cedar-space-3));
 }
 .version-choice cedar-icon {

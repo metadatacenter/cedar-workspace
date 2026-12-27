@@ -46,6 +46,13 @@
     --explorer-filter-inset: var(--cedar-space-2);
   }
 }
+// In the smallest of these windows the text also draws closer to its chevron, which makes room for the
+// longer of the version filter's two choices.
+@media (min-width: 550px) and (max-width: 600px) {
+  .explorer-toolbar {
+    --explorer-filter-gap: var(--cedar-space-1);
+  }
+}
 .explorer-view-controls {
   display: flex;
   flex-shrink: 0;
