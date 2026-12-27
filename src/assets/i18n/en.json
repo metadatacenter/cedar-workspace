@@ -673,6 +673,7 @@
     "ReviewInvalid": "Review invalid metadata before saving.",
     "DefaultName": "{{template}} metadata",
     "LoadFailed": "Unable to load",
+    "DeletedStatus": "Deleted",
     "ReloadRequired": "Reload required",
     "SavingBlocked": "Saving blocked",
     "Reload": "Reload metadata",

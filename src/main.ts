@@ -91,6 +91,7 @@ void loadWorkspaceTranslations(language)
                 (module) => module.MetadataEditor,
               ),
             canDeactivate: [leaveMetadata],
+            runGuardsAndResolvers: "paramsOrQueryParamsChange",
           },
           { path: "**", redirectTo: "dashboard" },
           // Staying on a page after Back returns to its own history entry, so that the next Back goes to

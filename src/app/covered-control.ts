@@ -21,18 +21,38 @@ const common = (a: Box, b: Box): Box => ({
   bottom: Math.min(a.bottom, b.bottom),
 });
 
+/** Collect matching controls across the document and any nested open shadow roots. */
+function queryDeepControls(root: ParentNode): HTMLElement[] {
+  const found: HTMLElement[] = [];
+  const visit = (node: ParentNode) => {
+    for (const el of node.querySelectorAll<HTMLElement>("*")) {
+      if (el.matches(controls)) found.push(el);
+      if (el.shadowRoot) visit(el.shadowRoot);
+    }
+  };
+  visit(root);
+  return found;
+}
+
 /**
  * Where the controls of `within` show in the window, other than those `ignored` leaves out. One that
  * is scrolled out of sight shows nowhere.
  */
 export function controlBoxes(within: ParentNode, ignored: (control: HTMLElement) => boolean): Box[] {
   const areas = new Map<Element, Box>();
-  return [...within.querySelectorAll<HTMLElement>(controls)]
+  return queryDeepControls(within)
     .filter((control) => !ignored(control))
-    .map((control) => ({
-      control,
-      box: common(shownIn(control.parentElement, areas), control.getBoundingClientRect()),
-    }))
+    .map((control) => {
+      const parent =
+        control.parentElement ??
+        (control.getRootNode() instanceof ShadowRoot
+          ? (control.getRootNode() as ShadowRoot).host
+          : null);
+      return {
+        control,
+        box: common(shownIn(parent, areas), control.getBoundingClientRect()),
+      };
+    })
     .filter(({ control, box }) => box.right > box.left && box.bottom > box.top && control.checkVisibility())
     .map(({ box }) => box);
 }
@@ -50,7 +70,7 @@ export function coversControl(
   box: Box,
   ignored: (control: HTMLElement) => boolean,
 ) {
-  return [...document.querySelectorAll<HTMLElement>(controls)].some((control) => {
+  return queryDeepControls(document).some((control) => {
     if (ignored(control)) return false;
     const { left, right, top, bottom, width } = control.getBoundingClientRect();
     const over = width > 0 && left < box.right && right > box.left && top < box.bottom && bottom > box.top;

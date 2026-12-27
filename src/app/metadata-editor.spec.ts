@@ -1184,6 +1184,116 @@ describe("Modern metadata host", () => {
     expect(body["pav:createdOn"]).toBe("2026-12-07T00:00:00Z");
     expect(body["pav:createdBy"]).toBe("https://metadatacenter.org/users/owner");
   });
+  it("tracks draft-only incomplete values as dirty across validationChange and leave checks", async () => {
+    await host.ngAfterViewInit();
+    expect(host.dirty()).toBe(false);
+    Object.assign(cee, {
+      dataQualityReport: {
+        isValid: false,
+        canSave: false,
+        requiredFieldValueCount: 0,
+        nonNullRequiredFieldValueCount: 0,
+        problems: [
+          {
+            code: "incompleteValue",
+            path: ["Date"],
+            occurrences: [],
+            field: "Date",
+            inputType: "temporal",
+            message: "Incomplete date",
+          },
+        ],
+      },
+    });
+    cee.dispatchEvent(new CustomEvent("validationChange"));
+    expect(host.dirty()).toBe(true);
+    const confirmSpy = vi
+      .spyOn(TestBed.inject(Confirmation), "confirm")
+      .mockResolvedValueOnce(false);
+    expect(await host.mayLeave()).toBe(false);
+    expect(confirmSpy).toHaveBeenCalledOnce();
+    Object.assign(cee, {
+      dataQualityReport: {
+        isValid: true,
+        canSave: true,
+        requiredFieldValueCount: 0,
+        nonNullRequiredFieldValueCount: 0,
+        problems: [],
+      },
+    });
+    cee.dispatchEvent(new CustomEvent("validationChange"));
+    expect(host.dirty()).toBe(false);
+  });
+  it("does not mark an untouched form dirty on normalization metadataChange events", async () => {
+    await host.ngAfterViewInit();
+    expect(host.dirty()).toBe(false);
+    cee.currentMetadata["Normalized"] = { "@value": "2026-01-01" };
+    cee.dispatchEvent(
+      new CustomEvent("metadataChange", { detail: { origin: "normalization" } }),
+    );
+    expect(host.dirty()).toBe(false);
+    cee.currentMetadata["Normalized"] = { "@value": "2026-01-02" };
+    cee.dispatchEvent(
+      new CustomEvent("metadataChange", { detail: { origin: "user" } }),
+    );
+    expect(host.dirty()).toBe(true);
+  });
+  it("resets stale state when a reload fails", async () => {
+    await edit();
+    cee.currentMetadata["Notes"] = { "@value": "Unsaved edit" };
+    host.changed();
+    expect(host.dirty()).toBe(true);
+    expect(host.writable()).toBe(true);
+    vi.spyOn(TestBed.inject(Confirmation), "confirm").mockResolvedValueOnce(true);
+    api.request.mockRejectedValueOnce(new HttpError(500, "Server offline"));
+    await host.reload();
+    expect(host.state.loadFailed()).toBe(true);
+    expect(host.dirty()).toBe(false);
+    expect(host.writable()).toBe(false);
+    expect(host.state.reloadRequired()).toBe(false);
+    expect(host.quality()).toBeNull();
+    expect(host.notice()).toBe("");
+  });
+  it("offers access recheck and sign-in on create 403, not on create 409", async () => {
+    await host.ngAfterViewInit();
+    api.request.mockRejectedValueOnce(new HttpError(409, "Conflict"));
+    await host.save();
+    expect(host.canSignInAgain).toBe(false);
+    expect(host.canRecheckAccess()).toBe(false);
+
+    await host.reload();
+    api.request.mockRejectedValueOnce(new HttpError(403, "Forbidden"));
+    await host.save();
+    expect(host.createAccessRefused()).toBe(true);
+    expect(host.canRecheckAccess()).toBe(true);
+    expect(host.canSignInAgain).toBe(true);
+
+    api.request.mockResolvedValueOnce({
+      data: { currentUserPermissions: { capabilities: ["createInFolder"] } },
+      etag: '"f1"',
+    });
+    await host.checkSaveStatus();
+    expect(host.createAccessRefused()).toBe(false);
+    expect(host.canRecheckAccess()).toBe(false);
+    expect(host.state.reloadRequired()).toBe(false);
+  });
+  it("sets DeletedStatus when an update fails with 412 deleted", async () => {
+    await edit();
+    api.request.mockRejectedValueOnce(
+      new HttpError(412, "Deleted", undefined, undefined, true),
+    );
+    await host.save();
+    expect(host.deleted()).toBe(true);
+    expect(host.saveStatus).toBe("Metadata.DeletedStatus");
+  });
+  it("pins showDownloadMenu to false in CEE config", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ showDownloadMenu: true }))),
+    );
+    await host.ngAfterViewInit();
+    expect(cee.config?.showDownloadMenu).toBe(false);
+  });
   it.each([
     "https://evil.example/dashboard",
     "//evil.example/dashboard",

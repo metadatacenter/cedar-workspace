@@ -336,6 +336,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   readonly checkingSave = signal(false);
   readonly canCheckSave = signal(false);
   readonly canRecheckAccess = signal(false);
+  /** The last create save failed with 401/403, so folder access can be rechecked. */
+  readonly createAccessRefused = signal(false);
+  /** The last update save received 412 with `deleted: true`, so reloading would only 404. */
+  readonly deleted = signal(false);
   /** The last check of a save's or a create's outcome was refused because the session has ended. */
   readonly checkRefused = signal(false);
   private pendingUpdate?: PendingMetadataUpdate;
@@ -349,8 +353,11 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
    */
   readonly unreadable = signal(false);
   readonly notice = signal("");
+  private readonly notices = new NoticeRepeater(this.notice);
   readonly revealNotice = signal("");
   private readonly revealNotices = new NoticeRepeater(this.revealNotice);
+  private readonly hostEl: HTMLElement | null =
+    inject<ElementRef<HTMLElement>>(ElementRef, { optional: true })?.nativeElement ?? null;
   readonly state = new MetadataState();
   readonly quality = this.state.quality;
   name = "";
@@ -363,6 +370,9 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   private savedHere = false;
   private etag: string | null = null;
   private baseline = "";
+  // Draft-holding validation problems (incomplete temporal, invalid duration, missing/duplicate
+  // attribute name) leave `currentMetadata` unchanged, so track their fingerprint alongside it.
+  private baselineDraft = "";
   // The name, trimmed, as it was when the page last matched the server. Save trims the name, so
   // spaces around it change nothing that is stored and are not an edit.
   private baselineName = "";
@@ -421,25 +431,44 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   private async load() {
     this.loadedRouteKey = this.routeKey();
     const operation = this.state.begin("load", ["save", "recovery"]);
+    this.state.reset();
     this.loading.set(true);
+    this.dirty.set(false);
+    this.writable.set(false);
+    this.saved = undefined;
+    this.etag = null;
+    this.savedHere = false;
+    this.baseline = "";
+    this.baselineDraft = "";
+    this.baselineName = "";
     this.saveWaiting.set(false);
     this.saveWaitingKey = "";
+    this.notices.cancel();
+    this.notice.set("");
     this.revealNotices.cancel();
     this.revealNotice.set("");
     this.checkingSave.set(false);
     this.canCheckSave.set(false);
     this.canRecheckAccess.set(false);
+    this.createAccessRefused.set(false);
+    this.deleted.set(false);
     this.checkRefused.set(false);
     this.pendingUpdate = undefined;
-    this.state.loadFailed.set(false);
     this.openingAccessRefused = false;
     this.unreadable.set(false);
     this.error.set("");
     this.detachEditorListeners(this.editor?.nativeElement);
+    // Resolve returnTo before async init so Back stays accurate even if init or load fails.
+    const initialFolder = this.route.snapshot.queryParamMap.get("folderId") || "";
+    this.returnTo = workspaceReturn(
+      this.route.snapshot.queryParamMap.get("returnTo"),
+      initialFolder || this.folder,
+      this.api.config?.workspaceFrontend,
+    );
     try {
       if (!(await this.api.init()) || !operation.current()) return;
       this.folder =
-        this.route.snapshot.queryParamMap.get("folderId") ||
+        initialFolder ||
         this.api.profile.homeFolderId;
       this.returnTo = workspaceReturn(
         this.route.snapshot.queryParamMap.get("returnTo"),
@@ -547,10 +576,20 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         : this.defaultName();
       this.cee.config = {
         ...config,
+        showDownloadMenu: false,
         readOnlyMode: !writable,
         trustTemplateRichText: false,
         defaultLanguage: this.i18n.language,
         fallbackLanguage,
+      };
+      let ceeRefused = false;
+      this.cee.eventHandler = {
+        ready: () => {
+          if (operation.current() && !this.loading()) this.refreshQuality();
+        },
+        error: () => {
+          if (Object.keys(this.cee.currentMetadata ?? {}).length === 0) ceeRefused = true;
+        },
       };
       if (saved)
         this.cee.templateAndInstanceObject = {
@@ -561,7 +600,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       // CEE builds no form for an artifact it cannot read, such as a template whose child is stored
       // under a reserved key. It then holds no artifact, so its metadata is empty straight after the
       // assignment, which its public API names as the sign of a refusal.
-      if (Object.keys(this.cee.currentMetadata ?? {}).length === 0) {
+      if (ceeRefused || Object.keys(this.cee.currentMetadata ?? {}).length === 0) {
         this.unreadable.set(true);
         throw new Error(
           this.i18n.t(
@@ -573,19 +612,23 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       }
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       if (!operation.current()) return;
+      this.attachEditorListeners(this.cee);
+      this.refreshQuality();
       this.baseline = metadataKey(this.cee.currentMetadata);
+      this.baselineDraft = this.draftProblemsKey();
       this.baselineName = this.name.trim();
       this.dirty.set(false);
       this.savedHere = false;
+      this.notices.cancel();
       this.notice.set("");
-      this.attachEditorListeners(this.cee);
-      this.refreshQuality();
       this.loading.set(false);
       operation.finish();
     } catch (e) {
       if (!operation.current()) return;
       operation.fail(e);
       this.state.loadFailed.set(true);
+      this.dirty.set(false);
+      this.writable.set(false);
       this.openingAccessRefused ||=
         e instanceof HttpError && [401, 403].includes(e.status);
       this.error.set(e instanceof Error ? e.message : String(e));
@@ -604,7 +647,9 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   async recheckOpeningAccess() {
     if (!this.canRecheckOpeningAccess || this.saving() || this.checkingSave())
       return;
+    const held = this.focusedControl();
     await this.load();
+    this.scheduleRestoreFocus(held);
   }
   async reload() {
     if (
@@ -614,6 +659,9 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.state.uncertainCreation()
     )
       return;
+    this.saveWaiting.set(false);
+    this.saveWaitingKey = "";
+    const held = this.focusedControl();
     const decision = this.state.checkpoint();
     const draft = this.editor ? this.draftKey() : null;
     if (
@@ -628,13 +676,36 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       draft === (this.editor ? this.draftKey() : null)
     ) {
       await this.load();
+      this.scheduleRestoreFocus(held);
     }
+  }
+  private draftProblemsKey() {
+    const problems = (this.quality()?.problems ?? []).filter(
+      (p) =>
+        p.origin !== "server" &&
+        (p.code === "incompleteValue" ||
+          p.code === "invalidDuration" ||
+          p.code === "invalidNumeric" ||
+          p.code === "missingAttributeName" ||
+          p.code === "duplicateAttributeName"),
+    );
+    return problems.length
+      ? canonicalJson(
+          problems.map((p) => [
+            p.code,
+            p.path,
+            p.occurrences,
+            p.value ?? null,
+            p.message,
+          ]),
+        )
+      : "";
   }
   private draftKey(
     metadata = this.cee.currentMetadata,
     name = this.name,
   ) {
-    return metadataKey([metadata, name]);
+    return metadataKey([metadata, name, this.draftProblemsKey()]);
   }
   private attachEditorListeners(element: CedarEmbeddableEditorElement) {
     element.addEventListener("metadataChange", this.metadataChanged);
@@ -647,10 +718,21 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     element?.removeEventListener("metadataChange", this.metadataChanged);
     element?.removeEventListener("change", this.changed);
     element?.removeEventListener("validationChange", this.validated);
+    if (element) element.eventHandler = null;
   }
-  private readonly metadataChanged = () => {
+  private readonly metadataChanged = (event?: Event) => {
     // Once a CEE build emits `metadataChange`, detach the deprecated `change` alias so edits handle once.
     this.editor?.nativeElement.removeEventListener("change", this.changed);
+    const origin = (event as CustomEvent<{ origin?: string }> | undefined)?.detail?.origin;
+    if (origin === "normalization") {
+      if (this.loading() || !this.alive) return;
+      this.refreshQuality();
+      if (!this.dirty()) {
+        this.baseline = metadataKey(this.cee.currentMetadata);
+        this.baselineDraft = this.draftProblemsKey();
+      }
+      return;
+    }
     this.changed();
   };
   private refreshQuality(key = () => this.draftKey()) {
@@ -663,6 +745,14 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   readonly validated = () => {
     if (this.loading() || !this.alive) return;
     this.refreshQuality();
+    if (this.writable()) {
+      const metadata = this.cee.currentMetadata;
+      this.dirty.set(
+        metadataKey(metadata) !== this.baseline ||
+          this.name.trim() !== this.baselineName ||
+          this.draftProblemsKey() !== this.baselineDraft,
+      );
+    }
     this.resumeSave();
   };
   readonly changed = () => {
@@ -678,8 +768,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     }
     this.dirty.set(
       metadataKey(metadata) !== this.baseline ||
-        name.trim() !== this.baselineName,
+        name.trim() !== this.baselineName ||
+        this.draftProblemsKey() !== this.baselineDraft,
     );
+    this.notices.cancel();
     this.notice.set("");
     this.resumeSave();
   };
@@ -691,15 +783,39 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     void this.save();
   }
 
+  private focusedControl(): HTMLElement | null {
+    let el: Element | null = typeof document !== "undefined" ? document.activeElement : null;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el instanceof HTMLElement && el !== document.body ? el : null;
+  }
+  private scheduleRestoreFocus(held: HTMLElement | null) {
+    if (!held || !this.hostEl) return;
+    queueMicrotask(() => {
+      if (!this.alive || !this.hostEl) return;
+      const current = this.focusedControl();
+      if (current && !(current as HTMLButtonElement).disabled && current.isConnected) return;
+      const candidates: Array<HTMLElement | null> = [
+        held,
+        this.hostEl.querySelector<HTMLElement>("#button-save-metadata"),
+        this.hostEl.querySelector<HTMLElement>(".alert button:not(:disabled)"),
+        this.hostEl.querySelector<HTMLElement>("#instance-name"),
+      ];
+      for (const candidate of candidates) {
+        if (candidate && candidate.isConnected && !(candidate as HTMLButtonElement).disabled) {
+          candidate.focus({ preventScroll: true });
+          return;
+        }
+      }
+    });
+  }
+
   get canSignInAgain() {
     return (
       (this.state.loadFailed() && this.openingAccessRefused) ||
       this.canRecheckOpeningAccess ||
       this.canRecheckAccess() ||
       this.checkRefused() ||
-      (this.state.reloadRequired() &&
-        !this.saved &&
-        !this.state.uncertainCreation())
+      this.createAccessRefused()
     );
   }
   signInAgain() {
@@ -729,6 +845,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     if (this.loading()) return "Common.Loading";
     if (this.saving()) return "Common.Saving";
     if (this.saveWaiting()) return "Metadata.Validating";
+    if (this.deleted()) return "Metadata.DeletedStatus";
     if (this.state.reloadRequired())
       return this.unblockedWithoutReload
         ? "Metadata.SavingBlocked"
@@ -783,11 +900,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
    * A required reload explains itself in an alert, and Save stays disabled.
    */
   get saveRefusedByErrors() {
-    return (
-      this.saveRefused &&
-      this.validationErrors.length > 0 &&
-      !this.state.reloadRequired()
-    );
+    return this.saveRefused && !this.state.reloadRequired();
   }
   /** Why Save is refused, when only its help says so, then the summary of the errors. */
   get saveDescription() {
@@ -908,10 +1021,14 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.validationErrors.length
     )
       return;
+    const held = this.focusedControl();
     const operation = this.state.begin("save");
     const submittedKey = this.draftKey();
     this.saving.set(true);
+    this.createAccessRefused.set(false);
+    this.deleted.set(false);
     this.error.set("");
+    this.notices.cancel();
     this.notice.set("");
     let attempted = false;
     let pendingUpdate: PendingMetadataUpdate | undefined;
@@ -1051,6 +1168,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       }
       this.state.clearServer();
       this.baseline = baseline;
+      this.baselineDraft = "";
       this.acknowledgeName(
         typedName,
         String(this.saved["schema:name"] ?? name),
@@ -1063,7 +1181,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       else if (identityRecovery)
         this.error.set(this.i18n.t("Metadata.SavedIdentityUnavailable"));
       else if (!reply.etag) this.error.set(this.i18n.t("Metadata.NoRevision"));
-      this.notice.set(
+      this.notices.show(
         this.i18n.t(
           this.dirty() ? "Metadata.SavedWithChanges" : "Common.Saved",
         ),
@@ -1081,6 +1199,12 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         };
         this.canCheckSave.set(!accessRefused);
         this.canRecheckAccess.set(accessRefused);
+      } else if (!pendingUpdate && accessRefused) {
+        this.createAccessRefused.set(true);
+        this.canRecheckAccess.set(true);
+      }
+      if (e instanceof HttpError && e.status === 412 && e.deleted) {
+        this.deleted.set(true);
       }
       // A create refused because its identity is already taken may have been committed by an
       // earlier attempt, so it is no more a failure than a lost reply is.
@@ -1117,6 +1241,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     } finally {
       if (operation.current()) {
         this.saving.set(false);
+        this.scheduleRestoreFocus(held);
       }
     }
   }
@@ -1163,6 +1288,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.checkingSave()
     )
       return;
+    const held = this.focusedControl();
     const operation = this.state.begin("recovery");
     this.checkingSave.set(true);
     this.checkRefused.set(false);
@@ -1228,6 +1354,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         }
       if (result === "saved" && attempt) {
         this.baseline = metadataKey(acknowledged ?? attempt.metadata);
+        this.baselineDraft = "";
         this.acknowledgeName(
           attempt.typedName,
           String(
@@ -1238,6 +1365,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         );
       } else {
         this.baseline = metadataKey(latest.data);
+        this.baselineDraft = "";
         this.baselineName = String(latest.data["schema:name"] ?? "");
       }
       this.creation = undefined;
@@ -1255,7 +1383,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
           ? this.i18n.t("Metadata.SavedIdentityUnavailable")
           : "",
       );
-      this.notice.set(
+      this.notices.show(
         this.i18n.t(
           this.dirty() ? "Metadata.SavedWithChanges" : "Metadata.SaveConfirmed",
         ),
@@ -1269,12 +1397,54 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     } finally {
       if (operation.current()) {
         this.checkingSave.set(false);
+        this.scheduleRestoreFocus(held);
       }
     }
   }
   async checkSaveStatus() {
     if (this.creation && this.state.uncertainCreation())
       return this.checkCreation();
+    if (this.createAccessRefused()) {
+      if (!this.alive || this.loading() || this.saving() || this.checkingSave())
+        return;
+      const held = this.focusedControl();
+      const operation = this.state.begin("recovery");
+      this.checkingSave.set(true);
+      this.checkRefused.set(false);
+      this.error.set(this.i18n.t("Metadata.CheckingAccess"));
+      try {
+        const folder = await this.api.request<Resource>(
+          "/folders/" + encodeURIComponent(resourcePathId(this.folder)),
+          "GET",
+          undefined,
+          undefined,
+          operation.signal,
+        );
+        if (!operation.current()) return;
+        if (!can(folder.data, "createInFolder")) {
+          this.error.set(this.i18n.t("Metadata.DestinationDenied"));
+          operation.finish();
+          return;
+        }
+        this.createAccessRefused.set(false);
+        this.canRecheckAccess.set(false);
+        this.state.reloadRequired.set(false);
+        this.error.set("");
+        this.notices.show(this.i18n.t("Metadata.AccessRestored"));
+        operation.finish();
+      } catch (error) {
+        if (!operation.current()) return;
+        operation.fail(error);
+        this.checkRefused.set(error instanceof HttpError && error.status === 401);
+        this.error.set(this.i18n.t("Metadata.AccessUnavailable"));
+      } finally {
+        if (operation.current()) {
+          this.checkingSave.set(false);
+          this.scheduleRestoreFocus(held);
+        }
+      }
+      return;
+    }
     const pending = this.pendingUpdate;
     if (
       !this.alive ||
@@ -1284,6 +1454,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.checkingSave()
     )
       return;
+    const held = this.focusedControl();
     const operation = this.state.begin("recovery");
     this.checkingSave.set(true);
     this.checkRefused.set(false);
@@ -1361,7 +1532,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.changed();
       if (identityRecovery) {
         this.error.set(this.i18n.t("Metadata.SavedIdentityUnavailable"));
-        this.notice.set(
+        this.notices.show(
           this.i18n.t(
             this.dirty()
               ? "Metadata.SavedWithChanges"
@@ -1372,7 +1543,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         return;
       }
       this.error.set("");
-      this.notice.set(
+      this.notices.show(
         this.i18n.t(
           access
             ? "Metadata.AccessRestored"
@@ -1399,12 +1570,15 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     } finally {
       if (operation.current()) {
         this.checkingSave.set(false);
+        this.scheduleRestoreFocus(held);
       }
     }
   }
   async mayLeave() {
     if (this.updatingAddress) return true;
     if (!this.alive || this.saving()) return false;
+    this.saveWaiting.set(false);
+    this.saveWaitingKey = "";
     if (!this.dirty()) return true;
     const decision = this.state.checkpoint();
     const draft = this.draftKey();
@@ -1431,6 +1605,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   ngOnDestroy() {
     this.alive = false;
     this.routeSubscription?.unsubscribe();
+    this.notices.cancel();
     this.revealNotices.cancel();
     this.saveWaiting.set(false);
     this.saveWaitingKey = "";

@@ -271,6 +271,16 @@ export class MetadataState extends OperationCoordinator<
     this.server = undefined;
     this.publish();
   }
+  /** Reset all document/recovery state before opening or reloading another artifact. */
+  reset() {
+    this.currentKey = "";
+    this.local = null;
+    this.server = undefined;
+    this.quality.set(null);
+    this.reloadRequired.set(false);
+    this.loadFailed.set(false);
+    this.uncertainCreation.set(false);
+  }
   private publish() {
     if (!this.local) {
       this.quality.set(null);

@@ -165,9 +165,8 @@ export class Backend {
   }
   /**
    * Sign out. Before the sign-out is sent, the profile forgets its API keys and every request under way
-   * ends. The tab keeps its metadata drafts and dialog actions, which only the account that made them
-   * can take up when it signs in again. A sign-out that fails leaves the person signed in, with the
-   * API keys not restored. A page the browser restores after the sign-out began loads afresh.
+   * ends. A sign-out that fails leaves the person signed in, with the API keys not restored. A page
+   * the browser restores after the sign-out began loads afresh.
    */
   async logout() {
     this.visit.abort();
