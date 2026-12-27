@@ -163,6 +163,7 @@
         {{ 'Common.Cancel' | translate }}</button
       ><button
         class="primary"
+        [class.destructive-action]="action === 'delete'"
         type="submit"
         [disabled]="busy()||!sendable"
       >

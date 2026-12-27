@@ -280,6 +280,29 @@ test("Publish says that the version is final, and Delete that it is permanent", 
   await expect(page.getByRole("dialog")).toContainText("Delete this item permanently? This cannot be undone.");
 });
 
+test("Delete for one item is red, as it is for several, and other actions keep the primary color", async ({ page, api }) => {
+  await statefulWorkspace(page, items);
+  await open(page);
+  const color = (value) => page.evaluate((css) => {
+    const probe = document.createElement("span");
+    probe.style.color = css;
+    document.body.append(probe);
+    const found = getComputedStyle(probe).color;
+    probe.remove();
+    return found;
+  }, value);
+  await choose(page, "One", "Delete");
+  await page.mouse.move(0, 0);
+  await expect(button(page, "Delete")).toHaveCSS("color", await color("var(--cedar-status-error-text)"));
+  await expect(button(page, "Delete")).toHaveCSS("background-color", await color("var(--cedar-status-error-surface)"));
+  await button(page, "Delete").hover();
+  await expect(button(page, "Delete")).toHaveCSS("background-color", await color("var(--cedar-status-error-text)"));
+  await button(page, "Cancel").click();
+  await choose(page, "One", "Copy");
+  await page.mouse.move(0, 0);
+  await expect(button(page, "Copy")).toHaveCSS("background-color", await color("var(--cedar-color-primary)"));
+});
+
 test("Delete says that a template has instances before it asks, with their number", async ({ page, api }) => {
   const server = await statefulWorkspace(page, [...items, { id: "used", name: "Used", instances: 3 }, { id: "once", name: "Once", instances: 1 }]);
   await open(page);
