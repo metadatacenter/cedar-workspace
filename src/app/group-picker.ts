@@ -56,6 +56,7 @@ export const searchDelay = 200;
       <label [for]="id + '-input'">{{ label }}</label>
     }
     <input
+      #field
       spellcheck="false"
       autocorrect="off"
       autocapitalize="off"
@@ -210,6 +211,7 @@ export class GroupPicker implements OnChanges, OnDestroy {
   @Output() failed = new EventEmitter<string>();
   query = "";
   private readonly inputModel = viewChild(NgModel);
+  private readonly field = viewChild.required<ElementRef<HTMLInputElement>>("field");
   /** The options, or what is said in their place. */
   private readonly popup = viewChild<ElementRef<HTMLElement>>("popup");
   open = false;
@@ -336,9 +338,19 @@ export class GroupPicker implements OnChanges, OnDestroy {
     this.valueChange.emit("");
     this.lookUp();
   }
+  /** Offer what the text matches again, unless it is the name of the one already chosen. */
   focused() {
-    this.open = !!this.query;
+    this.open = !!this.query && !this.value;
     if (this.open && this.lookup() !== "settled") this.lookUp();
+  }
+  /**
+   * Take the next name while the one chosen is being saved. What was chosen stays, selected, so that
+   * the first letter typed takes its place and none is lost to the wait.
+   */
+  readyForNext() {
+    const field = this.field().nativeElement;
+    field.focus();
+    field.select();
   }
   /** Offer the suggestions. Focus alone does not, since it also returns here after a choice. */
   opened() {

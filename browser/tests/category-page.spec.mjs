@@ -417,6 +417,34 @@ test("the people search opens within the window, and says who already has a role
   expect(await beside()).toBe(before);
 });
 
+test("the next name typed while a role is saved keeps every letter, and the role shows at once", async ({ page, api }) => {
+  api.everyone = true;
+  let release;
+  let saved = new Promise((resolve) => { release = resolve; });
+  await page.route("**/categories/biology/permissions", async (route) => {
+    if (route.request().method() === "PUT") await saved;
+    return route.fallback();
+  });
+  await open(page, "Biology");
+  const access = page.locator("cedar-category-access");
+  const box = page.getByRole("combobox", { name: "User or group", exact: true });
+  const role = (name) => access.getByRole("combobox", { name: "Role for " + name, exact: true });
+  await box.fill("Everyone");
+  await page.getByRole("option", { name: "Everyone (Group)", exact: true }).click();
+  await access.getByRole("button", { name: "Add", exact: true }).click();
+  await page.keyboard.type("Ale");
+  release();
+  await expect(role("Everyone")).toHaveValue("classifier");
+  await expect(box).toHaveValue("Ale");
+  saved = new Promise((resolve) => { release = resolve; });
+  await role("Sam Curator").selectOption("manager");
+  await expect(role("Sam Curator")).toBeDisabled();
+  await expect(role("Sam Curator")).toHaveValue("manager");
+  release();
+  await expect(role("Sam Curator")).toBeEnabled();
+  await expect(role("Sam Curator")).toHaveValue("manager");
+});
+
 test("a description grows with its text, and readers see its lines", async ({ page, api }) => {
   const lines = ["One", "Two", "Three", "Four", "Five"];
   api.categoryTree = structuredClone(categoryTree);

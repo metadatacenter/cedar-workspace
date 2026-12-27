@@ -265,8 +265,9 @@ export class TooltipController {
   }
 
   /**
-   * Move help that covers another control above its own control, or beside it, when it covers none
-   * there. A control that refuses a press can be covered, since a press on it does nothing.
+   * Move help that covers another control above its own control, beside it, or off to its left, when
+   * it covers none there. A control that refuses a press can be covered, since a press on it does
+   * nothing. Help that covers a control wherever it goes lets a press through to it.
    */
   private clearControls(host: HTMLElement, tip: HTMLElement, gutter: number) {
     const ignored = (control: HTMLElement) =>
@@ -282,6 +283,8 @@ export class TooltipController {
       { left: box.left, top: anchor.top - box.height - 4 },
       { left: anchor.left - box.width - 4, top: middle },
       { left: anchor.right + 4, top: middle },
+      { left: anchor.left - box.width - 4, top: anchor.bottom + 4 },
+      { left: anchor.left - box.width - 4, top: anchor.top - box.height - 4 },
     ];
     const clear = places.find(({ left, top }) => {
       const right = left + box.width;
@@ -290,7 +293,10 @@ export class TooltipController {
         left >= gutter && top >= gutter && right <= innerWidth - gutter && bottom <= innerHeight - gutter;
       return shown && !coversControl({ left, right, top, bottom }, ignored);
     });
-    if (!clear) return;
+    if (!clear) {
+      tip.style.pointerEvents = "none";
+      return;
+    }
     tip.style.left = `${clear.left}px`;
     tip.style.top = `${clear.top}px`;
   }

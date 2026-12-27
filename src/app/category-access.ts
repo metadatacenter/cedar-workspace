@@ -11,6 +11,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
@@ -82,6 +83,12 @@ export class CategoryAccess {
   readonly role = signal("classifier");
   private etag: string | null = null;
 
+  /** Whether a change is being saved, during which the next user or group can be looked up. */
+  readonly saving = computed(() => this.coordinator.phase() === "write");
+  /** The role being saved for someone, which their row shows until the outcome is known. */
+  private readonly changing = signal<{ id: string; role: string } | null>(null);
+  private readonly picker = viewChild(GroupPicker);
+
   readonly canManage = computed(() => mayWith(this.category(), "manageGrants"));
   readonly canTransfer = computed(() => mayWith(this.category(), "transferOwnership"));
   readonly principalName = (p: Principal) => principalName(p, this.i18n);
@@ -121,11 +128,13 @@ export class CategoryAccess {
   });
   readonly rows = computed(() => {
     this.i18n.version();
+    const changing = this.changing();
     const rows = this.grants().map((grant) => {
       const name = this.principalName(grant.node);
       const roles = this.rolesFor(grant.node);
       return {
         grant,
+        role: changing?.id === grant.node["@id"] ? changing.role : grant.role,
         name,
         isGroup: grant.kind === "group",
         roles: roles.includes(grant.role) ? roles : [grant.role, ...roles],
@@ -199,6 +208,11 @@ export class CategoryAccess {
     const user = this.userSearch.user(id);
     return user && { ...user, kind: "user" };
   });
+  /** What the owner checkbox of a user or group does, or why it does nothing. */
+  ownerHelp(isGroup: boolean) {
+    if (isGroup) return "Categories.Access.GroupCannotOwn";
+    return this.canTransfer() ? "Permissions.MakeUserOwner" : "Permissions.OnlyOwnerTransfers";
+  }
   /** Everyone may only be a Classifier, which opens the category to every user. */
   rolesFor(principal: Principal | undefined) {
     return principal?.specialGroup ? ["classifier"] : offeredRoles;
@@ -300,7 +314,11 @@ export class CategoryAccess {
     if (!person) return;
     const role = this.role();
     if (!this.rolesFor(person).includes(role)) return;
-    if (await this.save([...this.grants(), { node: person, kind: person.kind, role }])) this.pick("");
+    if (this.busy() || this.stale()) return;
+    this.picker()?.readyForNext();
+    const saved = await this.save([...this.grants(), { node: person, kind: person.kind, role }]);
+    // Someone picked while this was saved is the next to add.
+    if (saved && this.personId() === person["@id"]) this.pick("");
   }
   async changeRole(grant: Grant, role: string) {
     if (!this.canManage() || !this.rolesFor(grant.node).includes(role)) return;
@@ -309,7 +327,10 @@ export class CategoryAccess {
       grant.role === "manager" && role !== "manager" && grant.node["@id"] === this.api.profile["@id"];
     if (givesUp && !(await this.confirmed("Categories.Access.ConfirmOwnRole", grant, { role: this.roleName(role) })))
       return;
-    await this.save(this.grants().map((g) => (g.node["@id"] === grant.node["@id"] ? { ...g, role } : g)));
+    const id = grant.node["@id"];
+    this.changing.set({ id, role });
+    await this.save(this.grants().map((g) => (g.node["@id"] === id ? { ...g, role } : g)));
+    this.changing.set(null);
   }
   async remove(grant: Grant) {
     if (!this.canManage() || !(await this.confirmed("Categories.Access.ConfirmRemove", grant, { heading: "delete" }))) return;

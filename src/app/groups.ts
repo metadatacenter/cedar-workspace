@@ -24,6 +24,7 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { NoticeRepeater } from "./notice-repeater";
@@ -41,6 +42,7 @@ import { listingAddress } from "./listing-return";
 import { nonempty, record } from "./access-validation";
 import { I18n } from "./i18n";
 import { ServerLanguage } from "./server-text";
+import { emailsForSharedNames } from "./shared-names";
 import { StatusRegion } from "./status-region";
 import { returnFocus } from "./focus-return";
 import { ParamMap, Router } from "@angular/router";
@@ -135,6 +137,9 @@ export class Groups implements OnInit, OnDestroy {
     (error) => writeRequiresRecovery(error) && !refusedGroupName(error),
   );
   readonly stale = this.coordinator.reloadRequired;
+  /** Whether a change is being saved, during which the next member can be looked up. */
+  readonly writing = computed(() => this.coordinator.phase() === "write");
+  private readonly memberPicker = viewChild<GroupPicker>("memberPicker");
   readonly uncertainCreation = signal(false);
   readonly notice = signal("");
   private readonly notices = new NoticeRepeater(this.notice);
@@ -423,13 +428,9 @@ export class Groups implements OnInit, OnDestroy {
   /** The email address of each member whose name another member has too, by identifier. */
   private readonly sharedNameEmails = computed(() => {
     this.i18n.version();
-    const list = this.members() ?? [];
-    const times = new Map<string, number>();
-    for (const { user } of list) times.set(this.userName(user), (times.get(this.userName(user)) ?? 0) + 1);
-    return new Map(
-      list
-        .filter(({ user }) => user.email && times.get(this.userName(user))! > 1)
-        .map(({ user }) => [user["@id"], user.email!]),
+    return emailsForSharedNames(
+      (this.members() ?? []).map(({ user }) => user),
+      this.userName,
     );
   });
   /** A member's name, with the email address when another member has the same name. */
@@ -1022,6 +1023,7 @@ export class Groups implements OnInit, OnDestroy {
     // A search of the members that would hide the new one ends.
     const query = folded(this.memberQuery().trim(), this.i18n.language);
     if (!folded(this.userName(u), this.i18n.language).includes(query)) this.memberQuery.set("");
+    this.memberPicker()?.readyForNext();
     await this.saveMembers(
       [
         ...(this.members() || []),
@@ -1158,7 +1160,8 @@ export class Groups implements OnInit, OnDestroy {
         this.members.set(r.data.users);
         this.callerMembership.set(this.ownMembership(r.data.users));
         this.noteOwn(g["@id"], this.callerMembership());
-        this.newMember = "";
+        // Someone picked while this was saved is the next to add.
+        if (this.memberIds().has(this.newMember)) this.newMember = "";
         if (!this.canAdmin) {
           this.members.set(null);
           this.restricted.set(true);

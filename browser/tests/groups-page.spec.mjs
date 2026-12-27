@@ -15,7 +15,7 @@ const isWrite = (request) => !["GET", "OPTIONS"].includes(request.method());
 
 /** Serve `groups`, each with its `roster`, and return them with a hold on the answers to come. */
 async function serve(page, groups, rosters = {}) {
-  const state = { groups: [...groups, everyone], rosters, refuse: undefined, hold: undefined, writes: [] };
+  const state = { groups: [...groups, everyone], rosters, people: [], refuse: undefined, hold: undefined, writes: [] };
   await page.route(/\/api\/group\/groups(\/|\?|$)/, async (route) => {
     const request = route.request(), path = decodeURIComponent(new URL(request.url()).pathname).slice("/api/group/groups".length);
     const answer = (json, status = 200) => route.fulfill({ status, json, headers: { ETag: '"revision"' } });
@@ -50,7 +50,7 @@ async function serve(page, groups, rosters = {}) {
     if (own) return answer({ member: roster(id).some((entry) => entry.user["@id"] === me), administrator: false });
     if (part === "users") {
       if (request.method() === "PUT") {
-        const people = Object.fromEntries([...roster(id).map((entry) => entry.user), alex, sam].map((user) => [user["@id"], user]));
+        const people = Object.fromEntries([...roster(id).map((entry) => entry.user), alex, sam, ...state.people].map((user) => [user["@id"], user]));
         state.rosters[id] = request.postDataJSON().users.map((entry) => ({ ...entry, user: people[entry.user["@id"]] }));
       } else if (!roster(id).some((entry) => entry.user["@id"] === me && entry.administrator)) return answer({}, 403);
       return answer({ users: roster(id) });
@@ -426,6 +426,23 @@ test("help for your own controls leaves the next member's within reach", async (
   await expect(on.question).toContainText("Remove Sam Curator");
 });
 
+test("the next member typed while the last one is saved keeps every letter", async ({ page, api }) => {
+  const state = await serve(page, [g("one", "First team")]);
+  state.people = api.users = [person("kim", "Kim", "Lee"), person("zoe", "Zoe", "Annand")];
+  await page.goto("/groups?groupId=one");
+  const on = parts(page);
+  await on.people.fill("Kim");
+  await on.options.filter({ hasText: "Kim Lee" }).click();
+  let release;
+  state.hold = new Promise((resolve) => { release = resolve; });
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  await page.keyboard.type("Zoe");
+  release();
+  await expect(on.row("Kim Lee")).toBeVisible();
+  await expect(on.people).toHaveValue("Zoe");
+  await expect(on.options).toHaveText(["Zoe Annand"]);
+});
+
 // The last five are short windows, or a page zoomed in, with room for the notice at neither end.
 for (const size of [
   { width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 1280, height: 400 }, { width: 1280, height: 300 },
@@ -460,9 +477,10 @@ test("a notice moves when the window changes size under it", async ({ page, api 
   await on.row("Sam Curator").getByRole("checkbox").click();
   await on.answer("Yes");
   const notice = page.locator(".toast");
-  await expect(notice).toHaveAttribute("style", /left/);
+  const placed = () => notice.evaluate((toast) => toast.style.left !== "");
+  await expect.poll(placed).toBe(true);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(notice).not.toHaveAttribute("style", /left/);
+  await expect.poll(placed).toBe(false);
   await expect(notice).toBeInViewport({ ratio: 1 });
   expect((await notice.boundingBox()).x).toBeGreaterThan(900);
 });

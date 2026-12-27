@@ -291,6 +291,7 @@
       <form class="groups-add-member" (ngSubmit)="addMember()">
         <div>
           <cedar-group-picker
+            #memberPicker
             id="new-group-member"
             [label]="'Groups.AddMemberLabel' | translate"
             [placeholder]="'Groups.SearchUsers' | translate"
@@ -298,7 +299,7 @@
             [leftOut]="alreadyMember()"
             (failed)="searchError.set($event)"
             [(value)]="newMember"
-            [disabled]="busy() || stale()"
+            [disabled]="(busy() && !writing()) || stale()"
           />
         </div>
         <button

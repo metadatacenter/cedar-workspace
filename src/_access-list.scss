@@ -68,6 +68,9 @@ $action-slot: 28px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .principal-email {
+    color: var(--cedar-text-muted);
+  }
   .avatar {
     display: flex;
     flex: 0 0 34px;

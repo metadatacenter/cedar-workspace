@@ -305,6 +305,7 @@ describe("Permissions legacy view contracts", () => {
           useValue: {
             request,
             report: async () => ({ data: resource }),
+            profile: { "@id": "me" },
             path: () => "/templates/artifact",
             config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" },
           },
@@ -498,13 +499,13 @@ describe("Permissions legacy view contracts", () => {
   });
   it("keeps the mounted native dialog open on Escape during a pending save", async () => {
     const { host, el } = await render();
-    host.busy.set(true);
+    const saving = defined(host.coordinator.write(), "a save under way");
     const closed = vi.spyOn(host.closed, "emit");
     const dialog = instance(el.querySelector("dialog"), HTMLDialogElement, "Permissions dialog");
     dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
     expect(closed).not.toHaveBeenCalled();
     expect(dialog.open).toBe(true);
-    host.busy.set(false);
+    saving.finish();
     dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
     expect(closed).toHaveBeenCalledOnce();
   });

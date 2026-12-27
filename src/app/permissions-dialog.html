@@ -12,7 +12,7 @@
         class="dialog-close"
         [attr.aria-label]="'Permissions.Close' | translate"
         [cedarTooltip]="'Permissions.Close' | translate"
-        [disabled]="busy()"
+        [disabled]="saving()"
         (click)="close()"
       >
         <cedar-icon name="close" />
@@ -23,9 +23,10 @@
         ><cedar-icon [name]="resourceIcon(resource.resourceType)"
       /></span>
       <div>
-        <div class="resource-name">{{title(resource)}}</div>
+        <div class="resource-name" [cedarTooltip]="title(resource)">{{title(resource)}}</div>
         <div class="resource-type">
-          {{'ResourceKinds.' + resource.resourceType | translate}}
+          {{'ResourceKinds.' + resource.resourceType | translate}} @if(version(); as v) { · {{v.number}}
+          @if(v.status) { · <span [attr.lang]="v.language">{{v.status}}</span> } }
         </div>
       </div>
     </div>
@@ -33,9 +34,12 @@
   <div class="permissions-body">
     @if(error()) {
     <div role="alert" class="alert">
-      <span [attr.lang]="error() | serverLanguage">{{error()}}</span> @if(failedChange()) {
-      <p>{{'Permissions.NotSaved' | translate: {change: failedChange()} }}</p>
-      }
+      <div class="alert-text">
+        <p [attr.lang]="error() | serverLanguage">{{error()}}</p>
+        @if(failedChange()) {
+        <p>{{'Permissions.NotSaved' | translate: {change: failedChange()} }}</p>
+        }
+      </div>
       <button (click)="load()" [disabled]="busy()">{{'Permissions.Reload' |
         translate}}</button>
     </div>
@@ -78,7 +82,7 @@
           (failed)="searchError.set($event)"
           [value]="personId"
           (valueChange)="selectPerson($event)"
-          [disabled]="busy() || stale()"
+          [disabled]="(busy() && !saving()) || stale()"
         />
         <div class="role-picker">
           <label for="share-role">{{'Permissions.Role' | translate}}</label>
@@ -154,7 +158,9 @@
         <div class="access-row" role="row">
           <div class="principal-cell" role="cell">
             <span class="avatar"><cedar-icon name="user" /></span
-            ><span class="principal-name">{{principalName(p.owner)}}</span>
+            ><span class="principal-name" [cedarTooltip]="fullName(p.owner)"
+              >{{principalName(p.owner)}} @if(emailOf(p.owner); as email) {<span class="principal-email">{{email}}</span>}</span
+            >
           </div>
           <span class="type-cell" role="cell">{{'Common.User' | translate}}</span>
           <span
@@ -167,6 +173,7 @@
             role="cell"
             [attr.data-label]="'Common.Owner' | translate"
             [cedarTooltip]="'Permissions.OwnerHelp' | translate"
+            [cedarTooltipClearsControls]="true"
             ><!-- A disabled checkbox cannot take focus, so its help would need a pointer. This
                  checkbox stands in for it and is drawn by the disabled one it holds. -->
             <span
@@ -175,7 +182,7 @@
               tabindex="0"
               aria-checked="true"
               aria-disabled="true"
-              [attr.aria-label]="'Permissions.IsOwner' | translate: {name: principalName(p.owner)}"
+              [attr.aria-label]="'Permissions.IsOwner' | translate: {name: fullName(p.owner)}"
               aria-describedby="permissions-owner-help"
               (keydown.space)="$event.preventDefault()"
               ><input
@@ -195,13 +202,13 @@
           ></span>
         </div>
         @for(row of grantRows(); track row.grant.node['@id']) {
-        <div class="access-row" role="row">
+        <div #grantRow class="access-row" role="row">
           <div class="principal-cell" role="cell">
             <span class="avatar" [class.group]="row.isGroup"
               ><cedar-icon
                 [name]="row.isGroup ? 'group' : 'user'" /></span
             ><span class="principal-name" [cedarTooltip]="row.name"
-              >{{row.name}}</span
+              >{{row.shownName}} @if(row.email) {<span class="principal-email">{{row.email}}</span>}</span
             >
           </div>
           <span class="type-cell" role="cell"
@@ -211,18 +218,18 @@
           <span class="role-cell" role="cell">
             <select
               [class.readonly-role]="!canManage"
-              (change)="changeRole(row.grant, $any($event.target).value); $any($event.target).value = row.grant.role"
+              (change)="changeRole(row.grant, $any($event.target).value); $any($event.target).value = row.role"
               [disabled]="!canManage || busy() || stale()"
               [attr.aria-label]="row.roleAria"
             >
-              <option value="viewer" [selected]="row.grant.role === 'viewer'">
+              <option value="viewer" [selected]="row.role === 'viewer'">
                 {{'Permissions.Viewer' | translate}}
               </option>
               @if(!row.grant.node.specialGroup) {
-              <option value="editor" [selected]="row.grant.role === 'editor'">
+              <option value="editor" [selected]="row.role === 'editor'">
                 {{'Permissions.Editor' | translate}}
               </option>
-              <option value="manager" [selected]="row.grant.role === 'manager'">
+              <option value="manager" [selected]="row.role === 'manager'">
                 {{'Permissions.Manager' | translate}}
               </option>
               }
@@ -232,7 +239,8 @@
             class="owner-cell"
             role="cell"
             [attr.data-label]="'Common.Owner' | translate"
-            [cedarTooltip]="(row.isGroup ? 'Permissions.GroupCannotOwn' : 'Permissions.MakeUserOwner') | translate"
+            [cedarTooltip]="ownerHelp(row.isGroup) | translate"
+            [cedarTooltipClearsControls]="true"
           >
             @if(row.isGroup) {
             <!-- A group's checkbox refuses rather than being disabled, so focus reaches its help. -->
@@ -271,6 +279,7 @@
               (click)="remove(row.grant)"
               [attr.aria-label]="row.removeAria"
               [cedarTooltip]="'Permissions.RemoveAccess' | translate"
+              [cedarTooltipClearsControls]="true"
             >
               <cedar-icon name="trash" />
             </button>
@@ -285,7 +294,10 @@
     }
   </div>
   <footer role="none">
-    <button class="primary" [disabled]="busy()" (click)="close()">{{
+    @if(slow()) {
+    <span class="saving">{{'Common.Saving' | translate}}</span>
+    }
+    <button class="primary" [disabled]="saving()" (click)="close()">{{
       'Permissions.Done' | translate
     }}</button>
   </footer>

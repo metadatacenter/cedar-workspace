@@ -23,7 +23,7 @@
     (failed)="searchError.set($event)"
     [value]="personId()"
     (valueChange)="pick($event)"
-    [disabled]="busy() || stale()"
+    [disabled]="(busy() && !saving()) || stale()"
   />
   <div class="role-picker">
     <label for="category-role">{{'Permissions.Role' | translate}}</label>
@@ -68,6 +68,7 @@
       role="cell"
       [attr.data-label]="'Common.Owner' | translate"
       [cedarTooltip]="'Categories.Access.OwnerHelp' | translate"
+      [cedarTooltipClearsControls]="true"
       ><!-- As in the Permissions dialog, a stand-in that takes focus, so that its help can be reached. -->
       <span
         class="owner-refused"
@@ -92,12 +93,12 @@
     <span class="role-cell" role="cell">
       @if(canManage()){
       <select
-        (change)="changeRole(row.grant, $any($event.target).value); $any($event.target).value = row.grant.role"
+        (change)="changeRole(row.grant, $any($event.target).value); $any($event.target).value = row.role"
         [disabled]="busy() || stale()"
         [attr.aria-label]="row.roleAria"
       >
         @for(role of row.roles; track role){
-        <option [value]="role" [selected]="row.grant.role === role">{{roleName(role)}}</option>
+        <option [value]="role" [selected]="row.role === role">{{roleName(role)}}</option>
         }
       </select>
       } @else {
@@ -108,7 +109,8 @@
       class="owner-cell"
       role="cell"
       [attr.data-label]="'Common.Owner' | translate"
-      [cedarTooltip]="(row.isGroup ? 'Categories.Access.GroupCannotOwn' : 'Permissions.MakeUserOwner') | translate"
+      [cedarTooltip]="ownerHelp(row.isGroup) | translate"
+      [cedarTooltipClearsControls]="true"
     >
       @if(row.isGroup){
       <span
@@ -142,6 +144,7 @@
         (click)="remove(row.grant)"
         [attr.aria-label]="row.removeAria"
         [cedarTooltip]="'Permissions.RemoveAccess' | translate"
+        [cedarTooltipClearsControls]="true"
       >
         <cedar-icon name="trash" />
       </button>

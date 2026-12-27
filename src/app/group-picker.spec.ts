@@ -32,6 +32,21 @@ describe("Group picker", () => {
       expect(fixture.componentInstance.open).toBe(false);
     });
   }
+  it("takes the next name over the one chosen, without offering that one again", async () => {
+    const fixture = TestBed.createComponent(GroupPicker);
+    fixture.componentRef.setInput("options", [{ id: "team", label: "Research team" }]);
+    document.body.append(host(fixture));
+    fixture.componentInstance.choose({ id: "team", label: "Research team" });
+    fixture.componentRef.setInput("value", "team");
+    await fixture.whenStable();
+    const input = instance(host(fixture).querySelector("input"), HTMLInputElement, "group input");
+    fixture.componentInstance.readyForNext();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, "Research team".length]);
+    expect(fixture.componentInstance.open).toBe(false);
+    host(fixture).remove();
+  });
   it("requires a selected result and supports keyboard selection and clearing after a successful add", async () => {
     const fixture = TestBed.createComponent(GroupPicker);
     fixture.componentRef.setInput("id", "member");

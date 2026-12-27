@@ -85,16 +85,18 @@ for (const kind of ["user", "group"]) {
         userPermissions: kind === "user" ? granted : [],
         groupPermissions: kind === "group" ? granted : [],
       });
-      await expect(input).toBeDisabled();
+      // The next name can be typed while this is saved, and nothing else can change until it is.
+      await expect(input).toBeEnabled();
+      await expect(dialog.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
       expect((await table.boundingBox()).y).toBe(initialTop);
       finishWrite();
       await expect.poll(() => !!finishReport).toBe(true);
       await expect(input).toBeVisible();
-      await expect(input).toBeDisabled();
+      await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeDisabled();
       expect(await input.evaluate(el => el === window.originalPermissionPicker)).toBe(true);
       expect((await table.boundingBox()).y).toBe(initialTop);
       finishReport();
-      await expect(input).toBeEnabled();
+      await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeEnabled();
       await expect(table.getByText(name, { exact: true })).toHaveCount(operation === "add" ? 1 : 0);
     }
   });
@@ -309,6 +311,32 @@ test("the notice moves off a dialog that changes height under it", async ({ page
   }
 });
 
+test("the notice keeps its size and covers no control wherever the dialog is scrolled to", async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.route("**/templates/template/permissions", route => route.fulfill({
+    json: { owner, userPermissions: [{ user, role: route.request().method() === "PUT" ? "editor" : "viewer" }], groupPermissions: [{ group, role: "viewer" }] }, headers: { ETag: '"acl"' },
+  }));
+  await dashboard(page);
+  await action(page, "Permissions");
+  const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
+  await dialog.getByRole("combobox", { name: /Role for Sam/ }).selectOption("editor");
+  const notice = dialog.locator(".toast");
+  await notice.hover();
+  const { height } = await notice.boundingBox();
+  expect(height).toBeLessThan(80);
+  const places = new Set();
+  for (let scrolled = 0; scrolled <= 320; scrolled += 40) {
+    await page.evaluate((top) => {
+      document.querySelector("cedar-permissions-dialog .permissions-body").scrollTop = top;
+      dispatchEvent(new Event("resize"));
+    }, scrolled);
+    expect(await underNotice(page), `scrolled by ${scrolled}`).toEqual({ whole: true, controls: [] });
+    expect((await notice.boundingBox()).height, `scrolled by ${scrolled}`).toBe(height);
+    places.add(await notice.evaluate((toast) => toast.style.top ? "between" : "at an end"));
+  }
+  expect([...places], "both ends were taken at least once").toContain("between");
+});
+
 test("an unchanged ACL acknowledgement blocks repeat writes until reload", async ({ page, api }) => {
   let writes = 0;
   await page.route("**/templates/template/permissions", route => {
@@ -397,6 +425,9 @@ test("caller summary follows a saved self-demotion and clears after a failed acc
   const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
   await expect(dialog.locator(".caller-access")).toContainText("Your role: Manager.");
   await dialog.getByRole("combobox", { name: "Role for Alex Researcher" }).selectOption("viewer");
+  const confirmation = page.locator("dialog.confirmation-dialog");
+  await expect(confirmation).toContainText("Change your own role on “Study metadata” to Viewer? You may not be able to change it back.");
+  await confirmation.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(dialog.locator(".caller-access")).toContainText("Your role: Viewer. You cannot change roles on this resource.");
   await expect(dialog.getByRole("combobox", { name: "User or group" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
@@ -405,3 +436,220 @@ test("caller summary follows a saved self-demotion and clears after a failed acc
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(dialog.locator(".caller-access")).toHaveCount(0);
 });
+
+/** Serve the permissions of the first template, keep what is saved, and hold each save or read that `hold` names. */
+async function serve(page, permissions, { hold = {}, more = [] } = {}) {
+  const known = [owner, user, group, ...more];
+  const principal = (id) => known.find((p) => p["@id"] === id);
+  let revision = 0;
+  await page.route("**/templates/template/permissions", async (route) => {
+    const method = route.request().method();
+    if (method === "PUT") {
+      const sent = route.request().postDataJSON();
+      permissions = {
+        owner: permissions.owner,
+        userPermissions: sent.userPermissions.map((g) => ({ role: g.role, user: principal(g.user["@id"]) })),
+        groupPermissions: sent.groupPermissions.map((g) => ({ role: g.role, group: principal(g.group["@id"]) })),
+      };
+      revision++;
+    }
+    await hold[method];
+    await route.fulfill({ json: permissions, headers: { ETag: `"acl-${revision}"` } });
+  });
+}
+const held = () => { let release; const until = new Promise((resolve) => { release = resolve; }); return { until, release }; };
+async function openPermissions(page, name = resource["schema:name"]) {
+  if (name === resource["schema:name"]) await dashboard(page);
+  else await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Actions for " + name }).click();
+  await page.locator(".resource-menu").getByRole("button", { name: "Permissions", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
+  const question = page.locator("dialog.confirmation-dialog");
+  const button = (name) => dialog.getByRole("button", { name, exact: true });
+  return {
+    dialog, question, done: button("Done"), close: button("Close permissions"), add: button("Add"),
+    box: dialog.getByRole("combobox", { name: "User or group" }),
+    role: (name) => dialog.getByRole("combobox", { name: "Role for " + name, exact: true }),
+    row: (name) => dialog.locator(".access-row:not(.access-header)").filter({ hasText: name }),
+    answer: (name) => question.getByRole("button", { name, exact: true }).click(),
+    async pick(name) { await this.box.fill(name); await page.getByRole("option", { name, exact: true }).click(); },
+  };
+}
+
+for (const way of ["Done", "Close", "Escape"])
+  test(`closing with ${way} asks first when someone chosen has not been added`, async ({ page, api }) => {
+    await serve(page, { owner, userPermissions: [], groupPermissions: [] });
+    const on = await openPermissions(page);
+    const leave = () => way === "Escape" ? page.keyboard.press("Escape") : (way === "Done" ? on.done : on.close).click();
+    await on.pick("Sam Curator");
+    await on.dialog.locator("#share-role").selectOption("editor");
+    await leave();
+    await expect(on.question).toContainText("Close without adding Sam Curator as Editor?");
+    await on.answer("Cancel");
+    await expect(on.box).toHaveValue("Sam Curator");
+    await expect(on.dialog.getByRole("listbox")).toHaveCount(0);
+    await expect(on.dialog.locator("#share-role")).toHaveValue("editor");
+    await leave();
+    await on.answer("Yes");
+    await expect(on.dialog).toHaveCount(0);
+    expect(api.requests.filter((r) => r.method === "PUT")).toEqual([]);
+  });
+
+for (const press of ["Enter", "Add"])
+  test(`the next name typed while an addition is saved is kept whole, after ${press}`, async ({ page, api }) => {
+    const save = held();
+    await serve(page, { owner, userPermissions: [], groupPermissions: [] }, { hold: { PUT: save.until } });
+    const on = await openPermissions(page);
+    await on.pick("Sam Curator");
+    await expect(on.add).toBeEnabled();
+    if (press === "Enter") await on.box.press("Enter");
+    else await on.add.click();
+    await expect(on.done).toBeDisabled();
+    await expect(on.dialog.locator("p.options, [role=listbox]")).toHaveCount(0);
+    await page.keyboard.type("Rese");
+    save.release();
+    await page.keyboard.type("arch");
+    await expect(on.role("Sam Curator")).toHaveValue("viewer");
+    await expect(on.box).toHaveValue("Research");
+    await page.getByRole("option", { name: "Research team (Group)", exact: true }).click();
+    await on.add.click();
+    await expect(on.role("Research team")).toHaveValue("viewer");
+    await expect(on.box).toHaveValue("");
+    await expect(on.box).toBeFocused();
+  });
+
+test("the help of an owner checkbox or Remove button never takes a press meant for another control", async ({ page, api }) => {
+  await serve(page, { owner, userPermissions: [{ user, role: "viewer" }], groupPermissions: [{ group, role: "viewer" }] });
+  const on = await openPermissions(page);
+  const tip = page.getByRole("tooltip");
+  const overTo = async (control) => {
+    const box = await control.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
+  };
+  await expect(on.role("Sam Curator")).toBeEnabled();
+  for (const [part, words] of [[".owner-cell", "Make this user the owner"], [".action-cell button", "Remove direct role"]]) {
+    await on.row("Sam Curator").locator(part).hover();
+    await expect(tip).toHaveText(words);
+    await expect(tip).toBeInViewport({ ratio: 1 });
+    // Every control in sight still takes a press at its middle while the help shows.
+    expect(await page.evaluate(() => [...document.querySelectorAll("cedar-permissions-dialog dialog :is(button, input, select):not(:disabled)")].filter((control) => {
+      const { left, top, width, height } = control.getBoundingClientRect();
+      const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+      return hit?.closest(".workspace-tooltip");
+    }).map((control) => control.getAttribute("aria-label") || control.textContent.trim()))).toEqual([]);
+    await page.mouse.move(2, 2);
+    await expect(tip).toHaveCount(0);
+  }
+  await on.row("Sam Curator").locator(".owner-cell").hover();
+  await expect(tip).toBeVisible();
+  await overTo(on.done);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(on.dialog).toHaveCount(0);
+});
+
+test("removing one's own role says so, and ends on Workspace when no access is left", async ({ page, api }) => {
+  let gone = false;
+  const manager = { role: "manager", owner: false, capabilities: ["readResource", "manageGrants"] };
+  await page.route("**/templates/template/report", (route) => route.fulfill(gone
+    ? { status: 403, json: { message: "You do not have the required capability on the resource" } }
+    : { json: { ...resource, currentUserPermissions: manager } }));
+  await serve(page, { owner: user, userPermissions: [{ user: owner, role: "manager" }], groupPermissions: [] });
+  const on = await openPermissions(page);
+  await on.row("Alex Researcher").locator(".owner-cell").hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Only the owner can transfer ownership.");
+  await on.dialog.getByRole("button", { name: "Remove direct role for Alex Researcher" }).click();
+  await expect(on.question).toContainText("Remove your own direct role on “Study metadata”? You may lose access to it.");
+  gone = true;
+  await on.answer("Yes");
+  await expect(on.dialog).toHaveCount(0);
+  await expect(page.locator(".toast")).toContainText("Permissions saved. You no longer have access to “Study metadata”.");
+});
+
+test("a slow save shows the role being saved and says that it is saving", async ({ page, api }) => {
+  const save = held();
+  await serve(page, { owner, userPermissions: [{ user, role: "viewer" }], groupPermissions: [] }, { hold: { PUT: save.until } });
+  const on = await openPermissions(page);
+  const saving = on.dialog.getByText("Saving…", { exact: true });
+  await expect(on.role("Sam Curator")).toBeEnabled();
+  await expect(saving).toHaveCount(0);
+  const before = await on.dialog.boundingBox(), button = await on.done.boundingBox();
+  await on.role("Sam Curator").focus();
+  await on.role("Sam Curator").selectOption("manager");
+  await expect(saving).toBeVisible();
+  await expect(on.role("Sam Curator")).toHaveValue("manager");
+  await expect(on.done).toBeDisabled();
+  expect([await on.dialog.boundingBox(), await on.done.boundingBox()]).toEqual([before, button]);
+  save.release();
+  await expect(saving).toHaveCount(0);
+  await expect(on.role("Sam Curator")).toHaveValue("manager");
+  await expect(on.role("Sam Curator")).toBeFocused();
+});
+
+for (const way of ["Done", "Close", "Escape"])
+  test(`${way} closes the dialog while the permissions are still being read`, async ({ page, api }) => {
+    const read = held();
+    await serve(page, { owner, userPermissions: [], groupPermissions: [] }, { hold: { GET: read.until } });
+    const on = await openPermissions(page);
+    await expect(on.dialog.locator("p", { hasText: "Loading…" })).toBeVisible();
+    if (way === "Escape") await page.keyboard.press("Escape");
+    else await (way === "Done" ? on.done : on.close).click();
+    await expect(on.dialog).toHaveCount(0);
+    read.release();
+  });
+
+const long = "Baseline questionnaire for participants enrolled at the northern and southern coordinating centres during the winter season 2026";
+for (const [width, height] of [[1280, 800], [390, 844], [320, 256]])
+  test(`a long title and a refused change leave every part of the dialog in reach at ${width} by ${height}`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height });
+    const named = { ...resource, "schema:name": long, "pav:version": "2.0.0", "bibo:status": "bibo:draft" };
+    await page.route(/\/(search|contents)\?/, (route) => route.fulfill({
+      json: { resources: [named], totalCount: 1, pathInfo: [{ ...resource, "@id": "home", resourceType: "folder", "schema:name": "home" }] },
+    }));
+    await page.route("**/templates/template/report", (route) => route.fulfill({ json: named }));
+    await page.route("**/templates/template/permissions", (route) => route.request().method() === "PUT"
+      ? route.fulfill({ status: 412, json: { message: "Changed" } })
+      : route.fulfill({ json: { owner, userPermissions: [{ user, role: "viewer" }], groupPermissions: [] }, headers: { ETag: '"acl"' } }));
+    const on = await openPermissions(page, long);
+    await expect(on.role("Sam Curator")).toBeEnabled();
+    await on.role("Sam Curator").selectOption("editor");
+    const alert = on.dialog.getByRole("alert");
+    await expect(alert).toContainText("These permissions changed since they were read. Reload permissions, then try again.");
+    await expect(alert).toContainText("Not saved: Set Sam Curator to Editor.");
+    const layout = await on.dialog.evaluate((dialog) => {
+      const box = (query) => dialog.querySelector(query).getBoundingClientRect();
+      const [first, second] = [...dialog.querySelectorAll(".alert p")].map((p) => p.getBoundingClientRect());
+      const reload = box(".alert button"), done = box("footer button"), body = dialog.querySelector(".permissions-body");
+      return {
+        stacked: second.top >= first.bottom && Math.abs(first.left - second.left) < 1,
+        apart: reload.left >= first.right || reload.top >= second.bottom,
+        inside: done.bottom <= dialog.getBoundingClientRect().bottom || dialog.scrollHeight > dialog.clientHeight,
+        view: Math.min(body.clientHeight, innerHeight), sideways: dialog.scrollWidth - dialog.clientWidth,
+      };
+    });
+    expect(layout).toMatchObject({ stacked: true, apart: true, inside: true, sideways: 0 });
+    expect(layout.view).toBeGreaterThan(200);
+    await on.done.scrollIntoViewIfNeeded();
+    await expect(on.done).toBeInViewport({ ratio: 1 });
+    if (width === 1280) {
+      await on.dialog.locator(".resource-name").hover();
+      await expect(page.getByRole("tooltip")).toHaveText(long);
+    }
+    await expect(on.dialog.locator(".resource-type")).toHaveText(/^\s*template\s+·\s+2\.0\.0\s+·\s+Draft\s*$/i);
+  });
+
+for (const [width, height] of [[1280, 700], [390, 844]])
+  test(`someone just added is in sight, with the field for the next one, at ${width} by ${height}`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height });
+    const more = Array.from({ length: 9 }, (_, i) => ({ "@id": "p" + i, firstName: "Person", lastName: String(i + 1) }));
+    await serve(page, { owner, userPermissions: more.map((user) => ({ user, role: "viewer" })), groupPermissions: [] }, { more });
+    const on = await openPermissions(page);
+    await on.pick("Sam Curator");
+    await on.add.click();
+    await expect(on.role("Sam Curator")).toBeVisible();
+    await expect(on.row("Sam Curator")).toBeInViewport({ ratio: 0.9 });
+    await expect(on.box).toBeInViewport({ ratio: 1 });
+    // The list is in order of name, with the owner first.
+    const names = await on.dialog.locator(".access-row:not(.access-header) .principal-name").allInnerTexts();
+    expect(names.map((name) => name.trim())).toEqual(["Alex Researcher", ...more.map((p) => `Person ${p.lastName}`), "Sam Curator"]);
+  });

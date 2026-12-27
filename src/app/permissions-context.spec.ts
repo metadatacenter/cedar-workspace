@@ -10,7 +10,7 @@ const owner = {"@id": "owner"}, user = {"@id": "user"};
 const acl = {owner, userPermissions: [{user, role: "viewer"}], groupPermissions: []};
 const r = (id: string, writable = true): Resource => ({"@id": id, resourceType: "template", currentUserPermissions: {capabilities: writable ? ["manageGrants", "transferOwnership"] : []}});
 async function rig() {
-  const api = {path: (r: Resource) => "/templates/" + r["@id"], config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" }, report: vi.fn(async (r: Resource) => ({data: r})), request: vi.fn(async (path: string) => ({data: path.endsWith("/groups?limit=500") ? {groups: []} : acl, etag: path.includes("/b/") ? '"b"' : '"a"'}))};
+  const api = {profile: {"@id": "me"}, path: (r: Resource) => "/templates/" + r["@id"], config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" }, report: vi.fn(async (r: Resource) => ({data: r})), request: vi.fn(async (path: string) => ({data: path.endsWith("/groups?limit=500") ? {groups: []} : acl, etag: path.includes("/b/") ? '"b"' : '"a"'}))};
   TestBed.configureTestingModule({providers: [{provide: Backend, useValue: api}]});
   const host = TestBed.runInInjectionContext(() => new PermissionsDialog());
   host.resource = r("a"); host.ngOnInit();

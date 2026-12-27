@@ -10,6 +10,7 @@ import {
   Principal,
 } from "./permissions-dialog";
 import { Backend, HttpError } from "./backend.service";
+import en from "../assets/i18n/en.json";
 import { Resource } from "./resource";
 const owner: Principal = { "@id": "owner", firstName: "Owner" };
 const user: Principal = { "@id": "user", firstName: "Other" };
@@ -43,12 +44,14 @@ describe("Permissions dialog", () => {
     request: Mock<Request>;
     report: Mock<Report>;
     path: () => string;
+    profile: { "@id": string };
     config: { groupRestAPI: string; resourceRestAPI: string };
   };
   beforeEach(async () => {
     api = {
       report: vi.fn<Report>().mockResolvedValue({ data: resource }),
       path: () => "/templates/artifact",
+      profile: { "@id": "owner" },
       config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" },
       request: vi.fn<Request>(async (path) => {
         if (path.startsWith("/users?")) return { data: { users: [owner, user] } };
@@ -206,11 +209,11 @@ describe("Permissions dialog", () => {
       data: { ...initial, userPermissions: [{ user, role: "viewer" }] },
       etag: '"revision-2"',
     });
-    api.report.mockRejectedValue(new HttpError(403, "Access revoked"));
+    api.report.mockRejectedValue(new HttpError(503, "No report"));
     await host.add();
     expect(host.canManage).toBe(false);
     expect(host.canTransfer).toBe(false);
-    expect(host.error()).toBe("Access revoked");
+    expect(host.error()).toBe("No report");
     host.selectPerson("user");
     await host.add();
     expect(api.request).toHaveBeenCalledTimes(1);
@@ -688,7 +691,7 @@ describe("Permissions dialog", () => {
         await run();
         expect(host.permissions()).toBe(permissions);
         expect(host.busy()).toBe(false);
-        expect(host.error()).toBe("Rejected");
+        expect(host.error()).toBe(status === 412 ? en.Permissions.Changed : "Rejected");
         expect(host.failedChange()).toBe(
           uncertain.includes(status) ? "" : descriptions[action],
         );
@@ -797,6 +800,180 @@ describe("Permissions dialog", () => {
       expect(api.request).toHaveBeenCalledTimes(1);
     });
   }
+  const other: Principal = { "@id": "other", firstName: "Ann" };
+  const manager = { capabilities: ["readResource", "manageGrants"] };
+  const confirmation = () => vi.mocked(TestBed.inject(Confirmation).confirm);
+  const own = () => defined(host.grants.find((g) => g.node["@id"] === "owner"), "own role");
+  /** A person with a direct Manager role, on something another person owns. */
+  const asManager = () => {
+    host.current.set({ ...resource, currentUserPermissions: manager });
+    host.permissions.set({
+      owner: other,
+      userPermissions: [{ user: owner, role: "manager" }, { user, role: "viewer" }],
+      groupPermissions: [],
+    });
+  };
+  it("lists people and groups together by name, whatever order the server gives", () => {
+    const named = (id: string, name: string) => ({ "@id": id, "schema:name": name });
+    host.permissions.set({
+      ...initial,
+      userPermissions: [{ user: named("u10", "User 10"), role: "viewer" }, { user: named("u2", "User 2"), role: "viewer" }],
+      groupPermissions: [{ group: named("g", "Research"), role: "viewer" }, { group: named("a", "álmos"), role: "viewer" }],
+    });
+    expect(host.grantRows().map((row) => row.name)).toEqual(["álmos", "Research", "User 2", "User 10"]);
+  });
+  it("tells apart people with one name by their email address, in the table and in each question", async () => {
+    const twin = (id: string, email?: string) => ({ "@id": id, firstName: "Kim", lastName: "Lee", email });
+    host.permissions.set({
+      owner: twin("k1", "k1@example.org"),
+      userPermissions: [{ user: twin("k2", "k2@example.org"), role: "viewer" }, { user: { ...user, email: "o@example.org" }, role: "viewer" }],
+      groupPermissions: [{ group: { "@id": "kg", "schema:name": "Kim Lee" }, role: "viewer" }],
+    });
+    expect(host.fullName(defined(host.permissions(), "permissions").owner)).toBe("Kim Lee (k1@example.org)");
+    const rows = host.grantRows();
+    expect(rows.map((row) => [row.shownName, row.email])).toEqual([["Kim Lee", ""], ["Kim Lee", "k2@example.org"], ["Other", ""]]);
+    const second = defined(rows[1], "the second Kim Lee");
+    expect(second.removeAria).toBe("Remove direct role for Kim Lee (k2@example.org)");
+    confirmation().mockResolvedValue(false);
+    await host.remove(second.grant);
+    await host.transfer(second.grant);
+    expect(confirmation().mock.calls.map(([text]) => text.split("?")[0])).toEqual([
+      "Remove the direct role for Kim Lee (k2@example.org) on “Template”",
+      "Make Kim Lee (k2@example.org) the owner of “Template”",
+    ]);
+  });
+  it("asks before it closes over someone chosen but not added", async () => {
+    const closed = vi.spyOn(host.closed, "emit");
+    host.selectPerson("user");
+    host.role = "editor";
+    confirmation().mockResolvedValueOnce(false);
+    await host.close();
+    expect(confirmation()).toHaveBeenLastCalledWith("Close without adding Other as Editor?", "permissions", "");
+    expect(closed).not.toHaveBeenCalled();
+    expect([host.personId, host.role]).toEqual(["user", "editor"]);
+    await host.close();
+    expect(closed).toHaveBeenCalledExactlyOnceWith();
+    confirmation().mockClear();
+    host.selectPerson("");
+    await host.close();
+    expect(confirmation()).not.toHaveBeenCalled();
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+  it("closes while the permissions are read, and not while a change is saved", async () => {
+    const closed = vi.spyOn(host.closed, "emit");
+    const read = deferredCall<Reply>("permissions request");
+    api.request.mockImplementationOnce(read.answer);
+    const loading = host.load();
+    expect(host.busy()).toBe(true);
+    await host.close();
+    expect(closed).toHaveBeenCalledOnce();
+    read.resolve({ data: structuredClone(initial), etag: '"revision-1"' });
+    await loading;
+    const save = deferredCall<Reply>("save");
+    api.request.mockImplementationOnce(save.answer);
+    host.selectPerson("user");
+    const adding = host.add();
+    await host.close();
+    expect(closed).toHaveBeenCalledOnce();
+    save.resolve({ data: { ...initial, userPermissions: [{ user, role: "viewer" }] }, etag: '"next"' });
+    await adding;
+    await host.close();
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+  it("shows the role being saved, says so once the save is slow, and goes back when it is refused", async () => {
+    host.permissions.set({ ...initial, userPermissions: [{ user, role: "viewer" }] });
+    const shown = () => defined(host.grantRows()[0], "row").role;
+    vi.useFakeTimers();
+    try {
+      const save = deferredCall<Reply>("save");
+      api.request.mockImplementationOnce(save.answer);
+      const change = host.changeRole(defined(host.grants[0], "grant 0"), "manager");
+      expect([shown(), host.slow()]).toEqual(["manager", false]);
+      vi.advanceTimersByTime(400);
+      expect(host.slow()).toBe(true);
+      save.reject(new HttpError(422, "Refused"));
+      await change;
+      expect([shown(), host.slow(), host.error()]).toEqual(["viewer", false, "Refused"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("asks before someone gives up their own Manager role, and for nobody else's", async () => {
+    asManager();
+    confirmation().mockResolvedValueOnce(false);
+    await host.changeRole(own(), "viewer");
+    expect(confirmation().mock.calls).toEqual([
+      ["Change your own role on “Template” to Viewer? You may not be able to change it back.", "permissions", ""],
+    ]);
+    expect(api.request).not.toHaveBeenCalled();
+    confirmation().mockClear();
+    api.request.mockRejectedValue(new HttpError(422, "Refused"));
+    await host.changeRole(defined(host.grants[1], "another's role"), "editor");
+    expect(confirmation()).not.toHaveBeenCalled();
+    await host.changeRole(own(), "editor");
+    expect(api.request).toHaveBeenCalledTimes(2);
+  });
+  it("says that a role to remove is the person's own, and closes when their access ends with it", async () => {
+    asManager();
+    const closed = vi.spyOn(host.closed, "emit");
+    api.request.mockResolvedValue({
+      data: { owner: other, userPermissions: [{ user, role: "viewer" }], groupPermissions: [] },
+      etag: '"next"',
+    });
+    api.report.mockRejectedValue(new HttpError(403, "You do not have the required capability on the resource"));
+    await host.remove(own());
+    expect(confirmation().mock.calls[0]?.[0]).toBe(
+      "Remove your own direct role on “Template”? You may lose access to it. Only its owner or another manager can give the role back.",
+    );
+    expect(host.error()).toBe("");
+    expect(closed).toHaveBeenCalledExactlyOnceWith("Permissions saved. You no longer have access to “Template”.");
+  });
+  it("stays open when the person keeps access some other way", async () => {
+    asManager();
+    const closed = vi.spyOn(host.closed, "emit");
+    api.request.mockResolvedValue({
+      data: { owner: other, userPermissions: [{ user, role: "viewer" }], groupPermissions: [] },
+      etag: '"next"',
+    });
+    api.report.mockResolvedValue({ data: { ...resource, currentUserPermissions: { role: "viewer", capabilities: ["readResource"] } } });
+    await host.remove(own());
+    expect(closed).not.toHaveBeenCalled();
+    expect(host.callerAccessMessage).toBe("Your role: Viewer.");
+  });
+  it("says who may transfer ownership to someone who may not", () => {
+    expect([host.ownerHelp(false), host.ownerHelp(true)]).toEqual(["Permissions.MakeUserOwner", "Permissions.GroupCannotOwn"]);
+    host.current.set({ ...resource, currentUserPermissions: manager });
+    expect([host.ownerHelp(false), host.ownerHelp(true)]).toEqual(["Permissions.OnlyOwnerTransfers", "Permissions.GroupCannotOwn"]);
+  });
+  it("says that what a folder contains keeps its owners when the folder is given away", async () => {
+    host.resource = { ...resource, "@id": "folder", resourceType: "folder" };
+    api.report.mockImplementation(async (r) => ({ data: r }));
+    await vi.waitFor(() => expect(host.busy()).toBe(false));
+    host.permissions.set({ ...initial, userPermissions: [{ user, role: "viewer" }] });
+    host.current.set({ ...resource, "@id": "folder", resourceType: "folder" });
+    confirmation().mockResolvedValueOnce(false);
+    await host.transfer(defined(host.grants[0], "grant 0"));
+    expect(confirmation().mock.calls[0]?.[0]).toContain("What it contains keeps its present owners.");
+  });
+  it("says which version of an artifact it is for, and nothing for one without versions", () => {
+    expect(host.version()).toBeNull();
+    host.resource = { ...resource, "pav:version": "2.0.0", "bibo:status": "bibo:draft" };
+    expect(host.version()).toEqual({ number: "2.0.0", status: "Draft", language: null });
+    host.resource = { ...resource, resourceType: "instance", "pav:version": "2.0.0" };
+    expect(host.version()).toBeNull();
+  });
+  it("keeps someone picked while the last addition is saved", async () => {
+    await search("O");
+    host.selectPerson("user");
+    const save = deferredCall<Reply>("save");
+    api.request.mockImplementationOnce(save.answer);
+    const adding = host.add();
+    host.selectPerson("everyone");
+    save.resolve({ data: { ...initial, userPermissions: [{ user, role: "viewer" }] }, etag: '"next"' });
+    await adding;
+    expect(host.personId).toBe("everyone");
+    expect(host.selectedPerson?.kind).toBe("group");
+  });
   it("does not let a reload overlap a pending grant write", async () => {
     host.selectPerson("user");
     const addition = deferredCall<Reply>("addition request");

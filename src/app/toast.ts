@@ -123,6 +123,8 @@ export class Toast {
     toast.style.left = `${best.left}px`;
     toast.style.right = "auto";
     toast.style.top = `${best.top}px`;
+    // With the edge it has at the end of the window as well, it would stretch from one to the other.
+    toast.style.bottom = "auto";
   }
   /** A window of another size has its controls elsewhere. */
   resized() {
