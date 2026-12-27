@@ -542,25 +542,37 @@ export class Workspace {
     panel?.focus({ preventScroll: true });
     panel?.scrollIntoView({ block: "start" });
   }
-  private pendingDetails?: AbortController;
+  private pendingDetails?: ReturnType<typeof setTimeout>;
   /**
    * In a narrow window the Info panel lies below the listing, out of sight. A tap on an item, or Enter,
    * then brings its details into view. The second tap of a double tap opens the item instead. Whatever
    * the person does in the meantime comes first: the page must not move under a press, a wheel or a key.
    */
   showDetails(id: string) {
-    this.pendingDetails?.abort();
+    clearTimeout(this.pendingDetails);
     if (this.viewportWidth() > 760 || !this.right()) return;
-    const pending = (this.pendingDetails = new AbortController()),
-      { signal } = pending;
-    const timer = setTimeout(() => {
-      pending.abort();
+    this.pendingDetails = setTimeout(() => {
       if (this.selected()?.["@id"] === id && this.right() && !this.menu() && !document.querySelector("dialog[open]"))
         this.focusInformation();
     }, doubleTap);
-    signal.addEventListener("abort", () => clearTimeout(timer));
+  }
+  /**
+   * A press, a wheel or a key stops the page from moving to the details. The page listens for as long as
+   * it is open, and not only after a tap. Safari can scroll the page without telling it about the wheel
+   * when the page began to listen only a moment before.
+   */
+  private stopOnInput() {
+    const listening = new AbortController();
     for (const type of ["pointerdown", "wheel", "keydown"])
-      window.addEventListener(type, () => pending.abort(), { signal, capture: true, passive: true });
+      window.addEventListener(type, () => clearTimeout(this.pendingDetails), {
+        signal: listening.signal,
+        capture: true,
+        passive: true,
+      });
+    this.destroy.onDestroy(() => {
+      listening.abort();
+      clearTimeout(this.pendingDetails);
+    });
   }
   /**
    * The dialog open over the listing. `folder` is the folder shown when it opened, which a new folder
@@ -656,11 +668,11 @@ export class Workspace {
       .subscribe((event) => {
         if (event instanceof NavigationStart) this.rememberSelection(event);
       });
+    this.stopOnInput();
     void this.start();
     this.destroy.onDestroy(() => {
       clearInterval(clock);
       clearTimeout(this.movedTimer);
-      this.pendingDetails?.abort();
       this.notices.cancel();
       this.tooltips.resume();
       document.body.classList.remove("explorer-dragging", "explorer-can-drop");
@@ -1346,7 +1358,7 @@ export class Workspace {
   openItem(id: string) {
     const r = this.rows().find((r) => r["@id"] === id);
     if (!r) return;
-    this.pendingDetails?.abort();
+    clearTimeout(this.pendingDetails);
     void this.act("open", r);
   }
   startDrag(r: Resource, event?: CdkDragStart) {

@@ -791,19 +791,27 @@ for (const grid of [true, false]) {
   });
 }
 
-for (const [name, act] of [
-  ["press", (page) => page.mouse.down()],
-  ["turn of the wheel", (page) => page.mouse.wheel(0, 40)],
-  ["key", (page) => page.keyboard.press("Shift")],
+for (const [name, type, act] of [
+  ["press", "pointerdown", (page) => page.mouse.down()],
+  ["turn of the wheel", "wheel", (page) => page.mouse.wheel(0, 40)],
+  ["key", "keydown", (page) => page.keyboard.press("Shift")],
 ])
   test(`on a narrow page a ${name} soon after a tap keeps the page where it is`, async ({ page, api }) => {
     await page.setViewportSize({ width: 375, height: 700 });
+    await page.clock.install();
     await setup(page, many);
+    // The page's time stands still from before the tap until the input has arrived. A busy machine
+    // can deliver the input later than the page waits, and the page is then right to have moved.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
     const item = page.locator('[data-resource-id="many-0"]');
     await item.click();
+    await page.evaluate((type) => {
+      window.arrived = new Promise((resolve) => addEventListener(type, () => resolve(), { once: true }));
+    }, type);
     await act(page);
+    await page.evaluate(() => window.arrived);
     // Longer than the page waits before it shows the details of a tapped item.
-    await page.waitForTimeout(700);
+    await page.clock.runFor(700);
     await expect(page.locator("#workspace-information")).not.toBeFocused();
     await expect(item).toBeInViewport();
     await page.mouse.up();
