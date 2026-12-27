@@ -17,7 +17,7 @@ import {
 } from "@angular/core";
 import { FormsModule, NgModel } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
-import { folded } from "./folded";
+import { folded, nameMatches } from "./folded";
 import { I18n } from "./i18n";
 import { StatusRegion } from "./status-region";
 
@@ -312,8 +312,8 @@ export class GroupPicker implements OnChanges, OnDestroy {
   }
   /**
    * The options that hold the text, best match first: a name that is the text, then one that begins
-   * with it, then one that holds it, and last a label that holds it elsewhere, such as in a
-   * description. Enter chooses the first, so typing a whole name chooses that name.
+   * with it, then one that holds it, then one with its words in another order, and last a label that
+   * holds it elsewhere, such as in a description. Enter chooses the first, so typing a whole name chooses that name.
    */
   private ranked(options: PickerOption[], text: string, language: string) {
     const order = new Intl.Collator(this.i18n.locale(undefined));
@@ -322,7 +322,8 @@ export class GroupPicker implements OnChanges, OnDestroy {
       if (own === text) return 0;
       if (own.startsWith(text)) return 1;
       if (own.includes(text)) return 2;
-      return folded(label, language).includes(text) ? 3 : -1;
+      if (nameMatches(name, text, language)) return 3;
+      return folded(label, language).includes(text) ? 4 : -1;
     };
     return options
       .map((option) => ({ option, rank: rank(option) }))

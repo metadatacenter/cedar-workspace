@@ -263,6 +263,8 @@ export class Workspace {
   readonly notice = signal("");
   /** A notice that a status region of its own already says, so the toast that shows it is silent. */
   readonly saidNotice = signal("");
+  /** A notice of a change whose outcome is not known, which the toast shows as a warning. */
+  readonly unfinishedNotice = signal<string | null>(null);
   /** Shows a repeated notice again, which the toast would otherwise leave as it was. */
   private readonly notices = new NoticeRepeater(this.notice);
   private notify(message: string) {

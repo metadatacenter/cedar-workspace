@@ -34,6 +34,10 @@ describe("user search", () => {
     expect(await find("Annette")).toEqual([]);
     expect(search.user("ann")).toBeUndefined();
   });
+  it("offers a user whose names were typed in another order", async () => {
+    const { find } = rig();
+    expect(await find("brandt, jo")).toEqual([{ id: "joanna", label: "Joanna Brandt" }]);
+  });
   it("leaves out the users excluded", async () => {
     const { search, find } = rig();
     expect(await find("ann", "ann")).toEqual([{ id: "joanna", label: "Joanna Brandt" }]);

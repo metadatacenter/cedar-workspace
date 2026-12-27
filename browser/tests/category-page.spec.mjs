@@ -571,3 +571,55 @@ test("slow roles say they are loading, and a category picked during a save is se
   await item(page, "Biology").click();
   await expect(details(page)).toHaveValue("Living things");
 });
+
+test("someone chosen and not given a role is asked about before the category is left", async ({ page, api }) => {
+  api.everyone = true;
+  await open(page, "Biology");
+  const box = page.getByRole("combobox", { name: "User or group", exact: true });
+  await box.fill("Everyone");
+  await page.getByRole("option", { name: "Everyone (Group)", exact: true }).click();
+  await item(page, "Archive").click();
+  await expect(question(page)).toContainText("Leave without adding Everyone as Classifier?");
+  await question(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(box).toHaveValue("Everyone (Group)");
+  await expect(item(page, "Biology")).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Back to Workspace", exact: true }).click();
+  await question(page).getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  expect(writes(api)).toEqual([]);
+});
+
+test("a slow role says that it is saving, and someone just added is in sight", async ({ page, api }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const more = Array.from({ length: 7 }, (_, i) => ({ "@id": "p" + i, firstName: "Person", lastName: String(i + 1) }));
+  const sam = { "@id": "collaborator", firstName: "Sam", lastName: "Curator" };
+  let roles = {
+    owner: { "@id": "owner", firstName: "Alex", lastName: "Researcher" },
+    userPermissions: more.map((user) => ({ user, role: "classifier" })), groupPermissions: [],
+  };
+  let release;
+  const saved = new Promise((resolve) => { release = resolve; });
+  await page.route("**/categories/biology/permissions", async (route) => {
+    if (route.request().method() === "PUT") {
+      await saved;
+      const known = [...more, sam];
+      roles = { ...roles, userPermissions: route.request().postDataJSON().userPermissions
+        .map(({ user, role }) => ({ user: known.find((k) => k["@id"] === user["@id"]), role })) };
+    }
+    return route.fulfill({ json: roles, headers: { ETag: '"roles"' } });
+  });
+  await open(page, "Biology");
+  const access = page.locator("cedar-category-access");
+  const box = page.getByRole("combobox", { name: "User or group", exact: true });
+  const saving = access.locator(".saving");
+  await box.fill("Curator Sam");
+  await page.getByRole("option", { name: "Sam Curator", exact: true }).click();
+  const top = (await box.boundingBox()).y;
+  await access.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(saving).toHaveText("Saving…");
+  expect(Math.abs((await box.boundingBox()).y - top)).toBeLessThan(1);
+  release();
+  await expect(saving).toHaveCount(0);
+  await expect(access.locator(".access-row", { hasText: "Sam Curator" })).toBeInViewport({ ratio: 0.9 });
+  await expect(box).toBeInViewport({ ratio: 1 });
+});

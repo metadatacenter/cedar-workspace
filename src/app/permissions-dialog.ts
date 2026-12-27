@@ -40,9 +40,12 @@ import { Resource, resourceIcon, statusLanguage, statusText, title, can, version
 import { groupLabel } from "./group-label";
 import { GroupPicker } from "./group-picker";
 import { Icon } from "./icon";
+import { inheritedRoles, RolesAbove } from "./inherited-roles";
 import { I18n } from "./i18n";
+import { permissionRefusal } from "./permission-refusal";
 import { ServerLanguage } from "./server-text";
 import { emailsForSharedNames } from "./shared-names";
+import { showRow } from "./show-row";
 import { StatusRegion } from "./status-region";
 import { uncertainWrite } from "./write-failure";
 
@@ -75,8 +78,14 @@ export const principalName = (p: Principal, i18n: Pick<I18n, "t">) =>
       [p.firstName, p.lastName].filter(Boolean).join(" ") ||
       i18n.t("Common.UnnamedUser");
 
+/** Every role, each allowing all that those before it do. */
+const roleOrder = ["viewer", "editor", "manager"];
+
 /** How long a change takes to save before the dialog says so, which spares a quick one the flicker. */
-const slowSave = 400;
+export const slowSave = 400;
+
+/** How long a change goes without an answer before the dialog can be closed without one. */
+export const overdueSave = 10_000;
 
 @Component({
   selector: "cedar-permissions-dialog",
@@ -115,6 +124,8 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     this.coordinator.reset();
     this.current.set(null);
     this.permissions.set(null);
+    this.aboveRoles.set([]);
+    this.rolesHidden.set(false);
     this.groups.set([]);
     this.etag = null;
     this.selectPerson("");
@@ -129,6 +140,8 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     return this._resource();
   }
   @Output() closed = new EventEmitter<string | undefined>();
+  /** Closed with a change still being saved, and what to say of it. */
+  @Output() closedUnfinished = new EventEmitter<string>();
   @ViewChild("dialog", { static: true }) dialog!: ElementRef<HTMLDialogElement>;
   readonly api = inject(Backend);
   private readonly injector = inject(Injector);
@@ -153,8 +166,11 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     () => this.i18n.t("Permissions.InvalidResponse"),
     () => this.i18n.language,
   );
-  /** Whether a change is being saved. The dialog stays open until its outcome is known. */
+  /** Whether a change is being saved. The dialog stays open until its outcome is known, or is overdue. */
   readonly saving = computed(() => this.coordinator.phase() === "write");
+  /** Whether a change has gone so long without an answer that one may never come. */
+  readonly overdue = signal(false);
+  private overdueTimer?: ReturnType<typeof setTimeout>;
   /** Whether a change has taken long enough to save to say so. */
   readonly slow = signal(false);
   private slowTimer?: ReturnType<typeof setTimeout>;
@@ -209,7 +225,9 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   // are computed again only when those change, since the template reads both on every check of the page.
   private readonly grantList = computed((): Grant[] => {
     const p = this.permissions();
-    if (!p) return [];
+    return p ? this.grantsIn(p) : [];
+  });
+  private grantsIn(p: Permissions): Grant[] {
     const groups = new Map(this.groups().map((group) => [group["@id"], group]));
     return [
       ...p.userPermissions.map((g) => ({
@@ -224,13 +242,23 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
         kind: "group" as const,
       })),
     ];
-  });
+  }
+  /** The roles on each folder this is in, with the nearest first. */
+  private readonly aboveRoles = signal<RolesAbove[]>([]);
+  /** Whether this is in a folder the person cannot open, whose roles then cannot be shown. */
+  readonly rolesHidden = signal(false);
+  /** The roles that reach this from the folders it is in, where they are changed. */
+  private readonly inherited = computed(() =>
+    inheritedRoles(this.permissions(), this.aboveRoles(), (p) => this.grantsIn(p), roleOrder),
+  );
   /** The email address of each person here who has the same name as another. */
   private readonly sharedNameEmails = computed(() => {
     this.i18n.version();
     const owner = this.permissions()?.owner;
-    const people = this.grantList().filter((grant) => grant.kind === "user").map((grant) => grant.node);
-    return emailsForSharedNames([...(owner ? [owner] : []), ...people], this.principalName);
+    const people = new Map(owner ? [[owner["@id"], owner]] : []);
+    for (const { kind, node } of [...this.grantList(), ...this.inherited()])
+      if (kind === "user") people.set(node["@id"], node);
+    return emailsForSharedNames([...people.values()], this.principalName);
   });
   readonly emailOf = (p: Principal) => this.sharedNameEmails().get(p["@id"]) ?? "";
   /** A name, with the email address when someone else here has the same one. */
@@ -238,10 +266,14 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     const email = this.emailOf(p);
     return email ? `${this.principalName(p)} (${email})` : this.principalName(p);
   };
-  /** Everyone who has a role, in the order the person's language gives their names. */
+  /** Names in the order the person's language gives them. */
+  private readonly order = computed(() => {
+    this.i18n.version();
+    return new Intl.Collator(this.i18n.locale(undefined), { numeric: true });
+  });
+  /** Everyone who has a role given here, by name. */
   readonly grantRows = computed(() => {
     this.i18n.version();
-    const order = new Intl.Collator(this.i18n.locale(undefined), { numeric: true });
     const changing = this.changing();
     const rows = this.grantList().map((grant) => {
       const name = this.fullName(grant.node);
@@ -258,8 +290,22 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
         removeAria: this.i18n.t("Permissions.RemoveAccessFor", { name }),
       };
     });
-    return rows.sort((a, b) => order.compare(a.name, b.name));
+    return rows.sort((a, b) => this.order().compare(a.name, b.name));
   });
+  /** Everyone who has a role from a folder this is in, by name. */
+  readonly inheritedRows = computed(() =>
+    this.inherited()
+      .map(({ node, role, kind, from }) => ({
+        id: node["@id"],
+        name: this.fullName(node),
+        shownName: this.principalName(node),
+        email: this.emailOf(node),
+        isGroup: kind === "group",
+        role: this.roleName(role),
+        from: this.i18n.t("Permissions.From", { folder: from }),
+      }))
+      .sort((a, b) => this.order().compare(a.name, b.name)),
+  );
   /** What the owner checkbox of a user or group does, or why it does nothing. */
   ownerHelp(isGroup: boolean) {
     if (isGroup) return "Permissions.GroupCannotOwn";
@@ -334,7 +380,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   }
   ngOnDestroy() {
     this.notices.cancel();
-    clearTimeout(this.slowTimer);
+    this.stopWaiting();
     this.coordinator.dispose();
     const dialog = this.dialog?.nativeElement;
     if (dialog?.open) dialog.close?.();
@@ -342,7 +388,11 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   }
   /** Close the dialog, asking first when someone chosen in the picker has not been added. */
   async close() {
-    if (this.saving()) return;
+    if (this.saving()) {
+      if (this.overdue())
+        this.closedUnfinished.emit(this.i18n.t("Permissions.ClosedWhileSaving", { resource: this.title(this.resource) }));
+      return;
+    }
     const person = this.canManage ? this.selectedPerson : undefined;
     if (person) {
       const text = this.i18n.t("Permissions.ConfirmDiscard", {
@@ -404,6 +454,10 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
         !validPermissions(permissions.data, groups.data.groups)
       )
         throw new Error(this.i18n.t("Permissions.InvalidResponse"));
+      const above = await this.readAbove(report.data, groups.data.groups, operation.signal);
+      if (!operation.current()) return;
+      this.aboveRoles.set(above.filter((roles) => roles !== null));
+      this.rolesHidden.set(above.includes(null));
       this.current.set(report.data);
       this.permissions.set(permissions.data);
       this.etag = permissions.etag;
@@ -428,6 +482,35 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     }
   }
   /**
+   * The roles on each folder a resource is in, with the nearest first, and null for a folder the person
+   * cannot open. The folders that hold every user's own are the system's, and give nobody a role.
+   */
+  private readAbove(resource: Resource, groups: Principal[], signal: AbortSignal): Promise<(RolesAbove | null)[]> {
+    const folders = (resource.pathInfo ?? []).filter(
+      (folder) => folder["@id"] !== resource["@id"] && !folder.isRoot && !folder.isSystem,
+    );
+    return Promise.all(
+      folders.reverse().map(async (folder) => {
+        if (folder.activeUserCanRead === false) return null;
+        try {
+          const { data } = await this.api.request<unknown>(
+            this.api.path(folder) + "/permissions",
+            "GET",
+            undefined,
+            undefined,
+            signal,
+          );
+          if (!validPermissions(data, groups)) throw new Error(this.i18n.t("Permissions.InvalidResponse"));
+          return { from: this.title(folder), permissions: data };
+        } catch (e) {
+          // It was closed to the person, or deleted, after the report named it.
+          if (e instanceof HttpError && (e.status === 403 || e.status === 404)) return null;
+          throw e;
+        }
+      }),
+    );
+  }
+  /**
    * Note focus that loading or a change takes, to return it when they end. Both disable the
    * dialog's controls, and a change can remove the row whose control had focus.
    */
@@ -438,7 +521,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     if (!this.coordinator.active) return;
     const changed = e instanceof HttpError && e.status === 412;
     if (changed && !e.deleted) this.error.set(this.i18n.t("Permissions.Changed"));
-    else this.error.set(e instanceof Error ? e.message : String(e));
+    else this.error.set(permissionRefusal(e, this.i18n));
     if (changed) this.stale.set(true);
   }
   private revision() {
@@ -475,9 +558,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     afterNextRender(
       () => {
         const row = this.grantRows().findIndex(({ grant }) => grant.node["@id"] === id);
-        this.grantRowElements()[row]?.nativeElement.scrollIntoView?.({ block: "nearest" });
-        const field = document.activeElement;
-        if (field && this.dialog.nativeElement.contains(field)) field.scrollIntoView?.({ block: "nearest" });
+        showRow(this.grantRowElements()[row]?.nativeElement, this.dialog.nativeElement);
       },
       { injector: this.injector },
     );
@@ -542,7 +623,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     if (
       grants.some(
         (g) =>
-          !["viewer", "editor", "manager"].includes(g.role) ||
+          !roleOrder.includes(g.role) ||
           (g.node.specialGroup && g.role !== "viewer"),
       )
     )
@@ -607,6 +688,12 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
         this.i18n.t("Permissions.Transferred", { name }),
       );
   }
+  private stopWaiting() {
+    clearTimeout(this.slowTimer);
+    clearTimeout(this.overdueTimer);
+    this.slow.set(false);
+    this.overdue.set(false);
+  }
   private async write(
     description: string,
     action: () => Promise<{ data: Permissions; etag: string | null }>,
@@ -622,6 +709,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     this.notice.set("");
     this.failedChange.set("");
     this.slowTimer = setTimeout(() => this.slow.set(true), slowSave);
+    this.overdueTimer = setTimeout(() => this.overdue.set(true), overdueSave);
     let saved = false;
     let accessLost = false;
     try {
@@ -659,8 +747,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       if (!saved && e instanceof HttpError && !uncertainWrite(e))
         this.failedChange.set(description);
     } finally {
-      clearTimeout(this.slowTimer);
-      this.slow.set(false);
+      this.stopWaiting();
       if (operation.current()) {
         this.busy.set(false);
         refocus();

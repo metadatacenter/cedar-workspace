@@ -71,6 +71,18 @@ $action-slot: 28px;
   .principal-email {
     color: var(--cedar-text-muted);
   }
+  // A role that comes from what contains the thing, which is named beneath whoever has it.
+  .inherited-principal {
+    min-width: 0;
+  }
+  .inherited-from {
+    color: var(--cedar-text-muted);
+    font-size: var(--cedar-font-size-small);
+    overflow-wrap: anywhere;
+  }
+  .readonly-role-text {
+    color: var(--cedar-text-primary);
+  }
   .avatar {
     display: flex;
     flex: 0 0 34px;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HttpError } from "./backend.service";
 import { covered } from "./covered-control";
-import { alreadyListed, folded } from "./folded";
+import { alreadyListed, folded, nameMatches } from "./folded";
 import { groupLabel } from "./group-label";
 import { groupRefusal, refusedGroupName } from "./group-refusal";
 import type { I18n } from "./i18n";
@@ -11,11 +11,19 @@ describe("text as a search compares it", () => {
     expect(folded("Café RESEARCHERS", "en")).toBe("cafe researchers");
     expect(folded("Műhely", "hu")).toBe("muhely");
   });
+  it("finds a name by its words in any order, each from its beginning", () => {
+    const matches = (name: string, ...texts: string[]) => texts.map((text) => nameMatches(name, text, "en"));
+    expect(matches("Rosalind Franklin", "franklin rosalind", "Franklin, R", " fr  ros ", "lind fran", "")).toEqual([true, true, true, true, true]);
+    expect(matches("Rosalind Franklin", "franklin ada", "lind rosa", "ranklin rosalind")).toEqual([false, false, false]);
+    expect(matches("Conan O'Brien", "brien conan", "o'brien, con")).toEqual([true, true]);
+    expect(matches("Émile Borel-Lévy", "levy emile")).toEqual([true]);
+  });
   it("says why a name is left out, and nothing for a text that matches none", () => {
     const why = alreadyListed(["Inés García", "Sam García", "Bo Kim"], "en", (name) => `one ${name}`, () => "several");
     expect(why(" ines ")).toBe("one Inés García");
     expect(why("garcia")).toBe("several");
     expect(why("nobody")).toBe("");
+    expect(why("kim, bo")).toBe("one Bo Kim");
   });
 });
 

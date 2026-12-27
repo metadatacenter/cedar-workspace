@@ -324,12 +324,15 @@ export const test = base.extend({
       else if (path.endsWith("/groups"))
         body = request.method() === "POST" ? group : { groups: [group] };
       else if (path.endsWith("/users")) {
-        // As the server does, find the users by name and page them.
+        // As the server does, find the users by name, its words in any order, and page them.
         const text = (url.searchParams.get("q") ?? "").toLowerCase();
+        const words = text.split(/[\s,]+/).filter(Boolean);
+        const matches = (name) =>
+          name.includes(text) || (words.length > 1 && words.every((word) => (" " + name).includes(" " + word)));
         const limit = Number(url.searchParams.get("limit") ?? 100);
         const offset = Number(url.searchParams.get("offset") ?? 0);
         const found = (state.users ?? [owner, collaborator]).filter((user) =>
-          `${user.firstName} ${user.lastName}`.toLowerCase().includes(text));
+          matches(`${user.firstName} ${user.lastName}`.toLowerCase()));
         const next = new URL(url);
         next.searchParams.set("offset", offset + limit);
         body = {

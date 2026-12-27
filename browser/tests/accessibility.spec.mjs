@@ -690,7 +690,7 @@ const settled = [
     rule: "color-contrast",
     target: 'select[aria-label="Role for Sam Curator"]',
     text: "Viewer",
-    states: ["permissions"],
+    states: ["permissions", "narrow permissions"],
     measured: "16.10:1",
     reason:
       "The role select draws its chevron with gradients in its right padding. Measured where its glyphs are, its text meets 4.5:1 against the select.",

@@ -9,6 +9,14 @@ h3 {
   @include patterns.section-heading;
   margin: 0;
 }
+.access-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--cedar-space-3);
+}
+.saving {
+  color: var(--cedar-text-muted);
+}
 p {
   margin: 0;
   color: var(--cedar-text-muted);
@@ -38,14 +46,6 @@ select.readonly-role:disabled {
 .access-list {
   max-height: none;
 }
-.inherited-principal {
-  min-width: 0;
-}
-.inherited-from {
-  color: var(--cedar-text-muted);
-  font-size: var(--cedar-font-size-small);
-  overflow-wrap: anywhere;
-}
 .role-help {
   flex-direction: column;
   gap: var(--cedar-space-1);
@@ -59,7 +59,4 @@ select.readonly-role:disabled {
 
 .owner-role {
   color: var(--cedar-text-muted);
-}
-.readonly-role-text {
-  color: var(--cedar-text-primary);
 }

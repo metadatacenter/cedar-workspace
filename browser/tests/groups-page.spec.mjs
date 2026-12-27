@@ -426,6 +426,23 @@ test("help for your own controls leaves the next member's within reach", async (
   await expect(on.question).toContainText("Remove Sam Curator");
 });
 
+test("a user chosen and not added is asked about before the group is left", async ({ page, api }) => {
+  const state = await serve(page, [g("one", "First team"), g("two", "Second team")]);
+  state.people = api.users = [person("kim", "Kim", "Lee")];
+  await page.goto("/groups?groupId=one");
+  const on = parts(page);
+  await on.people.fill("Lee, Kim");
+  await on.options.filter({ hasText: "Kim Lee" }).click();
+  const back = page.getByRole("button", { name: "Back to Workspace" });
+  await back.click();
+  await expect(on.question).toContainText("Leave without adding Kim Lee to “First team”?");
+  await on.answer("Cancel");
+  await expect(on.people).toHaveValue("Kim Lee");
+  await back.click();
+  await on.answer("Yes");
+  await expect(page).toHaveURL(/\/dashboard/);
+});
+
 test("the next member typed while the last one is saved keeps every letter", async ({ page, api }) => {
   const state = await serve(page, [g("one", "First team")]);
   state.people = api.users = [person("kim", "Kim", "Lee"), person("zoe", "Zoe", "Annand")];

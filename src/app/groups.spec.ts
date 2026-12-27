@@ -461,6 +461,31 @@ describe("Groups", () => {
     await host.addMember();
     expect(request).not.toHaveBeenCalled();
   });
+  it("asks before the group is left with a user chosen and not added, and only then", async () => {
+    const confirm = vi.mocked(TestBed.inject(Confirmation).confirm);
+    const warned = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      host.beforeUnload(event as BeforeUnloadEvent);
+      return event.defaultPrevented;
+    };
+    expect([await host.mayLeave(null), warned()]).toEqual([true, false]);
+    await offer();
+    host.newMember = "other";
+    expect(warned()).toBe(true);
+    confirm.mockResolvedValueOnce(false);
+    expect(await host.mayLeave("another group")).toBe(false);
+    expect(confirm.mock.calls).toEqual([["Leave without adding Other to “Team”?"]]);
+    expect(await host.mayLeave(null)).toBe(true);
+    confirm.mockClear();
+    host.members.set([me, other]);
+    expect([await host.mayLeave(null), warned()]).toEqual([true, false]);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+  it("finds a member by names typed in another order", () => {
+    host.members.set([me, { ...other, user: { "@id": "other", firstName: "Ada", lastName: "Lovelace" } }]);
+    host.memberQuery.set("lovelace ada");
+    expect(host.shownRows().map((row) => row.name)).toEqual(["Ada Lovelace"]);
+  });
   it("removes a member once confirmed, updates the roster, and restores that user to the picker", async () => {
     host.members.set([me, other]);
     expect(await search("Other", other.user)).toEqual([]);

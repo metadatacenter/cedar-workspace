@@ -163,6 +163,7 @@ export class Categories implements OnInit, OnDestroy {
   private readonly unsaved = computed(
     () => (this.canUpdate() && this.dirty()) || (this.canCreate() && !!this.newName().trim()),
   );
+  private readonly access = viewChild(CategoryAccess);
   private readonly unsavedRoot = computed(
     () => this.newRootOpen() && !!(this.newRootName().trim() || this.newRootDescription().trim()),
   );
@@ -218,11 +219,13 @@ export class Categories implements OnInit, OnDestroy {
    */
   async mayLeave(page: boolean) {
     await this.changing;
-    if (!this.unsaved() && !(page && this.unsavedRoot())) return true;
-    return this.confirmation.confirm(this.i18n.t("Categories.DiscardChanges"));
+    if (this.unsaved() || (page && this.unsavedRoot()))
+      return this.confirmation.confirm(this.i18n.t("Categories.DiscardChanges"));
+    const chosen = this.access()?.chosen();
+    return !chosen || this.confirmation.confirm(this.i18n.t("Categories.Access.DiscardChosen", chosen));
   }
   @HostListener("window:beforeunload", ["$event"]) beforeUnload(event: BeforeUnloadEvent) {
-    if (this.unsaved() || this.unsavedRoot() || this.busy()) {
+    if (this.unsaved() || this.unsavedRoot() || this.access()?.chosen() || this.busy()) {
       event.preventDefault();
       event.returnValue = "";
     }
@@ -445,7 +448,7 @@ export class Categories implements OnInit, OnDestroy {
       }
       const added = createdId(data);
       // Details being edited stay open, and the tree shows the new category.
-      return { selected: added && !this.unsaved() ? added : this.selectedId(), added };
+      return { selected: added && !this.unsaved() && !this.access()?.chosen() ? added : this.selectedId(), added };
     }, this.i18n.t("Categories.Created", { name }), { focusTree: true });
   }
 

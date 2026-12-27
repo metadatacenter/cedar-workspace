@@ -28,6 +28,9 @@ export interface Resource {
   versions?: Resource[];
   // False for a version the report names but the user may not read; its name is withheld.
   activeUserCanRead?: boolean;
+  // Set on the folders of a path that hold every user's own, which are the system's.
+  isRoot?: boolean;
+  isSystem?: boolean;
   isLatestVersion?: boolean;
   // What everyone may do with the resource, when it is shared with everyone.
   everybodyPermission?: "read" | "write" | "none" | null;

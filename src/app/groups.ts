@@ -37,7 +37,7 @@ import { groupLabel } from "./group-label";
 import { GroupPicker, PickerOption } from "./group-picker";
 import { groupRefusal, refusedGroupName } from "./group-refusal";
 import { GROUP_PARAM, TAB_PARAM } from "./group-route";
-import { alreadyListed, folded } from "./folded";
+import { alreadyListed, nameMatches } from "./folded";
 import { listingAddress } from "./listing-return";
 import { nonempty, record } from "./access-validation";
 import { I18n } from "./i18n";
@@ -364,7 +364,7 @@ export class Groups implements OnInit, OnDestroy {
   async mayLeave(id: string | null) {
     await this.changing;
     if (id === this.wanted) return true;
-    if (!(await this.mayDiscardDetails())) return false;
+    if (!(await this.mayDiscardDetails()) || !(await this.mayDiscardMember())) return false;
     return (
       id !== null ||
       !this.newName.trim() ||
@@ -380,8 +380,25 @@ export class Groups implements OnInit, OnDestroy {
       this.confirmation.confirm(this.i18n.t("Groups.DiscardChanges", { name: this.groupName(g) }))
     );
   }
+  /** The user chosen to be added to the open group and not added. */
+  private get chosenMember() {
+    const user = this.canAdmin ? this.userSearch.user(this.newMember) : undefined;
+    return user && !this.memberIds().has(user["@id"]) ? user : undefined;
+  }
+  /** Ask before a user chosen and not added is forgotten. */
+  private async mayDiscardMember() {
+    const g = this.selected();
+    const user = this.chosenMember;
+    return (
+      !g ||
+      !user ||
+      this.confirmation.confirm(
+        this.i18n.t("Groups.DiscardMember", { name: this.userName(user), group: this.groupName(g) }),
+      )
+    );
+  }
   @HostListener("window:beforeunload", ["$event"]) beforeUnload(event: BeforeUnloadEvent) {
-    if (this.unsaved() || this.newName.trim() || this.busy()) {
+    if (this.unsaved() || this.chosenMember || this.newName.trim() || this.busy()) {
       event.preventDefault();
       event.returnValue = "";
     }
@@ -465,10 +482,8 @@ export class Groups implements OnInit, OnDestroy {
   );
   readonly shownRows = computed(() => {
     const language = this.i18n.language;
-    const text = folded(this.memberQuery().trim(), language);
-    return text
-      ? this.memberRows().filter((row) => folded(row.name, language).includes(text))
-      : this.memberRows();
+    const text = this.memberQuery().trim();
+    return text ? this.memberRows().filter((row) => nameMatches(row.name, text, language)) : this.memberRows();
   });
   readonly memberCount = computed(() => {
     this.i18n.version();
@@ -1021,8 +1036,7 @@ export class Groups implements OnInit, OnDestroy {
     const u = this.userSearch.user(this.newMember);
     if (!u || this.memberIds().has(u["@id"]) || !this.canAdmin) return;
     // A search of the members that would hide the new one ends.
-    const query = folded(this.memberQuery().trim(), this.i18n.language);
-    if (!folded(this.userName(u), this.i18n.language).includes(query)) this.memberQuery.set("");
+    if (!nameMatches(this.userName(u), this.memberQuery(), this.i18n.language)) this.memberQuery.set("");
     this.memberPicker()?.readyForNext();
     await this.saveMembers(
       [

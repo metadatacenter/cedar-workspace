@@ -12,7 +12,7 @@
         class="dialog-close"
         [attr.aria-label]="'Permissions.Close' | translate"
         [cedarTooltip]="'Permissions.Close' | translate"
-        [disabled]="saving()"
+        [disabled]="saving() && !overdue()"
         (click)="close()"
       >
         <cedar-icon name="close" />
@@ -51,7 +51,7 @@
     <!-- The toast and the status region stay in the dialog while empty, so that a screen reader announces each message that arrives in them. -->
     <cedar-toast [message]="notice()" clearsControls="bottom" />
     <cedar-status
-      [text]="busy() ? ((permissions() ? 'Permissions.Saving' : 'Common.Loading') | translate) : ''"
+      [text]="busy() ? ((!permissions() ? 'Common.Loading' : overdue() ? 'Permissions.StillSaving' : 'Permissions.Saving') | translate) : ''"
     />
     @if(busy() && !permissions()) {
     <p>{{'Common.Loading' | translate}}</p>
@@ -114,6 +114,7 @@
       <p>
         {{'Permissions.TableIntro' | translate}}
         @if(canManage) { {{'Permissions.SavedImmediately' | translate}} }
+        @if(inheritedRows().length) { {{'Permissions.ChangedOnFolder' | translate}} }
       </p>
       <div
         class="role-help"
@@ -133,11 +134,14 @@
           {{'Permissions.ManagerHelp' | translate}}</span
         >
       </div>
-      <p>{{'Permissions.OtherAccess' | translate}}</p>
+      <p>
+        {{'Permissions.OtherAccess' | translate}}
+        @if(rolesHidden()) { {{'Permissions.RolesHidden' | translate}} }
+      </p>
       <div
         class="access-list"
         role="table"
-        [attr.aria-label]="'Permissions.DirectPermissions' | translate"
+        [attr.aria-label]="'Permissions.AccessHeading' | translate"
       >
         <div class="access-row access-header" role="row">
           <span class="principal-cell" role="columnheader"
@@ -286,6 +290,28 @@
             }
           </span>
         </div>
+        } @for(row of inheritedRows(); track row.id) {
+        <div class="access-row inherited" role="row">
+          <div class="principal-cell" role="cell">
+            <span class="avatar" [class.group]="row.isGroup"
+              ><cedar-icon [name]="row.isGroup ? 'group' : 'user'"
+            /></span>
+            <div class="inherited-principal">
+              <div class="principal-name" [cedarTooltip]="row.name"
+                >{{row.shownName}} @if(row.email) {<span class="principal-email">{{row.email}}</span>}</div
+              >
+              <div class="inherited-from">{{row.from}}</div>
+            </div>
+          </div>
+          <span class="type-cell" role="cell"
+            >{{(row.isGroup ? 'Common.Group' : 'Common.User') | translate}}</span
+          >
+          <span class="role-cell" role="cell"
+            ><span class="readonly-role-text">{{row.role}}</span></span
+          >
+          <span class="owner-cell" role="cell"></span>
+          <span class="action-cell" role="cell"></span>
+        </div>
         }
       </div>
       <span hidden id="permissions-owner-help">{{'Permissions.OwnerHelp' | translate}}</span
@@ -295,9 +321,9 @@
   </div>
   <footer role="none">
     @if(slow()) {
-    <span class="saving">{{'Common.Saving' | translate}}</span>
+    <span class="saving">{{(overdue() ? 'Permissions.StillSaving' : 'Common.Saving') | translate}}</span>
     }
-    <button class="primary" [disabled]="saving()" (click)="close()">{{
+    <button class="primary" [disabled]="saving() && !overdue()" (click)="close()">{{
       'Permissions.Done' | translate
     }}</button>
   </footer>

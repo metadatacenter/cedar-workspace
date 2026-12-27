@@ -155,7 +155,8 @@
       "CategoryOwner": "Kategória tulajdonosa",
       "HasRole": "{{name}} már rendelkezik itt szerepkörrel.",
       "AllHaveRole": "Minden találat rendelkezik már itt szerepkörrel.",
-      "From": "Innen: {{category}}"
+      "From": "Innen: {{category}}",
+      "DiscardChosen": "Továbblép anélkül, hogy {{name}} megkapná a(z) {{role}} szerepkört?"
     },
     "Empty": "Még nincsenek kategóriák.",
     "NewRoot": "Új gyökér",
@@ -465,10 +466,9 @@
     "ViewerHelp": "megtekintheti.",
     "EditorHelp": "megtekintheti, szerkesztheti és törölheti.",
     "ManagerHelp": "megtekintheti, szerkesztheti, törölheti és kezelheti a hozzáférést.",
-    "AccessHeading": "Tulajdonos és közvetlen szerepkör-hozzárendelések",
-    "TableIntro": "A táblázat a tulajdonost és a közvetlenül ehhez az erőforráshoz rendelt szerepköröket mutatja.",
+    "AccessHeading": "Tulajdonos és szerepkörök",
+    "TableIntro": "A táblázat a tulajdonost, az ezen az erőforráson megadott szerepköröket és az erőforrást tartalmazó mappákból származó szerepköröket mutatja.",
     "SavedImmediately": "A szerepkörök módosítása azonnal mentésre kerül.",
-    "DirectPermissions": "Közvetlen jogosultságok",
     "RemoveAccess": "Közvetlen szerepkör eltávolítása",
     "OwnershipSeparate": "A tulajdonjog független a szerepköröktől",
     "OwnerHelp": "A tulajdonos kezelheti a hozzáférést, és átruházhatja a tulajdonjogot.",
@@ -507,9 +507,18 @@
     "CanManage": "Ön módosíthatja az erőforráshoz rendelt szerepköröket.",
     "CannotManage": "Ön nem módosíthatja az erőforráshoz rendelt szerepköröket.",
     "ManagementUnavailable": "Nem sikerült megállapítani, hogy Ön módosíthatja-e a szerepköröket.",
-    "OtherAccess": "Hozzáférés csoportokon – köztük a Mindenki csoporton – vagy az erőforrást tartalmazó mappákon keresztül is származhat. Egy közvetlen szerepkör eltávolítása után az ezekből származó hozzáférés megmaradhat.",
+    "OtherAccess": "Hozzáférés csoportokon – köztük a Mindenki csoporton – keresztül is származhat.",
     "HasRole": "{{name}} már rendelkezik itt szerepkörrel.",
-    "AllHaveRole": "Minden találat rendelkezik már itt szerepkörrel."
+    "AllHaveRole": "Minden találat rendelkezik már itt szerepkörrel.",
+    "ChangedOnFolder": "Egy mappából származó szerepkör azon a mappán módosítható.",
+    "RolesHidden": "Ez az erőforrás olyan mappában van, amelyet Ön nem nyithat meg. Az abból a mappából származó szerepkörök nem láthatók.",
+    "From": "Innen: {{folder}}",
+    "Missing": "Ez az erőforrás nem található. Lehet, hogy törölték.",
+    "NoAccess": "Önnek már nincs hozzáférése ehhez az erőforráshoz.",
+    "NotAllowed": "Ön már nem módosíthatja, hogy ki férhet hozzá ehhez az erőforráshoz, ezért ez a módosítás nem történt meg.",
+    "ServerProblem": "Hiba történt a kiszolgálón ({{status}}). A folytatáshoz töltse be újra a jogosultságokat.",
+    "StillSaving": "A mentés még tart. Bezárhatja ezt az ablakot, és később ellenőrizheti a módosítást.",
+    "ClosedWhileSaving": "A(z) „{{resource}}” egyik módosításának mentése még tartott. Az ellenőrzéshez nyissa meg újra a jogosultságait."
   },
   "Groups": {
     "Title": "Csoportok",
@@ -584,7 +593,8 @@
     "Leave": "Kilépés a csoportból",
     "ConfirmLeave": "Kilép a(z) „{{name}}” csoportból? Elveszíti a mappákhoz és erőforrásokhoz általa kapott hozzáférést. Csak egy adminisztrátor veheti fel újra.",
     "Left": "Kilépett a(z) „{{name}}” csoportból.",
-    "NowAdministrator": "Ön most már csoportadminisztrátor, ezért nem lépett ki ebből a csoportból. A kezeléséhez töltse be újra."
+    "NowAdministrator": "Ön most már csoportadminisztrátor, ezért nem lépett ki ebből a csoportból. A kezeléséhez töltse be újra.",
+    "DiscardMember": "Továbblép anélkül, hogy {{name}} bekerülne a(z) „{{group}}” csoportba?"
   },
   "Logout": {
     "Title": "Kijelentkezés",

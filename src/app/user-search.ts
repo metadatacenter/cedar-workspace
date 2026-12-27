@@ -1,6 +1,6 @@
 import type { Backend } from "./backend.service";
 import { type FindOptions, pickerOptionLimit } from "./group-picker";
-import { folded } from "./folded";
+import { nameMatches } from "./folded";
 import type { Principal } from "./permissions-dialog";
 import { usersNamed } from "./principal-pages";
 
@@ -29,16 +29,15 @@ export class UserSearch<T extends Principal> {
 
   /**
    * A search that leaves out the users in `excluded`. A user is offered only when the name shown
-   * contains the text, since the server also matches a name the screen does not show.
+   * matches the text, since the server also matches a name the screen does not show.
    */
   excluding(excluded: ReadonlySet<string>): FindOptions {
     return async (typed, signal) => {
       const text = typed.trim();
-      const query = folded(text, this.language());
       const users = await usersNamed<T>(
         this.api,
         text,
-        (user) => !excluded.has(user["@id"]) && folded(this.name(user), this.language()).includes(query),
+        (user) => !excluded.has(user["@id"]) && nameMatches(this.name(user), text, this.language()),
         // One more than the picker lists, by which it knows to say that there are more.
         pickerOptionLimit + 1,
         this.invalid(),

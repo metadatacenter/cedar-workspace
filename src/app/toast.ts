@@ -24,12 +24,13 @@ import { StatusRegion } from "./status-region";
     <div
       #toast
       class="toast"
+      [class.warns]="warns()"
       (mouseenter)="pause()"
       (mouseleave)="resume()"
       (focusin)="pause()"
       (focusout)="resume()"
     >
-      <cedar-icon name="check" /><span>{{ message() }}</span>
+      <cedar-icon [name]="warns() ? 'warning' : 'check'" /><span>{{ message() }}</span>
       <button
         (focus)="origin = $event.relatedTarget"
         [attr.aria-label]="'Toast.Dismiss' | translate"
@@ -48,6 +49,8 @@ import { StatusRegion } from "./status-region";
 })
 export class Toast {
   readonly message = input("");
+  /** Whether the message is of something unfinished, which a tick would call done. */
+  readonly warns = input(false);
   /**
    * Whether the toast keeps a status region, which says each message while the toast shows it. A
    * page keeps the toast in place while it has no message, so that the region is there before the

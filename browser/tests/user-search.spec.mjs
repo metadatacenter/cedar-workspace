@@ -89,7 +89,7 @@ test("a search under way claims nothing, a superseded one is dropped, and a fail
   await picker(page).fill("broken");
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(none).toHaveCount(0);
-  await expect(dialog.getByRole("table", { name: "Direct resource permissions" })).toBeVisible();
+  await expect(dialog.getByRole("table", { name: "Owner and roles" })).toBeVisible();
   await picker(page).fill("person 0008");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("option", { name: "Person 0008", exact: true })).toBeVisible();

@@ -159,6 +159,13 @@ describe("Group picker that searches", () => {
     expect(listed()).toHaveLength(10);
     expect(listed().at(-1)).toBe("Ann 19");
   });
+  it("lists a name typed in another order, after any that hold the text as typed", () => {
+    const { type, listed } = rig([
+      { id: "1", label: "Lee Kim" }, { id: "2", label: "Kim Leeds" }, { id: "3", label: "Bo Park" },
+    ]);
+    type("kim lee");
+    expect(listed()).toEqual(["Kim Leeds", "Lee Kim"]);
+  });
   it("says there are no matches only once the search has answered", async () => {
     const { find, type, settle, text } = rig([]);
     const answer = deferredCall<PickerOption[]>("search");

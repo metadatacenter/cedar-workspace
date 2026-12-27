@@ -62,7 +62,7 @@ for (const kind of ["user", "group"]) {
     const input = dialog.getByRole("combobox", { name: "User or group" });
     await expect(input).toBeEnabled();
     await input.evaluate(el => { window.originalPermissionPicker = el; });
-    const table = dialog.getByRole("table", { name: "Direct resource permissions" });
+    const table = dialog.getByRole("table", { name: "Owner and roles" });
     const initialTop = (await table.boundingBox()).y;
     await page.route("**/templates/template/report", async route => {
       await new Promise(resolve => { finishReport = resolve; });
@@ -374,7 +374,7 @@ for (const width of [1440, 375]) {
       await expect(summary).toContainText(reader ? "Your role: Viewer." : "You own this resource.");
       await expect(summary).toContainText(reader ? "You cannot change roles on this resource." : "You can change roles on this resource.");
       await expect(dialog.locator(".role-help")).toContainText("can view, edit and delete.");
-      await expect(dialog).toContainText("Removing a direct role may leave access from these sources.");
+      await expect(dialog).toContainText("Access can also come through groups, including Everyone.");
       if (!reader) await expect(dialog).toContainText("You do not need to belong to the group.");
       const bounds = await dialog.boundingBox();
       expect(bounds.x).toBeGreaterThanOrEqual(0);
@@ -564,6 +564,7 @@ test("removing one's own role says so, and ends on Workspace when no access is l
   await on.answer("Yes");
   await expect(on.dialog).toHaveCount(0);
   await expect(page.locator(".toast")).toContainText("Permissions saved. You no longer have access to “Study metadata”.");
+  await expect(page.locator(".toast.warns")).toHaveCount(0);
 });
 
 test("a slow save shows the role being saved and says that it is saving", async ({ page, api }) => {
@@ -653,3 +654,85 @@ for (const [width, height] of [[1280, 700], [390, 844]])
     const names = await on.dialog.locator(".access-row:not(.access-header) .principal-name").allInnerTexts();
     expect(names.map((name) => name.trim())).toEqual(["Alex Researcher", ...more.map((p) => `Person ${p.lastName}`), "Sam Curator"]);
   });
+
+for (const [width, height] of [[1440, 900], [375, 812]])
+  test(`roles from folders are listed with the folder they come from at ${width} wide`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height });
+    const folder = (id, name, more) => ({ "@id": id, resourceType: "folder", "schema:name": name, activeUserCanRead: true, ...more });
+    await serve(page, { owner, userPermissions: [{ user, role: "viewer" }], groupPermissions: [] });
+    const asked = [];
+    await page.route("**/folders/*/permissions", (route) => {
+      const id = new URL(route.request().url()).pathname.split("/").at(-2);
+      asked.push(id);
+      return route.fulfill({
+        headers: { ETag: '"folder"' },
+        json: { owner, userPermissions: [{ user, role: "manager" }], groupPermissions: id === "trials" ? [{ group, role: "editor" }] : [] },
+      });
+    });
+    await page.route("**/templates/template/report", (route) =>
+      route.fulfill({
+        json: {
+          ...resource,
+          pathInfo: [
+            folder("root", "/", { isRoot: true, isSystem: true, activeUserCanRead: false }),
+            folder("closed", "Somebody's Home", { activeUserCanRead: false }),
+            folder("studies", "Studies"), folder("trials", "Trials"), resource,
+          ],
+        },
+      }));
+    const on = await openPermissions(page);
+    const inherited = on.dialog.locator(".access-row.inherited");
+    await expect(inherited).toHaveCount(2);
+    // The same person's own role stays beside the stronger one, and can still be changed.
+    await expect(on.role("Sam Curator")).toHaveValue("viewer");
+    const cells = await inherited.evaluateAll((rows) => rows.map((row) =>
+      [".principal-name", ".inherited-from", ".type-cell", ".role-cell"].map((cell) => row.querySelector(cell).textContent.trim())));
+    expect(cells).toEqual([["Research team", "From Trials", "Group", "Editor"], ["Sam Curator", "From Trials", "User", "Manager"]]);
+    await expect(inherited.locator("button, select, input")).toHaveCount(0);
+    await expect(on.dialog).toContainText("A role from a folder is changed on that folder.");
+    await expect(on.dialog).toContainText("This resource is in a folder you cannot open. Roles from that folder are not shown.");
+    expect(asked.sort()).toEqual(["studies", "trials"]);
+    // The role is in line with those above it, and nothing is wider than the list.
+    const centre = (box) => Math.round(box.x + box.width / 2);
+    if (width > 600)
+      expect(Math.abs(centre(await inherited.last().locator(".readonly-role-text").boundingBox()) - centre(await on.role("Sam Curator").boundingBox()))).toBeLessThan(3);
+    expect(await on.dialog.locator(".access-list").evaluate((list) => list.scrollWidth - list.clientWidth)).toBeLessThanOrEqual(0);
+    expect((await new AxeBuilder({ page }).include("cedar-permissions-dialog").analyze()).violations).toEqual([]);
+  });
+
+for (const way of ["Done", "Close", "Escape"])
+  test(`${way} closes the dialog once a save has gone ten seconds without an answer`, async ({ page, api }) => {
+    await page.clock.install();
+    const save = held();
+    await serve(page, { owner, userPermissions: [{ user, role: "viewer" }], groupPermissions: [] }, { hold: { PUT: save.until } });
+    const on = await openPermissions(page);
+    await on.role("Sam Curator").selectOption("manager");
+    await expect(on.done).toBeDisabled();
+    await page.clock.runFor(10_500);
+    await expect(on.dialog.locator(".saving")).toHaveText("Still saving. You can close this and check the change later.");
+    await expect(on.done).toBeEnabled();
+    if (way === "Escape") await page.keyboard.press("Escape");
+    else await (way === "Done" ? on.done : on.close).click();
+    await expect(on.dialog).toHaveCount(0);
+    await expect(page.locator(".toast")).toContainText("A change to “Study metadata” was still being saved. Open its permissions again to check it.");
+    // It is not shown as done.
+    await expect(page.locator(".toast.warns")).toHaveCount(1);
+    await expect(page.locator('.toast [data-cedar-icon="check"]')).toHaveCount(0);
+    expect((await new AxeBuilder({ page }).include(".toast").analyze()).violations).toEqual([]);
+    save.release();
+  });
+
+test("a resource deleted meanwhile is said to be gone, in the page's words", async ({ page, api }) => {
+  await page.route("**/templates/template/permissions", (route) =>
+    route.fulfill({ status: 404, json: { errorKey: "nodeNotFound", message: "The resource can not be found by id" } }));
+  const on = await openPermissions(page);
+  await expect(on.dialog.getByRole("alert")).toContainText("This resource was not found. It may have been deleted.");
+  await expect(on.dialog.getByRole("alert")).not.toContainText("can not be found by id");
+});
+
+test("a person is found by their names in another order", async ({ page, api }) => {
+  await serve(page, { owner, userPermissions: [], groupPermissions: [] });
+  const on = await openPermissions(page);
+  await on.box.fill("curator, sam");
+  await expect(on.dialog.locator("cedar-group-picker").getByRole("option")).toHaveText(["Sam Curator"]);
+});

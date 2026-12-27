@@ -61,3 +61,14 @@ for (const view of ["list", "grid"])
       expect(paging.y + paging.height).toBeLessThanOrEqual(667);
     }
   });
+
+for (const width of [1101, 1200, 1279, 1280, 1440])
+  test(`every column heading of the listing is in sight beside both panels at ${width}`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await dashboard(page);
+    await expect(page.locator("#workspace-information")).toBeVisible();
+    const version = page.locator("thead .column-label");
+    await expect(version).toHaveText("Version");
+    const [label, actions] = await Promise.all([version.boundingBox(), page.locator("thead th").last().boundingBox()]);
+    expect(label.x + label.width).toBeLessThanOrEqual(actions.x);
+  });

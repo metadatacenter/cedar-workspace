@@ -8,7 +8,7 @@ import { Categories } from "./categories";
 import { CategoryAccess, slowReadDelay } from "./category-access";
 import { CategoryNode, findCategory } from "./category";
 import { Confirmation } from "./confirmation";
-import { Permissions } from "./permissions-dialog";
+import { Permissions, slowSave } from "./permissions-dialog";
 
 const manager = [
   "readCategory", "attachCategory", "detachCategory", "updateCategory",
@@ -229,6 +229,26 @@ describe("the categories page", () => {
     expect(confirm.mock.calls.map(([message]) => message)).toEqual([
       "Discard unsaved changes?", "Discard unsaved changes?",
     ]);
+  });
+
+  it("asks before it is left with someone chosen and not given a role, and stays there when a category is added", async () => {
+    const { host, confirm } = await page();
+    let chosen: { name: string; role: string } | undefined;
+    Object.assign(host, { access: () => ({ chosen: () => chosen }) });
+    const warned = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      host.beforeUnload(event as BeforeUnloadEvent);
+      return event.defaultPrevented;
+    };
+    expect([await host.mayLeave(false), warned()]).toEqual([true, false]);
+    chosen = { name: "Team", role: "Editor" };
+    expect(warned()).toBe(true);
+    confirm.mockResolvedValueOnce(false);
+    expect(await host.mayLeave(false)).toBe(false);
+    expect(confirm.mock.calls).toEqual([["Leave without adding Team as Editor?"]]);
+    host.newName.set("Genomics");
+    await host.create();
+    expect(host.selectedId()).toBe("biology");
   });
 
   it("says that a name is required only to someone who can change it", async () => {
@@ -544,6 +564,57 @@ describe("a category's people and groups", () => {
     }
   });
 
+  it("says who was chosen and not added, for the page to ask about", async () => {
+    const { host, fixture } = await access();
+    expect(host.chosen()).toBeUndefined();
+    host.pick("team");
+    host.role.set("editor");
+    expect(host.chosen()).toEqual({ name: "Team", role: "Editor" });
+    fixture.componentRef.setInput("category", node("biology", "Biology", ["readCategory"]));
+    expect(host.chosen()).toBeUndefined();
+  });
+  it("says that a change is being saved once that takes a while", async () => {
+    const from = server();
+    const { host } = await access(from);
+    vi.useFakeTimers();
+    try {
+      let answer = () => {};
+      from.state.answer = (_path, method, body) =>
+        method === "PUT"
+          ? new Promise((resolve) => (answer = () => resolve({ ...from.state.permissions, ...(body as object) })))
+          : undefined;
+      host.pick("team");
+      const adding = host.add();
+      await vi.advanceTimersByTimeAsync(slowSave - 1);
+      expect(host.slowToSave()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(host.slowToSave()).toBe(true);
+      answer();
+      await adding;
+      expect([host.slowToSave(), host.error()]).toEqual([false, ""]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("tells apart people with one name by their email address, in the table and in each question", async () => {
+    const twin = (id: string) => ({ "@id": id, firstName: "Kim", lastName: "Lee", email: id + "@example.org" });
+    const from = server();
+    from.state.permissions = {
+      owner: twin("k1"),
+      userPermissions: [{ user: twin("k2"), role: "editor" }, { user: { "@id": "bob", firstName: "Bob", email: "b@example.org" }, role: "editor" }],
+      groupPermissions: [],
+    } as Permissions;
+    const { host, fixture, confirm } = await access(from);
+    expect([...rendered(fixture).querySelectorAll(".principal-name")].map((name) => name.textContent?.trim().replace(/\s+/g, " "))).toEqual([
+      "Kim Lee k1@example.org", "Bob", "Kim Lee k2@example.org",
+    ]);
+    confirm.mockResolvedValue(false);
+    const second = defined(host.rows()[1], "the second Kim Lee");
+    expect(second.removeAria).toBe("Remove direct role for Kim Lee (k2@example.org)");
+    await host.remove(second.grant);
+    expect(confirm.mock.calls[0]?.[0]).toContain("Kim Lee (k2@example.org)");
+    expect(host.leftOut()("Kim")).toBe("All matches already have a role here.");
+  });
   it("asks before someone gives up their own Manager role, and only then", async () => {
     const from = accepting(server());
     from.state.permissions.userPermissions = [

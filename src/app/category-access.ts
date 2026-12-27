@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -12,6 +13,7 @@ import {
   signal,
   untracked,
   viewChild,
+  viewChildren,
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
@@ -25,9 +27,12 @@ import { alreadyListed } from "./folded";
 import { GroupPicker } from "./group-picker";
 import { I18n } from "./i18n";
 import { Icon } from "./icon";
-import { Grant, listedGroups, Permissions, Principal, principalName } from "./permissions-dialog";
+import { inheritedRoles, RolesAbove } from "./inherited-roles";
+import { Grant, listedGroups, Permissions, Principal, principalName, slowSave } from "./permissions-dialog";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { ServerLanguage } from "./server-text";
+import { emailsForSharedNames } from "./shared-names";
+import { showRow } from "./show-row";
 import { StatusRegion } from "./status-region";
 import { UserSearch } from "./user-search";
 import { Tooltip } from "./tooltip";
@@ -71,7 +76,7 @@ export class CategoryAccess {
   readonly stale = this.coordinator.reloadRequired;
   readonly permissions = signal<Permissions | null>(null);
   /** The roles on each category above, with the nearest first. */
-  private readonly aboveRoles = signal<{ from: string; permissions: Permissions }[]>([]);
+  private readonly aboveRoles = signal<RolesAbove[]>([]);
   readonly busy = signal(false);
   /** Whether the roles have been read for long enough to say so. */
   readonly slow = signal(false);
@@ -85,9 +90,13 @@ export class CategoryAccess {
 
   /** Whether a change is being saved, during which the next user or group can be looked up. */
   readonly saving = computed(() => this.coordinator.phase() === "write");
+  /** Whether a change has taken long enough to save to say so. */
+  readonly slowToSave = signal(false);
+  private saveTimer?: ReturnType<typeof setTimeout>;
   /** The role being saved for someone, which their row shows until the outcome is known. */
   private readonly changing = signal<{ id: string; role: string } | null>(null);
   private readonly picker = viewChild(GroupPicker);
+  private readonly rowElements = viewChildren<ElementRef<HTMLElement>>("grantRow");
 
   readonly canManage = computed(() => mayWith(this.category(), "manageGrants"));
   readonly canTransfer = computed(() => mayWith(this.category(), "transferOwnership"));
@@ -121,6 +130,26 @@ export class CategoryAccess {
       })),
     ];
   }
+  /** The roles that reach this category from those above it, where they are changed. */
+  private readonly inherited = computed(() =>
+    // Everyone may see every category, so Viewer adds nothing.
+    inheritedRoles(this.permissions(), this.aboveRoles(), (p) => this.grantsIn(p), roleOrder, "viewer"),
+  );
+  /** The email address of each person here who has the same name as another. */
+  private readonly sharedNameEmails = computed(() => {
+    this.i18n.version();
+    const owner = this.permissions()?.owner;
+    const people = new Map(owner ? [[owner["@id"], owner]] : []);
+    for (const { kind, node } of [...this.grants(), ...this.inherited()])
+      if (kind === "user") people.set(node["@id"], node);
+    return emailsForSharedNames([...people.values()], this.principalName);
+  });
+  readonly emailOf = (p: Principal) => this.sharedNameEmails().get(p["@id"]) ?? "";
+  /** A name, with the email address when someone else here has the same one. */
+  readonly fullName = (p: Principal) => {
+    const email = this.emailOf(p);
+    return email ? `${this.principalName(p)} (${email})` : this.principalName(p);
+  };
   /** Names in the order the person's language gives them. */
   private readonly order = computed(() => {
     this.i18n.version();
@@ -130,12 +159,14 @@ export class CategoryAccess {
     this.i18n.version();
     const changing = this.changing();
     const rows = this.grants().map((grant) => {
-      const name = this.principalName(grant.node);
+      const name = this.fullName(grant.node);
       const roles = this.rolesFor(grant.node);
       return {
         grant,
         role: changing?.id === grant.node["@id"] ? changing.role : grant.role,
         name,
+        shownName: this.principalName(grant.node),
+        email: this.emailOf(grant.node),
         isGroup: grant.kind === "group",
         roles: roles.includes(grant.role) ? roles : [grant.role, ...roles],
         roleAria: this.i18n.t("Permissions.RoleFor", { name }),
@@ -145,29 +176,20 @@ export class CategoryAccess {
     });
     return rows.sort((a, b) => this.order().compare(a.name, b.name));
   });
-  /**
-   * The roles that reach this category from those above it, where they are changed. The owner of a
-   * category above manages this one. A role that adds nothing to what its holder has here is left
-   * out, and so is Viewer, as everyone may see every category.
-   */
-  readonly inheritedRows = computed(() => {
-    this.i18n.version();
-    const strength = (role: string) => roleOrder.indexOf(role);
-    const held = new Map(this.grants().map((g) => [g.node["@id"], strength(g.role)]));
-    const owner = this.permissions()?.owner["@id"];
-    if (owner !== undefined) held.set(owner, Infinity);
-    const rows = new Map<string, { id: string; name: string; isGroup: boolean; role: string; from: string }>();
-    for (const { from, permissions } of this.aboveRoles()) {
-      const owns: Grant = { node: permissions.owner, role: "manager", kind: "user" };
-      for (const { node, role, kind } of [owns, ...this.grantsIn(permissions)]) {
-        const id = node["@id"];
-        if (strength(role) <= (held.get(id) ?? strength("viewer"))) continue;
-        held.set(id, strength(role));
-        rows.set(id, { id, name: this.principalName(node), isGroup: kind === "group", role, from });
-      }
-    }
-    return [...rows.values()].sort((a, b) => this.order().compare(a.name, b.name));
-  });
+  /** Everyone who has a role from a category above, by name. */
+  readonly inheritedRows = computed(() =>
+    this.inherited()
+      .map(({ node, role, kind, from }) => ({
+        id: node["@id"],
+        name: this.fullName(node),
+        shownName: this.principalName(node),
+        email: this.emailOf(node),
+        isGroup: kind === "group",
+        role,
+        from,
+      }))
+      .sort((a, b) => this.order().compare(a.name, b.name)),
+  );
   /** The owner and everyone who has a role, who are not offered again. */
   private readonly present = computed(() => {
     const present = new Set(this.grants().map((g) => g.node["@id"]));
@@ -180,7 +202,7 @@ export class CategoryAccess {
   readonly leftOut = computed(() => {
     this.i18n.version();
     const owner = this.permissions()?.owner;
-    const names = [...(owner ? [this.principalName(owner)] : []), ...this.rows().map((row) => row.name)];
+    const names = [...(owner ? [this.principalName(owner)] : []), ...this.rows().map((row) => row.shownName)];
     return alreadyListed(
       names,
       this.i18n.language,
@@ -208,6 +230,11 @@ export class CategoryAccess {
     const user = this.userSearch.user(id);
     return user && { ...user, kind: "user" };
   });
+  /** Who was chosen in the picker and not added, with the role they would have. */
+  readonly chosen = computed(() => {
+    const person = this.canManage() ? this.person() : undefined;
+    return person && { name: this.principalName(person), role: this.roleName(this.role()) };
+  });
   /** What the owner checkbox of a user or group does, or why it does nothing. */
   ownerHelp(isGroup: boolean) {
     if (isGroup) return "Categories.Access.GroupCannotOwn";
@@ -221,6 +248,7 @@ export class CategoryAccess {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.slowTimer);
+      clearTimeout(this.saveTimer);
       this.coordinator.dispose();
     });
     const id = computed(() => this.category()["@id"]);
@@ -318,7 +346,12 @@ export class CategoryAccess {
     this.picker()?.readyForNext();
     const saved = await this.save([...this.grants(), { node: person, kind: person.kind, role }]);
     // Someone picked while this was saved is the next to add.
-    if (saved && this.personId() === person["@id"]) this.pick("");
+    if (!saved) return;
+    if (this.personId() === person["@id"]) this.pick("");
+    const row = () => this.rows().findIndex(({ grant }) => grant.node["@id"] === person["@id"]);
+    afterNextRender(() => showRow(this.rowElements()[row()]?.nativeElement, this.host.nativeElement), {
+      injector: this.injector,
+    });
   }
   async changeRole(grant: Grant, role: string) {
     if (!this.canManage() || !this.rolesFor(grant.node).includes(role)) return;
@@ -343,7 +376,7 @@ export class CategoryAccess {
     await this.write(
       (revision) => this.api.request<unknown>(this.path, "PATCH", { newOwnerId }, revision),
       (actual) => actual.owner["@id"] === newOwnerId,
-      this.i18n.t("Permissions.Transferred", { name: this.principalName(grant.node) }),
+      this.i18n.t("Permissions.Transferred", { name: this.fullName(grant.node) }),
     );
   }
   /** Ask first, and give up if what was asked about has changed by the time of the answer. */
@@ -352,7 +385,7 @@ export class CategoryAccess {
     const decision = this.coordinator.checkpoint();
     const permissions = this.permissions();
     const answer = await this.confirmation.confirm(
-      this.i18n.t(key, { name: this.principalName(grant.node), category: this.category()["schema:name"], role }),
+      this.i18n.t(key, { name: this.fullName(grant.node), category: this.category()["schema:name"], role }),
       "permissions",
       heading,
     );
@@ -388,6 +421,7 @@ export class CategoryAccess {
     const refocus = focusTakenFrom(this.host.nativeElement, this.injector);
     this.busy.set(true);
     this.error.set("");
+    this.saveTimer = setTimeout(() => this.slowToSave.set(true), slowSave);
     try {
       const reply = await request(this.revision());
       if (!operation.current()) return false;
@@ -403,6 +437,8 @@ export class CategoryAccess {
       }
       return false;
     } finally {
+      clearTimeout(this.saveTimer);
+      this.slowToSave.set(false);
       if (operation.current()) {
         this.busy.set(false);
         refocus();

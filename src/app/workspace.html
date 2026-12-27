@@ -52,7 +52,7 @@
 </div>
 }
 <!-- The toast and the status region stay in the page while empty, so that a screen reader announces each message that arrives in them. -->
-<cedar-toast [message]="notice()" [saidElsewhere]="notice() === saidNotice()" />
+<cedar-toast [message]="notice()" [saidElsewhere]="notice() === saidNotice()" [warns]="notice() === unfinishedNotice()" />
 <cedar-status [text]="ready() ? '' : ('Dashboard.Connecting' | translate)" />
 @if(!ready()){
 <p class="loading">{{'Dashboard.Connecting' | translate}}</p>
@@ -862,6 +862,7 @@
 <cedar-permissions-dialog
   [resource]="d.resource"
   (closed)="permissionsClosed($event)"
+  (closedUnfinished)="unfinishedNotice.set($event); permissionsClosed($event)"
 />
 } @else if(d.action === 'download' && d.resource) {
 <cedar-download-dialog

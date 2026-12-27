@@ -349,7 +349,7 @@ describe("Permissions legacy view contracts", () => {
     expect(el.querySelector(".resource-name")?.textContent).toBe("Study");
     expect(el.querySelectorAll("cedar-group-picker")).toHaveLength(1);
     expect(el.textContent).toContain("Add users or groups");
-    expect(el.textContent).toContain("Owner and direct role assignments");
+    expect(el.textContent).toContain("Owner and roles");
     expect(
       el.querySelector('[role="columnheader"].type-cell')?.textContent,
     ).toBe("Type");
@@ -479,7 +479,28 @@ describe("Permissions legacy view contracts", () => {
     expect(summary).toContain(`Your role: ${defined(role[0], "role initial").toUpperCase() + role.slice(1)}.`);
     expect(summary).toContain(manages ? "You can change roles" : "You cannot change roles");
     expect(el.querySelector(".role-help")?.textContent).toContain("can view, edit and delete.");
-    expect(el.textContent).toContain("Removing a direct role may leave access");
+    expect(el.textContent).toContain("Access can also come through groups, including Everyone.");
+  });
+  it("shows roles from folders without a way to change them, and says so only when there are some", async () => {
+    const { fixture, host: dialog, el } = await render();
+    expect(el.querySelectorAll(".access-row.inherited")).toHaveLength(0);
+    expect(el.textContent).not.toContain("changed on that folder");
+    expect(el.textContent).not.toContain("a folder you cannot open");
+    (dialog as unknown as { aboveRoles: { set(roles: unknown[]): void } }).aboveRoles.set([
+      { from: "Trials", permissions: { owner, userPermissions: [{ user, role: "manager" }], groupPermissions: [] } },
+    ]);
+    dialog.rolesHidden.set(true);
+    fixture.changeDetectorRef.markForCheck();
+    await fixture.whenStable();
+    const rows = [...el.querySelectorAll(".access-row.inherited")];
+    expect(
+      rows.map((row) =>
+        [".principal-name", ".inherited-from", ".type-cell", ".role-cell"].map((cell) => row.querySelector(cell)?.textContent?.trim()),
+      ),
+    ).toEqual([["Grace Hopper", "From Trials", "User", "Manager"]]);
+    expect(rows[0]?.querySelectorAll("button, select, input")).toHaveLength(0);
+    expect(el.textContent).toContain("A role from a folder is changed on that folder.");
+    expect(el.textContent).toContain("This resource is in a folder you cannot open. Roles from that folder are not shown.");
   });
   it("describes ownership without promising grant management on a protected folder", async () => {
     const { el } = await render(["readResource"], "folder", { owner: true, role: "manager" });

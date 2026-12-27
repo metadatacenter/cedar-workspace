@@ -155,7 +155,8 @@
       "CategoryOwner": "Category owner",
       "HasRole": "{{name}} already has a role here.",
       "AllHaveRole": "All matches already have a role here.",
-      "From": "From {{category}}"
+      "From": "From {{category}}",
+      "DiscardChosen": "Leave without adding {{name}} as {{role}}?"
     },
     "Empty": "No categories yet.",
     "NewRoot": "New root",
@@ -465,10 +466,9 @@
     "ViewerHelp": "can view.",
     "EditorHelp": "can view, edit and delete.",
     "ManagerHelp": "can view, edit, delete and manage access.",
-    "AccessHeading": "Owner and direct role assignments",
-    "TableIntro": "The table shows the owner and roles assigned directly to this resource.",
+    "AccessHeading": "Owner and roles",
+    "TableIntro": "The table shows the owner, the roles given on this resource, and the roles that come from folders it is in.",
     "SavedImmediately": "Role changes are saved immediately.",
-    "DirectPermissions": "Direct resource permissions",
     "RemoveAccess": "Remove direct role",
     "OwnershipSeparate": "Ownership is separate from roles",
     "OwnerHelp": "The owner can manage access and transfer ownership.",
@@ -507,9 +507,18 @@
     "CanManage": "You can change roles on this resource.",
     "CannotManage": "You cannot change roles on this resource.",
     "ManagementUnavailable": "Your ability to change roles could not be determined.",
-    "OtherAccess": "Access can also come through groups, including Everyone, or containing folders. Removing a direct role may leave access from these sources.",
+    "OtherAccess": "Access can also come through groups, including Everyone.",
     "HasRole": "{{name}} already has a role here.",
-    "AllHaveRole": "All matches already have a role here."
+    "AllHaveRole": "All matches already have a role here.",
+    "ChangedOnFolder": "A role from a folder is changed on that folder.",
+    "RolesHidden": "This resource is in a folder you cannot open. Roles from that folder are not shown.",
+    "From": "From {{folder}}",
+    "Missing": "This resource was not found. It may have been deleted.",
+    "NoAccess": "You no longer have access to this resource.",
+    "NotAllowed": "You can no longer change who has access to this resource, so this change was not made.",
+    "ServerProblem": "Something went wrong on the server ({{status}}). Reload permissions to continue.",
+    "StillSaving": "Still saving. You can close this and check the change later.",
+    "ClosedWhileSaving": "A change to “{{resource}}” was still being saved. Open its permissions again to check it."
   },
   "Groups": {
     "Title": "Groups",
@@ -584,7 +593,8 @@
     "Leave": "Leave group",
     "ConfirmLeave": "Leave group “{{name}}”? You will lose the access it gives you to folders and artifacts. Only an administrator can add you back.",
     "Left": "You left “{{name}}”.",
-    "NowAdministrator": "You are now a Group Administrator, so you did not leave this group. Reload it to manage it."
+    "NowAdministrator": "You are now a Group Administrator, so you did not leave this group. Reload it to manage it.",
+    "DiscardMember": "Leave without adding {{name}} to “{{group}}”?"
   },
   "Logout": {
     "Title": "Logout",

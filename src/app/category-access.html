@@ -1,4 +1,9 @@
-<h3>{{'Categories.Access.Heading' | translate}}</h3>
+<div class="access-heading">
+  <h3>{{'Categories.Access.Heading' | translate}}</h3>
+  @if(slowToSave()){
+  <span class="saving">{{'Common.Saving' | translate}}</span>
+  }
+</div>
 <p>{{'Categories.Access.Intro' | translate}}</p>
 @if(error()){
 <p role="alert" [attr.lang]="error() | serverLanguage">{{error()}}</p>
@@ -7,7 +12,7 @@
 } } @else if(searchError()){
 <p role="alert" [attr.lang]="searchError() | serverLanguage">{{searchError()}}</p>
 }
-<cedar-status [text]="slow() ? ('Common.Loading' | translate) : ''" />
+<cedar-status [text]="slow() ? ('Common.Loading' | translate) : slowToSave() ? ('Common.Saving' | translate) : ''" />
 @if(slow()){
 <p>{{'Common.Loading' | translate}}</p>
 } @if(permissions(); as p){ @if(canManage()){
@@ -59,7 +64,9 @@
   <div class="access-row" role="row">
     <div class="principal-cell" role="cell">
       <span class="avatar"><cedar-icon name="user" /></span
-      ><span class="principal-name">{{principalName(p.owner)}}</span>
+      ><span class="principal-name" [cedarTooltip]="fullName(p.owner)"
+        >{{principalName(p.owner)}} @if(emailOf(p.owner); as email){<span class="principal-email">{{email}}</span>}</span
+      >
     </div>
     <span class="type-cell" role="cell">{{'Common.User' | translate}}</span>
     <span class="role-cell owner-role" role="cell">{{'Categories.Access.CategoryOwner' | translate}}</span>
@@ -76,7 +83,7 @@
         tabindex="0"
         aria-checked="true"
         aria-disabled="true"
-        [attr.aria-label]="'Permissions.IsOwner' | translate: {name: principalName(p.owner)}"
+        [attr.aria-label]="'Permissions.IsOwner' | translate: {name: fullName(p.owner)}"
         aria-describedby="category-owner-help"
         (keydown.space)="$event.preventDefault()"
         ><input spellcheck="false" type="checkbox" checked disabled tabindex="-1" aria-hidden="true" /></span
@@ -84,10 +91,12 @@
     <span class="action-cell" role="cell"></span>
   </div>
   @for(row of rows(); track row.grant.node['@id']){
-  <div class="access-row" role="row">
+  <div #grantRow class="access-row" role="row">
     <div class="principal-cell" role="cell">
       <span class="avatar" [class.group]="row.isGroup"><cedar-icon [name]="row.isGroup ? 'group' : 'user'" /></span
-      ><span class="principal-name" [cedarTooltip]="row.name">{{row.name}}</span>
+      ><span class="principal-name" [cedarTooltip]="row.name"
+        >{{row.shownName}} @if(row.email){<span class="principal-email">{{row.email}}</span>}</span
+      >
     </div>
     <span class="type-cell" role="cell">{{(row.isGroup ? 'Common.Group' : 'Common.User') | translate}}</span>
     <span class="role-cell" role="cell">
@@ -156,7 +165,9 @@
     <div class="principal-cell" role="cell">
       <span class="avatar" [class.group]="row.isGroup"><cedar-icon [name]="row.isGroup ? 'group' : 'user'" /></span>
       <div class="inherited-principal">
-        <div class="principal-name" [cedarTooltip]="row.name">{{row.name}}</div>
+        <div class="principal-name" [cedarTooltip]="row.name"
+          >{{row.shownName}} @if(row.email){<span class="principal-email">{{row.email}}</span>}</div
+        >
         <div class="inherited-from">{{'Categories.Access.From' | translate: {category: row.from} }}</div>
       </div>
     </div>

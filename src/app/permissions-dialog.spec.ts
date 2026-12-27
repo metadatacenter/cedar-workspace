@@ -5,6 +5,7 @@ import { TestBed } from "@angular/core/testing";
 import { beforeEach, afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
   listedGroups,
+  overdueSave,
   PermissionsDialog,
   Permissions,
   Principal,
@@ -213,7 +214,7 @@ describe("Permissions dialog", () => {
     await host.add();
     expect(host.canManage).toBe(false);
     expect(host.canTransfer).toBe(false);
-    expect(host.error()).toBe("No report");
+    expect(host.error()).toBe("Something went wrong on the server (503). Reload permissions to continue.");
     host.selectPerson("user");
     await host.add();
     expect(api.request).toHaveBeenCalledTimes(1);
@@ -691,7 +692,15 @@ describe("Permissions dialog", () => {
         await run();
         expect(host.permissions()).toBe(permissions);
         expect(host.busy()).toBe(false);
-        expect(host.error()).toBe(status === 412 ? en.Permissions.Changed : "Rejected");
+        expect(host.error()).toBe(
+          status === 412
+            ? en.Permissions.Changed
+            : status === 404
+              ? en.Permissions.Missing
+              : status >= 500
+                ? en.Permissions.ServerProblem.replace("{{status}}", String(status))
+                : "Rejected",
+        );
         expect(host.failedChange()).toBe(
           uncertain.includes(status) ? "" : descriptions[action],
         );
@@ -879,6 +888,107 @@ describe("Permissions dialog", () => {
     await adding;
     await host.close();
     expect(closed).toHaveBeenCalledTimes(2);
+  });
+  it("can be closed once a save has gone ten seconds without an answer, and says that it was not finished", async () => {
+    const closed = vi.spyOn(host.closedUnfinished, "emit");
+    vi.useFakeTimers();
+    try {
+      api.request.mockImplementationOnce(() => new Promise(() => {}));
+      host.selectPerson("user");
+      void host.add();
+      vi.advanceTimersByTime(overdueSave - 1);
+      expect(host.overdue()).toBe(false);
+      await host.close();
+      expect(closed).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(host.overdue()).toBe(true);
+      await host.close();
+      // The person being added is not one chosen and forgotten, so nothing is asked about them.
+      expect(confirmation()).not.toHaveBeenCalled();
+      expect(closed).toHaveBeenCalledExactlyOnceWith(
+        "A change to “Template” was still being saved. Open its permissions again to check it.",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("is no longer overdue once a late answer comes", async () => {
+    vi.useFakeTimers();
+    try {
+      const save = deferredCall<Reply>("save");
+      api.request.mockImplementationOnce(save.answer);
+      host.selectPerson("user");
+      const adding = host.add();
+      vi.advanceTimersByTime(overdueSave);
+      save.resolve({ data: { ...initial, userPermissions: [{ user, role: "viewer" }] }, etag: '"next"' });
+      await adding;
+      expect([host.overdue(), host.slow(), host.notice()]).toEqual([false, false, "Permissions saved."]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  describe("in folders", () => {
+    const folder = (id: string, more: Partial<Resource> = {}): Resource => ({
+      "@id": id, resourceType: "folder", "schema:name": id, activeUserCanRead: true, ...more,
+    });
+    const within = (...folders: Resource[]) => ({ ...resource, pathInfo: [...folders, resource] });
+    /** What each folder's permissions are answered with, by its identifier. */
+    async function open(report: Resource, folders: Record<string, () => unknown> = {}) {
+      Object.assign(api, { path: (r: Resource) => "/" + r["@id"] });
+      api.report.mockResolvedValue({ data: report });
+      api.request.mockImplementation(async (path) => {
+        if (path.endsWith("/groups?limit=500")) return { data: { groups: [everyone] } };
+        const id = path.split("/")[1] ?? "";
+        if (id !== "artifact") return { data: await defined(folders[id], "a folder that is read: " + id)() };
+        return { data: structuredClone(initial), etag: '"revision-1"' };
+      });
+      await host.load();
+      return host.inheritedRows().map((row) => [row.name, row.role, row.from]);
+    }
+    const gives = (role: string, more: Partial<Permissions> = {}) => () => ({
+      ...initial, userPermissions: [{ user, role }], ...more,
+    });
+
+    it("lists the roles that come from each, the nearest first, and reads none of the system's", async () => {
+      const report = within(folder("/", { isRoot: true, activeUserCanRead: false }), folder("Users", { isSystem: true }), folder("Home"), folder("Trials"));
+      const special = { groupPermissions: [{ group: { "@id": "everyone", "schema:name": "everyone" }, role: "viewer" }] };
+      expect(await open(report, { Home: gives("editor"), Trials: gives("editor", special) })).toEqual([
+        ["Everyone", "Viewer", "From Trials"], ["Other", "Editor", "From Trials"],
+      ]);
+      expect(host.rolesHidden()).toBe(false);
+      // Someone with a role from a folder can still be given one here.
+      expect(host.options.map((o) => o.id)).toEqual(["everyone"]);
+    });
+    it("says that roles are not shown for a folder that cannot be opened, and asks for none of them", async () => {
+      expect(await open(within(folder("Home", { activeUserCanRead: false }), folder("Trials")), { Trials: gives("viewer") })).toEqual([
+        ["Other", "Viewer", "From Trials"],
+      ]);
+      expect(host.rolesHidden()).toBe(true);
+      await open(within(folder("Trials")), { Trials: gives("viewer") });
+      expect(host.rolesHidden()).toBe(false);
+    });
+    it.each([403, 404])("treats a folder refused with %i since the report as one that cannot be opened", async (status) => {
+      const refuse = () => { throw new HttpError(status, "Refused"); };
+      expect(await open(within(folder("Trials")), { Trials: refuse })).toEqual([]);
+      expect([host.rolesHidden(), host.error(), host.canManage]).toEqual([true, "", true]);
+    });
+    it("asks for a reload when a folder's roles cannot be read, rather than leave them out", async () => {
+      const refuse = () => { throw new HttpError(503, "Down"); };
+      expect(await open(within(folder("Trials")), { Trials: refuse })).toEqual([]);
+      expect(host.permissions()).toBeNull();
+      expect(host.error()).toContain("(503)");
+      await open(within(folder("Trials")), { Trials: () => ({ owner }) });
+      expect(host.error()).toBe(en.Permissions.InvalidResponse);
+    });
+    it("tells apart people with one name when one has a role from a folder", async () => {
+      const twin = (id: string) => ({ "@id": id, firstName: "Kim", lastName: "Lee", email: id + "@example.org" });
+      await open(within(folder("Trials")), {
+        Trials: () => ({ owner: twin("k1"), userPermissions: [{ user: twin("k2"), role: "viewer" }], groupPermissions: [] }),
+      });
+      expect(host.inheritedRows().map((row) => [row.shownName, row.email])).toEqual([
+        ["Kim Lee", "k1@example.org"], ["Kim Lee", "k2@example.org"],
+      ]);
+    });
   });
   it("shows the role being saved, says so once the save is slow, and goes back when it is refused", async () => {
     host.permissions.set({ ...initial, userPermissions: [{ user, role: "viewer" }] });

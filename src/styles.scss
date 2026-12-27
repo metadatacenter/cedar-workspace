@@ -669,7 +669,8 @@ label {
 .grant span {
   flex: 1;
 }
-@media (max-width: 1100px) {
+// Panels at their full width would leave the listing too little room for every column.
+@media (max-width: 1279px) {
   .workspace {
     grid-template-columns: 200px minmax(0, 1fr) 330px;
   }
@@ -679,6 +680,8 @@ label {
   .workspace.right-collapsed {
     grid-template-columns: 200px minmax(0, 1fr) 0;
   }
+}
+@media (max-width: 1100px) {
   // Long paths and both panels can leave less than a row for the listing. Keep
   // its existing canvas usable. When breadcrumbs, filters and listing cannot fit
   // vertically, they scroll together in a region of their own, and paging keeps
@@ -831,13 +834,24 @@ th:nth-child(2) {
 /* The shared 570-pixel table floor makes a narrower listing scroll sideways, which hides the row
    actions and Sort options at its far end. With the information panel closed, a tablet listing has
    room for every column once the name gives way, so there the name shortens first, down to 160
-   pixels. With the panel open there is no such room, and the floor stays. */
-@media (min-width: 761px) {
-  .workspace.right-collapsed .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table {
+   pixels, as it does beside an open panel in a window wider than a tablet's. With the panel open on
+   a tablet there is no such room, and the floor stays. */
+@mixin name-gives-way {
+  .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table {
     min-width: 0;
   }
-  .workspace.right-collapsed .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table td:first-child {
+  .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table td:first-child {
     min-width: 160px;
+  }
+}
+@media (min-width: 761px) {
+  .workspace.right-collapsed {
+    @include name-gives-way;
+  }
+}
+@media (min-width: 1101px) {
+  .workspace {
+    @include name-gives-way;
   }
 }
 /* With the panel open, the table still scrolls sideways, and its last column, each row's actions
