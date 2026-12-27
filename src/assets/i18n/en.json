@@ -570,7 +570,13 @@
     "MembersShown": "{{shown}} of {{count}}",
     "ConfirmRemoveOwnAdministrator": "Give up your own administrator role in “{{group}}”? You will no longer be able to manage this group, and only another administrator can give the role back.",
     "ConfirmRemoveSelf": "Remove yourself from group “{{group}}”? You will lose the access it gives you and will no longer be able to manage it. Only another administrator can add you back.",
-    "DiscardNewName": "Leave without creating “{{name}}”?"
+    "DiscardNewName": "Leave without creating “{{name}}”?",
+    "Administrators": "Group Administrators",
+    "AdministratorsIntro": "They can change this group and its members.",
+    "Leave": "Leave group",
+    "ConfirmLeave": "Leave group “{{name}}”? You will lose the access it gives you to folders and artifacts. Only an administrator can add you back.",
+    "Left": "You left “{{name}}”.",
+    "NowAdministrator": "You are now a Group Administrator, so you did not leave this group. Reload it to manage it."
   },
   "Logout": {
     "Title": "Logout",

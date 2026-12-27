@@ -56,6 +56,8 @@ export interface GroupUser {
   firstName?: string;
   lastName?: string;
 }
+/** A person by name alone, which is what a member is told of who runs a group. */
+type Named = Partial<GroupUser>;
 export interface Member {
   user: GroupUser;
   administrator: boolean;
@@ -67,7 +69,13 @@ export interface CallerMembership {
 }
 type Tab = "manage" | "create" | "delete";
 /** What a write changes, which says where the page shows that it is under way. */
-const changes = { details: "details", create: "create", members: "members", delete: "delete" } as const;
+const changes = {
+  details: "details",
+  create: "create",
+  members: "members",
+  delete: "delete",
+  leave: "leave",
+} as const;
 type Change = keyof typeof changes;
 /** How long a write runs before the page says so. Most end sooner. */
 const slowWrite = 400;
@@ -75,7 +83,7 @@ const slowWrite = 400;
 export const memberSearchThreshold = 10;
 export const groupName = (g: Group, i18n: Pick<I18n, "t">) =>
   g.specialGroup ? i18n.t("Common.Everyone") : g["schema:name"];
-export const userName = (u: GroupUser, i18n: Pick<I18n, "t">) =>
+export const userName = (u: Named, i18n: Pick<I18n, "t">) =>
   [u.firstName, u.lastName].filter(Boolean).join(" ") ||
   i18n.t("Common.UnnamedUser");
 @Component({
@@ -137,6 +145,8 @@ export class Groups implements OnInit, OnDestroy {
   readonly groups = signal<Group[]>([]);
   readonly selected = signal<Group | null>(null);
   readonly members = signal<Member[] | null>(null);
+  /** Who runs the open group, for a member who may not see its member list. */
+  private readonly administrators = signal<Named[] | null>(null);
   readonly callerMembership = signal<CallerMembership | null>(null);
   readonly restricted = signal(false);
   readonly selecting = signal(false);
@@ -301,6 +311,7 @@ export class Groups implements OnInit, OnDestroy {
   private close() {
     this.selected.set(null);
     this.members.set(null);
+    this.administrators.set(null);
     this.callerMembership.set(null);
     this.groupEtag = this.memberEtag = null;
     this.newMember = "";
@@ -399,7 +410,7 @@ export class Groups implements OnInit, OnDestroy {
     this._newMember.set(value);
   }
   readonly groupName = (g: Group) => groupName(g, this.i18n);
-  readonly userName = (u: GroupUser) => userName(u, this.i18n);
+  readonly userName = (u: Named) => userName(u, this.i18n);
   private readonly userSearch = new UserSearch<GroupUser>(
     this.api,
     this.userName,
@@ -469,6 +480,23 @@ export class Groups implements OnInit, OnDestroy {
   get canAdmin() {
     return this.canAdminComputed();
   }
+  /** Their names in order, or nothing when the page was not told any. */
+  readonly administratorNames = computed(() => {
+    this.i18n.version();
+    const order = new Intl.Collator(this.i18n.locale(undefined));
+    return (this.administrators() ?? []).map(this.userName).sort(order.compare);
+  });
+  /** Whether the person can leave the open group. Whoever runs one gives that up in its member list first. */
+  readonly canLeave = computed(() => {
+    const membership = this.callerMembership();
+    return (
+      !!this.selected() &&
+      !this.selected()?.specialGroup &&
+      !this.selecting() &&
+      !!membership?.member &&
+      !membership.administrator
+    );
+  });
   get membershipMessage() {
     const membership = this.callerMembership();
     if (!membership) return "Groups.ViewOnly";
@@ -500,6 +528,25 @@ export class Groups implements OnInit, OnDestroy {
         : null;
     } catch {
       // Older servers have no endpoint. Failed or denied reads establish no relationship.
+      return null;
+    }
+  }
+  private async readAdministrators(g: Group, signal?: AbortSignal): Promise<Named[] | null> {
+    try {
+      const { data } = await this.api.request<unknown>(
+        this.path(g) + "/administrators",
+        "GET",
+        undefined,
+        undefined,
+        signal,
+      );
+      const names = record(data) ? data["administrators"] : null;
+      const text = (value: unknown) => value == null || typeof value === "string";
+      const named = (value: unknown): value is Named =>
+        record(value) && text(value["firstName"]) && text(value["lastName"]);
+      return Array.isArray(names) && names.every(named) ? names : null;
+    } catch {
+      // Older servers have no such list. The page then says only that the member list is hidden.
       return null;
     }
   }
@@ -660,8 +707,13 @@ export class Groups implements OnInit, OnDestroy {
       const membership = members
         ? this.ownMembership(members)
         : await this.readCallerMembership(g, operation.signal);
+      const administrators =
+        !members && !detail.data.specialGroup && membership?.member && !membership.administrator
+          ? await this.readAdministrators(g, operation.signal)
+          : null;
       if (!operation.current()) return;
       this.callerMembership.set(membership);
+      this.administrators.set(administrators);
       if (membership) this.noteOwn(g["@id"], membership);
       this.selected.set(detail.data);
       this.members.set(members);
@@ -905,6 +957,39 @@ export class Groups implements OnInit, OnDestroy {
       this.address("", true);
     }, this.i18n.t("Groups.Deleted"));
   }
+  /** End the person's own membership of the open group. */
+  async leave() {
+    const decision = this.coordinator.checkpoint();
+    const tab = this.activeTab;
+    const g = this.selected();
+    if (
+      !g ||
+      !this.canLeave() ||
+      this.busy() ||
+      !(await this.confirmation.confirm(
+        this.i18n.t("Groups.ConfirmLeave", { name: this.groupName(g) }),
+        "user",
+      ))
+    )
+      return;
+    if (
+      !decision() ||
+      this.activeTab !== tab ||
+      this.selected() !== g ||
+      !this.canLeave() ||
+      this.busy()
+    )
+      return;
+    await this.write(changes.leave, async (operation) => {
+      await this.api.request(this.path(g) + "/membership/me", "DELETE");
+      if (!operation.current()) return;
+      this.callerMembership.set({ member: false, administrator: false });
+      this.noteOwn(g["@id"], null);
+      this.administrators.set(null);
+      // Whoever may see every member list, without running this group, sees themself gone from it.
+      this.members.update((members) => members?.filter((m) => !this.isSelf(m)) ?? null);
+    }, this.i18n.t("Groups.Left", { name: this.groupName(g) }));
+  }
   async addMember() {
     const u = this.userSearch.user(this.newMember);
     if (!u || this.memberIds().has(u["@id"]) || !this.canAdmin) return;
@@ -1051,6 +1136,11 @@ export class Groups implements OnInit, OnDestroy {
         if (!this.canAdmin) {
           this.members.set(null);
           this.restricted.set(true);
+          // Someone who only gave up the role is still told who runs the group.
+          if (this.callerMembership()?.member)
+            this.administrators.set(
+              r.data.users.filter((m) => m.administrator).map((m) => m.user),
+            );
         } else {
           this.requireEtag(this.memberEtag);
         }

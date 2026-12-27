@@ -160,6 +160,30 @@ $admin-column: 160px;
     p {
       margin: 0;
     }
+
+    // The button goes under the sentence only where the sentence's longest word leaves it no room.
+    &:has(.groups-leave) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--cedar-space-3);
+
+      p {
+        flex: 1 1 0;
+        min-width: min-content;
+      }
+    }
+  }
+
+  // The button's box reaches past its text, so that the text lines up with the sentence beside it and
+  // with the edge of the boxes below, and the line stays as tall as the sentence.
+  .groups-leave {
+    @include spacing.apply(margin, field-action-outdent);
+    flex: none;
+    min-height: spacing.$target-size-minimum;
+    padding: 0 var(--cedar-space-1);
+    font-weight: var(--cedar-font-weight-medium);
   }
 
   .groups-delete-button,
@@ -242,6 +266,10 @@ $admin-column: 160px;
     border: 1px solid var(--cedar-border-rule);
   }
 
+  .groups-administrators {
+    border-bottom: 1px solid var(--cedar-border-rule);
+  }
+
   .groups-member-list-header {
     display: flex;
     align-items: center;
@@ -306,6 +334,7 @@ $admin-column: 160px;
 
   .groups-member-name {
     font-weight: var(--cedar-font-weight-regular);
+    overflow-wrap: anywhere;
   }
 
   .groups-member-row .groups-admin-control {
@@ -479,6 +508,10 @@ $admin-column: 160px;
     }
     .groups-member-avatar {
       margin-right: 0;
+    }
+    // An administrator's name has no box or button beside it.
+    .groups-administrators .groups-member-summary {
+      grid-column: 2 / -1;
     }
     .groups-member-row .groups-admin-control {
       width: auto;

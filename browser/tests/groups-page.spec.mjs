@@ -38,6 +38,15 @@ async function serve(page, groups, rosters = {}) {
     const [, id, part, own] = path.split("/");
     const found = state.groups.find((group) => group["@id"] === id);
     if (!found) return answer({ message: "The group can not be found by id!", errorKey: "groupNotFound" }, 404);
+    const self = roster(id).find((entry) => entry.user["@id"] === me);
+    if (own && request.method() === "DELETE") {
+      state.rosters[id] = roster(id).filter((entry) => entry !== self);
+      return route.fulfill({ status: 204 });
+    }
+    if (part === "administrators")
+      return self
+        ? answer({ administrators: roster(id).filter((entry) => entry.administrator).map(({ user }) => ({ firstName: user.firstName, lastName: user.lastName })) })
+        : answer({}, 403);
     if (own) return answer({ member: roster(id).some((entry) => entry.user["@id"] === me), administrator: false });
     if (part === "users") {
       if (request.method() === "PUT") {
@@ -66,6 +75,8 @@ const parts = (page) => ({
   description: page.locator("#group-description"),
   save: page.locator(".groups-details-form .groups-primary-action"),
   bin: page.locator(".groups-delete-button"),
+  leave: page.getByRole("button", { name: "Leave group", exact: true }),
+  runBy: page.getByRole("list", { name: "Group Administrators", exact: true }).getByRole("listitem"),
   rows: page.locator(".groups-member-row"),
   row: (name) => page.getByRole("listitem", { name, exact: true }),
   question: page.locator("dialog.confirmation-dialog"),
@@ -280,6 +291,127 @@ test("giving up your own role and removing yourself are asked about as your own"
   await on.row("Sam Curator").getByRole("button").click();
   await expect(on.question).toContainText("Remove Sam Curator from group “First team”?");
 });
+
+test("a member sees who runs the group, and leaves it once they say so", async ({ page, api }) => {
+  const dana = person("dana", "Dana", "Okafor");
+  const server = await serve(page, [g("one", "First team"), g("two", "Second team")], {
+    one: [member(alex), member(sam, true), member(dana, true)],
+    two: [member(alex, true), member(sam)],
+  });
+  await page.goto("/groups?groupId=one");
+  const on = parts(page);
+  await expect(on.runBy).toHaveText([/Dana Okafor/, /Sam Curator/]);
+  await expect(page.locator(".groups-members-section")).toContainText("They can change this group and its members.");
+  await expect(page.locator(".groups-members-section")).toContainText("Only administrators of this group can view its member list.");
+  expect(await violations(page)).toEqual([]);
+
+  await on.leave.click();
+  await expect(on.question).toContainText(
+    "Leave group “First team”? You will lose the access it gives you to folders and artifacts. Only an administrator can add you back.",
+  );
+  await on.answer("Cancel");
+  await expect(on.leave).toBeFocused();
+  expect(server.writes).toEqual([]);
+
+  await on.leave.press("Enter");
+  await on.answer("Yes");
+  await expect(page.locator(".toast")).toContainText("You left “First team”.");
+  await expect(page.getByText("You are not a member of this group. You can view its name and description.")).toBeVisible();
+  await expect(on.leave).toHaveCount(0);
+  await expect(on.runBy).toHaveCount(0);
+  await expect(on.name).toHaveValue("First team");
+  await expect(on.find).toBeFocused();
+  expect(server.writes).toEqual(["DELETE /one/membership/me"]);
+  // Their own list no longer has it, and a refresh says the same.
+  await on.find.click();
+  await expect(on.options).toHaveText([/Second team/]);
+  await page.reload();
+  await expect(page.getByText("You are not a member of this group.")).toBeVisible();
+  await expect(on.runBy).toHaveCount(0);
+});
+
+test("only a member who does not run the group is offered to leave it", async ({ page, api }) => {
+  await serve(page, [g("led", "Led team"), g("joined", "Joined team"), g("other", "Other team")], {
+    led: [member(alex, true), member(sam, true)], joined: [member(alex), member(sam, true)],
+    other: [member(sam, true)], everyone: [member(alex), member(sam, true)],
+  });
+  const on = parts(page);
+  for (const [id, said] of [["led", ""], ["other", "You are not a member"], ["everyone", "This built-in group"]]) {
+    await page.goto("/groups?groupId=" + id);
+    await expect(on.name).toBeVisible();
+    if (said) await expect(page.locator(".groups-selected-message")).toContainText(said);
+    await expect(on.leave).toHaveCount(0);
+    await expect(on.runBy).toHaveCount(0);
+  }
+  await page.goto("/groups?groupId=joined&tab=delete");
+  await expect(page.getByText("Only administrators of this group can delete it.")).toBeVisible();
+  await expect(on.leave).toHaveCount(0);
+
+  // Whoever gives up running a group stays a member, who can leave.
+  await page.goto("/groups?groupId=led");
+  await on.row("Alex Researcher").getByRole("checkbox").click();
+  await on.answer("Yes");
+  await expect(on.runBy).toHaveText([/Sam Curator/]);
+  await expect(on.leave).toBeVisible();
+});
+
+test("leaving that is refused or slow says so, and a server without names keeps the page as it was", async ({ page, api }) => {
+  const server = await serve(page, [g("one", "First team")], { one: [member(alex), member(sam, true)] });
+  await page.goto("/groups?groupId=one");
+  const on = parts(page);
+  server.refuse = (request) => isWrite(request) && { status: 409, json: { errorKey: "groupUsersNotUpdated", message: "An administrator gives up the role" } };
+  await on.leave.click();
+  await on.answer("Yes");
+  await expect(on.alert).toContainText("You are now a Group Administrator, so you did not leave this group. Reload it to manage it.");
+  server.rosters.one = [member(alex, true), member(sam, true)];
+  server.refuse = undefined;
+  await on.alert.getByRole("button", { name: "Reload group" }).click();
+  await expect(on.bin).toBeVisible();
+  await expect(on.leave).toHaveCount(0);
+
+  server.rosters.one = [member(alex), member(sam, true)];
+  server.refuse = (request, path) => path.endsWith("/administrators") && { status: 404 };
+  await page.reload();
+  await expect(on.leave).toBeVisible();
+  await expect(on.alert).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Members", exact: true })).toBeVisible();
+  await expect(on.runBy).toHaveCount(0);
+
+  let release;
+  server.hold = new Promise((resolve) => (release = resolve));
+  await on.leave.click();
+  await on.answer("Yes");
+  await expect(page.locator(".groups-selected-message")).toContainText("Working…");
+  await expect(on.leave).toBeDisabled();
+  release();
+  await expect(page.getByText("You are not a member of this group.")).toBeVisible();
+});
+
+for (const [language, width] of [["en", 1440], ["en", 320], ["hu", 390], ["hu", 320]])
+  test(`the member's view fits ${width} pixels in ${language}`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 900 });
+    if (language === "hu")
+      await page.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["hu-HU"] }));
+    await serve(page, [g("one", "First team")], { one: [member(alex), member(person("long", "Maximiliana Theodora", "Wolfeschlegelsteinhausenbergerdorff"), true)] });
+    await page.goto("/groups?groupId=one");
+    const leave = page.locator(".groups-leave"), sentence = page.locator(".groups-selected-message p");
+    await expect(leave).toBeVisible();
+    const [box, text, field] = await Promise.all([leave, sentence, page.locator(".groups-member-list")].map((part) => part.boundingBox()));
+    // The text of the button, inside its padding, ends with the boxes or starts with the sentence it is under.
+    if (box.y < text.y + text.height - 8) {
+      expect(text.x + text.width).toBeLessThanOrEqual(box.x + 5);
+      expect(Math.abs(box.x + box.width - 4 - (field.x + field.width))).toBeLessThanOrEqual(1);
+    } else {
+      expect(width).toBe(320);
+      expect(Math.abs(box.x + 4 - text.x)).toBeLessThanOrEqual(1);
+    }
+    // The button is large enough to hit, and leaves the line as tall as its sentence.
+    expect(box.height).toBeGreaterThanOrEqual(24);
+    if (width === 1440)
+      expect((await page.locator(".groups-selected-message").boundingBox()).height).toBeLessThanOrEqual(text.height + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.locator(".groups-administrators .groups-member-name").evaluate((name) => name.scrollWidth <= name.clientWidth + 1)).toBe(true);
+  });
 
 test("help for your own controls leaves the next member's within reach", async ({ page, api }) => {
   await serve(page, [g("one", "First team")]);

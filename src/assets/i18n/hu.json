@@ -570,7 +570,13 @@
     "MembersShown": "{{shown}} / {{count}}",
     "ConfirmRemoveOwnAdministrator": "Lemond a saját adminisztrátori szerepköréről a(z) „{{group}}” csoportban? Többé nem kezelheti ezt a csoportot, és a szerepkört csak egy másik adminisztrátor adhatja vissza.",
     "ConfirmRemoveSelf": "Eltávolítja saját magát a(z) „{{group}}” csoportból? Elveszíti az általa kapott hozzáférést, és többé nem kezelheti a csoportot. Csak egy másik adminisztrátor veheti fel újra.",
-    "DiscardNewName": "Elhagyja az oldalt a(z) „{{name}}” csoport létrehozása nélkül?"
+    "DiscardNewName": "Elhagyja az oldalt a(z) „{{name}}” csoport létrehozása nélkül?",
+    "Administrators": "Csoportadminisztrátorok",
+    "AdministratorsIntro": "Ők módosíthatják ezt a csoportot és a tagjait.",
+    "Leave": "Kilépés a csoportból",
+    "ConfirmLeave": "Kilép a(z) „{{name}}” csoportból? Elveszíti a mappákhoz és erőforrásokhoz általa kapott hozzáférést. Csak egy adminisztrátor veheti fel újra.",
+    "Left": "Kilépett a(z) „{{name}}” csoportból.",
+    "NowAdministrator": "Ön most már csoportadminisztrátor, ezért nem lépett ki ebből a csoportból. A kezeléséhez töltse be újra."
   },
   "Logout": {
     "Title": "Kijelentkezés",

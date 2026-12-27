@@ -300,7 +300,14 @@ export const test = base.extend({
         const self = state.members.find(member => member.user["@id"] === owner["@id"]);
         body = {groups: self ? [{"@id": group["@id"], member: self.member, administrator: self.administrator}] : []};
       }
+      else if (path.endsWith("/groups/team/administrators"))
+        body = {
+          administrators: state.members.filter((member) => member.administrator)
+            .map(({ user: { firstName, lastName } }) => ({ firstName, lastName })),
+        };
       else if (path.endsWith("/groups/team/membership/me")) {
+        if (request.method() === "DELETE")
+          state.members = state.members.filter(member => member.user["@id"] !== owner["@id"]);
         const self = state.members.find(member => member.user["@id"] === owner["@id"]);
         body = {member: self?.member ?? false, administrator: self?.administrator ?? false};
       }

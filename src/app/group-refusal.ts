@@ -29,6 +29,9 @@ export function groupRefusal(error: unknown, i18n: I18n, name: string): string {
     case "groupCanBeModifiedOnlyByGroupAdmin":
     case "groupCanBeDeletedOnlyByGroupAdmin":
       return i18n.t("Groups.NotAdministrator");
+    case "groupUsersNotUpdated":
+      // Only leaving a group is refused with a conflict, to someone who runs it.
+      return status === 409 ? i18n.t("Groups.NowAdministrator") : message;
     case "userNotFound":
       return i18n.t("Groups.UserMissing");
   }

@@ -132,6 +132,8 @@ test("a member can scroll and select a long group name without editing it", asyn
   expect(await shows("end")).toBe(false);
   await search.focus();
   await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Leave group", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(name).toBeFocused();
   expect(await name.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd))).toBe(long);
   await expect.poll(async () => {

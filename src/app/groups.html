@@ -193,6 +193,12 @@
       </p>
       @if(deleting && !g.specialGroup && !canAdmin) {
       <p>{{'Groups.DeleteRestricted' | translate}}</p>
+      } @if(!deleting && canLeave()) { @if(saving() === 'leave') {
+      <span class="groups-saving">{{'Common.Working' | translate}}</span>
+      }
+      <button type="button" class="groups-leave" [disabled]="busy() || stale()" (click)="leave()">
+        {{'Groups.Leave' | translate}}
+      </button>
       }
     </div>
     }
@@ -269,8 +275,13 @@
     <div class="groups-members-section">
       <div class="groups-members-heading">
         <div>
+          @if(administratorNames().length) {
+          <h3>{{'Groups.Administrators' | translate}}</h3>
+          <p>{{'Groups.AdministratorsIntro' | translate}}</p>
+          } @else {
           <h3>{{'Groups.Members' | translate}}</h3>
           <p>{{'Groups.AdministratorRole' | translate}}</p>
+          }
         </div>
         @if(saving() === 'members') {
         <span class="groups-saving">{{'Common.Saving' | translate}}</span>
@@ -300,6 +311,24 @@
       </form>
       }
       <div class="groups-member-list">
+        @if(administratorNames().length) {
+        <div
+          class="groups-administrators"
+          role="list"
+          [attr.aria-label]="'Groups.Administrators' | translate"
+        >
+          @for(name of administratorNames(); track $index) {
+          <div class="groups-member-row" role="listitem" [attr.aria-label]="name">
+            <div class="groups-member-avatar" aria-hidden="true">
+              <cedar-icon name="user" />
+            </div>
+            <div class="groups-member-summary">
+              <div class="groups-member-name">{{name}}</div>
+            </div>
+          </div>
+          }
+        </div>
+        }
         @if(members()?.length) {
         <div class="groups-member-list-header">
           @if(searchesMembers()) {
