@@ -158,7 +158,7 @@
         >} @else if(params.has('viewMode')){<span
           >{{'Dashboard.CommunityFolders' | translate}}</span
         >} @else { @for(p of path();track p['@id'];let first=$first;let last=$last){<span class="breadcrumb-segment"
-          >@if(!first){<span class="breadcrumb-separator" aria-hidden="true">/</span>}<a
+          >@if(!first){<span class="breadcrumb-separator" aria-hidden="true">/</span>}@if(opens(p)){<a
           routerLink="/dashboard"
           [queryParams]="navigationQuery({folderId:p['@id']})"
           [attr.aria-current]="last?'page':null"
@@ -167,7 +167,7 @@
           [class.explorer-drop-eligible]="validDropIds().has(p['@id'])"
           [class.explorer-move-complete]="movedTarget()===p['@id']"
           >{{title(p)==='/'?('Common.All' | translate):title(p)}}</a
-        ></span>} }
+        >} @else {<span class="closed-folder">{{title(p)==='/'?('Common.All' | translate):title(p)}}</span>}</span>} }
       </nav>
       <div class="listing-actions">
         @if(sharedFolder; as folder){
@@ -434,27 +434,28 @@
       <dt class="location-label">{{'Dashboard.Location' | translate}}</dt>
       <dd class="detail-with-copy">
         <span
-          >@for(p of location(r);track p['@id'];let last=$last){<a
+          >@for(p of location(r);track p['@id'];let last=$last){@if(opens(p)){<a
             routerLink="/dashboard"
             [queryParams]="navigationQuery({folderId:p['@id']})"
             >{{title(p)==='/'?('Common.All' | translate):title(p)}}</a
-          >@if(!last){<span class="breadcrumb-separator" aria-hidden="true"
+          >} @else {<span class="closed-folder">{{title(p)==='/'?('Common.All' | translate):title(p)}}</span>}@if(!last){<span class="breadcrumb-separator" aria-hidden="true"
             >/</span
           >}}</span
         >
-        @if(parentId(r); as id){
+        @if(parent(r); as folder){ @if(opens(folder)){
         <a
           class="detail-action"
           routerLink="/dashboard"
-          [queryParams]="navigationQuery({folderId:id})"
+          [queryParams]="navigationQuery({folderId:folder['@id']})"
           [attr.aria-label]="'Dashboard.OpenLocation' | translate"
           aria-describedby="information-name"
           [cedarTooltip]="'Dashboard.OpenLocation' | translate"
           ><cedar-icon name="go-to"
         /></a>
+        }
         <cedar-copy-button
           [label]="'Dashboard.CopyLocation' | translate"
-          (copied)="copyId(id)"
+          (copied)="copyId(folder['@id'])"
         />
         }
       </dd>

@@ -291,7 +291,8 @@ main {
   min-width: 0;
   max-width: 100%;
 }
-.breadcrumb-segment > a {
+.breadcrumb-segment > a,
+.breadcrumb-segment > .closed-folder {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -582,9 +583,10 @@ cedar-description-editor .no-description {
   display: inline-flex;
   align-items: center;
 }
-// As tall as the line beside it, so the row's label and value stay level.
+// Taller than the line beside it, which it must not push down from the row's label.
 .detail-with-copy .panel-permissions {
-  margin-block: calc((1lh - var(--cedar-icon-size-default)) / 2);
+  @include spacing.apply(margin-top, field-action-outdent);
+  @include spacing.apply(margin-bottom, field-action-outdent);
 }
 .compare-versions button {
   display: inline-flex;

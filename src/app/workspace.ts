@@ -1405,8 +1405,12 @@ export class Workspace {
   location(r: Resource): Resource[] {
     return r.pathInfo?.filter((p) => p["@id"] !== r["@id"]) ?? [];
   }
-  parentId(r: Resource): string | undefined {
-    return this.location(r).at(-1)?.["@id"];
+  parent(r: Resource): Resource | undefined {
+    return this.location(r).at(-1);
+  }
+  /** Whether the person can open a folder of a path. The server names the others too, such as All and Users. */
+  opens(folder: Resource) {
+    return folder.activeUserCanRead !== false;
   }
   copyId(value: string) {
     return this.copy(value, "Common.IdCopied");
