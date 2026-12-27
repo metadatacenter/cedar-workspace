@@ -1,5 +1,6 @@
 {
   "Common": {
+    "LeaveWhileSaving": "Egy módosítás mentése még folyamatban van. Elhagyja ezt az oldalt, és később ellenőrzi?",
     "Workspace": "Munkaterület",
     "BackToWorkspace": "Vissza a munkaterületre",
     "Loading": "Betöltés…",

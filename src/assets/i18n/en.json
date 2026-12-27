@@ -1,5 +1,6 @@
 {
   "Common": {
+    "LeaveWhileSaving": "A change is still being saved. Leave this page and check it later?",
     "Workspace": "Workspace",
     "BackToWorkspace": "Back to Workspace",
     "Loading": "Loading…",

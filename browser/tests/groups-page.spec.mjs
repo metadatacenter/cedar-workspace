@@ -222,6 +222,30 @@ test("leaving the page asks about an edit and about a new group's name", async (
   await expect(page).toHaveURL(/\/dashboard/);
 });
 
+test("a save without an answer lets the person leave the page after ten seconds, once they say so", async ({ page, api }) => {
+  await page.clock.install();
+  await serve(page, [g("one", "First team"), g("two", "Second team")]);
+  await page.goto("/groups?groupId=one");
+  const on = parts(page);
+  await expect(on.name).toHaveValue("First team");
+  await page.route("**/groups/one", (route) => (isWrite(route.request()) ? undefined : route.fallback()));
+  await on.name.fill("Renamed");
+  await on.save.click();
+  const back = page.getByRole("button", { name: "Back to Workspace" });
+  await back.click();
+  await page.clock.runFor(9_000);
+  await expect(on.question).toHaveCount(0);
+  await page.clock.runFor(1_500);
+  await expect(on.question).toContainText("A change is still being saved. Leave this page and check it later?");
+  await on.answer("Cancel");
+  await expect(page).toHaveURL(/\/groups/);
+  // Overdue by now, so the question comes at once.
+  await back.click();
+  await on.answer("Yes");
+  await expect(page).toHaveURL(/\/dashboard/);
+  await expect(on.question).toHaveCount(0);
+});
+
 test("a name another group has can be corrected at once, and other refusals are worded for the page", async ({ page, api }) => {
   const server = await serve(page, [g("one", "First team"), g("two", "Second team")]);
   await page.goto("/groups?groupId=one");

@@ -305,6 +305,24 @@ const longTree = (count) => {
   return all;
 };
 
+test("a save without an answer lets the person leave the page after ten seconds, once they say so", async ({ page, api }) => {
+  await page.clock.install();
+  await open(page, "Biology");
+  await page.route("**/api/resource/categories/biology", (route) =>
+    route.request().method() === "GET" ? route.fallback() : undefined,
+  );
+  await details(page).fill("Half an hour of work");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const back = page.getByRole("button", { name: "Back to Workspace" });
+  await back.click();
+  await page.clock.runFor(9_000);
+  await expect(question(page)).toHaveCount(0);
+  await page.clock.runFor(1_500);
+  await expect(question(page)).toContainText("A change is still being saved. Leave this page and check it later?");
+  await question(page).getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+});
+
 test("what was typed is lost only after a question", async ({ page, api }) => {
   await open(page, "Biology");
   await details(page).fill("Half an hour of work");

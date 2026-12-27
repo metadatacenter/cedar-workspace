@@ -1,3 +1,4 @@
+import { ChangeUnderWay } from "./change-under-way";
 import {
   ChangeDetectionStrategy,
   Component,
@@ -117,8 +118,7 @@ export class Categories implements OnInit, OnDestroy {
   readonly newRootName = signal("");
   readonly newRootDescription = signal("");
   private etag: string | null = null;
-  /** Ends when the change under way does. */
-  private changing: Promise<void> = Promise.resolve();
+  private readonly changing = new ChangeUnderWay();
   /** Ends when the latest read does. */
   private reading: Promise<void> = Promise.resolve();
 
@@ -215,10 +215,12 @@ export class Categories implements OnInit, OnDestroy {
   }
   /**
    * Whether the selected category may be left, for another or for another page. A change under way
-   * ends first, so that a category picked meanwhile is selected after it.
+   * ends first, so that a category picked meanwhile is selected after it. When its answer is overdue,
+   * the person may leave the page without it.
    */
   async mayLeave(page: boolean) {
-    await this.changing;
+    if (!page) await this.changing.ended;
+    else if (!(await this.changing.inTime())) return this.confirmation.confirm(this.i18n.t("Common.LeaveWhileSaving"));
     if (this.unsaved() || (page && this.unsavedRoot()))
       return this.confirmation.confirm(this.i18n.t("Categories.DiscardChanges"));
     const chosen = this.access()?.chosen();
@@ -349,7 +351,7 @@ export class Categories implements OnInit, OnDestroy {
   }
   async select(id: string) {
     if (this.busy()) {
-      await this.changing;
+      await this.changing.ended;
       if (this.route.snapshot.queryParamMap.get(CATEGORY_PARAM) !== id) return;
     }
     const root = this.root();
@@ -579,8 +581,7 @@ export class Categories implements OnInit, OnDestroy {
     this.busy.set(true);
     this.error.set("");
     this.added.set("");
-    let ended = () => {};
-    this.changing = new Promise((resolve) => (ended = resolve));
+    const ended = this.changing.begin();
     const operation = await this.startWrite();
     if (!operation) {
       this.busy.set(false);

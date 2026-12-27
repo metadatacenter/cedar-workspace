@@ -1,3 +1,4 @@
+import { overdueSave } from "./change-under-way";
 import { groupDirectory, principalPages } from "./principal-pages";
 import { UserSearch } from "./user-search";
 import { RevisionCoordinator } from "./revision-coordinator";
@@ -83,9 +84,6 @@ const roleOrder = ["viewer", "editor", "manager"];
 
 /** How long a change takes to save before the dialog says so, which spares a quick one the flicker. */
 export const slowSave = 400;
-
-/** How long a change goes without an answer before the dialog can be closed without one. */
-export const overdueSave = 10_000;
 
 @Component({
   selector: "cedar-permissions-dialog",

@@ -1,3 +1,4 @@
+import { ChangeUnderWay } from "./change-under-way";
 import { groupDirectory, principalPages } from "./principal-pages";
 import { UserSearch } from "./user-search";
 import { RevisionCoordinator } from "./revision-coordinator";
@@ -165,8 +166,7 @@ export class Groups implements OnInit, OnDestroy {
   /** What a write that is taking a while changes, for the page to say that it is under way. */
   readonly saving = signal<Change | "">("");
   private savingTimer?: ReturnType<typeof setTimeout>;
-  /** Ends when the write under way does. */
-  private changing: Promise<void> = Promise.resolve();
+  private readonly change = new ChangeUnderWay();
   /** What the person typed to find a member. */
   readonly memberQuery = signal("");
   constructor() {
@@ -359,10 +359,11 @@ export class Groups implements OnInit, OnDestroy {
   readonly descriptionRows = computed(() => Math.min(8, this.editDescription.split("\n").length));
   /**
    * Whether the open group may be left, for the group `id` or, when that is null, for another page.
-   * A write under way ends first.
+   * A write under way ends first. When its answer is overdue, the person may leave the page without it.
    */
   async mayLeave(id: string | null) {
-    await this.changing;
+    if (id !== null) await this.change.ended;
+    else if (!(await this.change.inTime())) return this.confirmation.confirm(this.i18n.t("Common.LeaveWhileSaving"));
     if (id === this.wanted) return true;
     if (!(await this.mayDiscardDetails()) || !(await this.mayDiscardMember())) return false;
     return (
@@ -849,8 +850,7 @@ export class Groups implements OnInit, OnDestroy {
     const name = change === "create" ? this.newName : this.editName;
     this.busy.set(true);
     this.savingTimer = setTimeout(() => this.saving.set(change), slowWrite);
-    let ended = () => {};
-    this.changing = new Promise((resolve) => (ended = resolve));
+    const ended = this.change.begin();
     this.error.set("");
     this.recoveryGroup.set(null);
     this.notices.cancel();
