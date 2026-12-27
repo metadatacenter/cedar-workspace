@@ -80,6 +80,27 @@ export const principalName = (p: Principal, i18n: Pick<I18n, "t">) =>
       [p.firstName, p.lastName].filter(Boolean).join(" ") ||
       i18n.t("Common.UnnamedUser");
 
+/** What a page calls a role. */
+export const roleName = (role: string, i18n: Pick<I18n, "known">) => i18n.known("Roles." + role, role);
+
+/** Everyone given a role, the people and then the groups. `directory` is the group list. */
+export function grantsGiven(permissions: Permissions, directory: Principal[]): Grant[] {
+  const groups = new Map(directory.map((group) => [group["@id"], group]));
+  return [
+    ...permissions.userPermissions.map((g) => ({
+      node: g.user,
+      role: g.role,
+      kind: "user" as const,
+    })),
+    ...permissions.groupPermissions.map((g) => ({
+      // Permission extracts omit specialGroup; the directory owns that identity.
+      node: { ...g.group, ...groups.get(g.group["@id"]) },
+      role: g.role,
+      kind: "group" as const,
+    })),
+  ];
+}
+
 /** Every role, each allowing all that those before it do. */
 const roleOrder = ["viewer", "editor", "manager"];
 
@@ -179,7 +200,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   private readonly picker = viewChild(GroupPicker);
   private readonly grantRowElements = viewChildren<ElementRef<HTMLElement>>("grantRow");
   private roleName(role: string) {
-    return this.i18n.known("Roles." + role, role);
+    return roleName(role, this.i18n);
   }
   private readonly _personId = signal("");
   get personId(): string {
@@ -228,20 +249,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     return p ? this.grantsIn(p) : [];
   });
   private grantsIn(p: Permissions): Grant[] {
-    const groups = new Map(this.groups().map((group) => [group["@id"], group]));
-    return [
-      ...p.userPermissions.map((g) => ({
-        node: g.user,
-        role: g.role,
-        kind: "user" as const,
-      })),
-      ...p.groupPermissions.map((g) => ({
-        // Permission extracts omit specialGroup; the directory owns that identity.
-        node: { ...g.group, ...groups.get(g.group["@id"]) },
-        role: g.role,
-        kind: "group" as const,
-      })),
-    ];
+    return grantsGiven(p, this.groups());
   }
   /** The roles on each folder this is in, with the nearest first. */
   private readonly aboveRoles = signal<RolesAbove[]>([]);

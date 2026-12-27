@@ -61,6 +61,7 @@ interface RowModel {
         [menuLeft]="menuId() === m.id ? menuLeft() : 0"
         [menuTop]="menuId() === m.id ? menuTop() : 0"
         [menuActions]="menuId() === m.id ? menuActions() : emptyActions"
+        [sharedOpen]="sharedId() === m.id"
         [folder]="folder()"
         [config]="config()"
         [returnAffix]="returnAffix()"
@@ -80,6 +81,7 @@ interface RowModel {
         (toggleRowMenu)="toggleRowMenu.emit({ resource: m.resource, event: $event })"
         (menuKeyDown)="menuKeyDown.emit($event)"
         (menuAction)="menuAction.emit({ action: $event, resource: m.resource })"
+        (toggleShared)="toggleShared.emit({ resource: m.resource, event: $event })"
       >
         <ng-template cdkDragPreview>
           <cedar-drag-preview
@@ -109,6 +111,7 @@ export class ExplorerRows {
   readonly menuId = input<string | null>(null);
   readonly menuLeft = input(0);
   readonly menuTop = input(0);
+  readonly sharedId = input<string | null>(null);
   readonly loadingOrMoving = input(false);
   readonly folder = input("");
   readonly config = input.required<Config>();
@@ -128,6 +131,7 @@ export class ExplorerRows {
   readonly toggleRowMenu = output<{ resource: Resource; event: MouseEvent }>();
   readonly menuKeyDown = output<KeyboardEvent>();
   readonly menuAction = output<{ action: string; resource: Resource }>();
+  readonly toggleShared = output<{ resource: Resource; event: MouseEvent }>();
 
   private cachedNavBase?: Params;
   private rowModelCache = new WeakMap<Resource, RowModel>();

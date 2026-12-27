@@ -894,6 +894,10 @@ th:nth-child(2) {
     @include name-gives-way(112px);
   }
   .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table > tbody > tr > td:first-child {
+    // A name that leaves the mark no room keeps the whole width, and the mark goes beneath it.
+    .explorer-title {
+      flex-wrap: wrap;
+    }
     a,
     .explorer-name {
       white-space: normal;
@@ -982,10 +986,17 @@ th:last-child {
 td:first-child {
   white-space: nowrap;
 }
+.table-scroll:not(.explorer-grid) .explorer-title {
+  display: inline-flex;
+  align-items: center;
+  // The name stops short of the type icon beside it, and of the mark of a shared item after it.
+  max-width: calc(100% - 28px);
+  vertical-align: middle;
+}
 td:first-child a,
 .table-scroll:not(.explorer-grid) td:first-child .explorer-name {
   display: inline-block;
-  max-width: calc(100% - 28px);
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -148,6 +148,7 @@ interface ExplorerRowLabels {
   status: string;
   cut: string;
   previewLabel: string;
+  shared: string;
   moveHere: string;
   openInOpenView: string;
   populateTemplate: string;
@@ -171,6 +172,7 @@ function getRowLabels(i18n: I18n): ExplorerRowLabels {
         status: i18n.t("Dashboard.Status"),
         cut: i18n.t("Explorer.Cut"),
         previewLabel: i18n.t("Preview.Label"),
+        shared: i18n.t("Sharing.Shared"),
         moveHere: i18n.t("Explorer.MoveHere"),
         openInOpenView: i18n.t("Dashboard.OpenInOpenView"),
         populateTemplate: i18n.t("Dashboard.PopulateTemplate"),
@@ -244,6 +246,7 @@ export const emptyRowActions: Action[] = [];
       </span>
       <!-- The list view shows the type only as an icon, and the icon's help needs a pointer. -->
       @if(!grid()){<span class="sr-only">{{typeLabel()}}</span>}
+      <span class="explorer-title">
       @if(grid()){<span
         class="explorer-name"
         [id]="'resource-name-' + rowIndex()"
@@ -274,7 +277,27 @@ export const emptyRowActions: Action[] = [];
         [cedarTooltip]="rowTitle()"
         >{{rowTitle()}}</span
       >
-      } @if(cut()){<span class="sr-only">&ngsp;({{labels().cut}})</span>}
+      } @if(resource().isShared){
+      <span class="explorer-mark">
+      <button
+        class="explorer-shared"
+        type="button"
+        aria-haspopup="dialog"
+        [attr.tabindex]="controlTabindex()"
+        [attr.aria-expanded]="sharedOpen()"
+        [attr.aria-controls]="sharedOpen() ? 'shared-with' : null"
+        [attr.aria-label]="sharedAria()"
+        [cedarTooltip]="sharedOpen() ? null : labels().shared"
+        (mousedown)="$event.stopPropagation()"
+        (touchstart)="$event.stopPropagation()"
+        (click)="toggleShared.emit($event)"
+      >
+        <cedar-icon name="groups" size="small" />
+      </button>
+      </span>
+      }
+      </span>
+      @if(cut()){<span class="sr-only">&ngsp;({{labels().cut}})</span>}
     </td>
     <td role="gridcell">
       @if(grid() && canPreview()){
@@ -403,6 +426,7 @@ export class ExplorerRow {
   readonly menuLeft = input(0);
   readonly menuTop = input(0);
   readonly menuActions = input<Action[]>(emptyRowActions);
+  readonly sharedOpen = input(false);
   readonly folder = input("");
   readonly config = input.required<Config>();
   readonly returnAffix = input.required<ReturnAffix>();
@@ -413,6 +437,7 @@ export class ExplorerRow {
   readonly toggleRowMenu = output<MouseEvent>();
   readonly menuKeyDown = output<KeyboardEvent>();
   readonly menuAction = output<string>();
+  readonly toggleShared = output<MouseEvent>();
 
   readonly isFolder = computed(() => this.resource().resourceType === "folder");
   readonly canPreview = computed(() => this.resource().resourceType !== "folder");
@@ -438,6 +463,10 @@ export class ExplorerRow {
     return this.canPreview()
       ? this.i18n.t("Preview.For", { name: this.rowTitle() })
       : "";
+  });
+  readonly sharedAria = computed(() => {
+    this.i18n.version();
+    return this.i18n.t("Sharing.For", { name: this.rowTitle() });
   });
   readonly actionsAria = computed(() => {
     this.i18n.version();

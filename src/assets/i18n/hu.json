@@ -464,6 +464,14 @@
     "Iri": "IRI",
     "EmptySection": "Ebben a szakaszban nincs fogalom."
   },
+  "Sharing": {
+    "Shared": "Megosztva",
+    "With": "Kikkel van megosztva",
+    "For": "Kikkel van megosztva: „{{name}}”",
+    "More": "és még {{count}}",
+    "Nobody": "Ez már senkivel sincs megosztva.",
+    "Unread": "Nem sikerült beolvasni, hogy kikkel van megosztva."
+  },
   "Permissions": {
     "Close": "Jogosultságok bezárása",
     "Title": "Jogosultságok",

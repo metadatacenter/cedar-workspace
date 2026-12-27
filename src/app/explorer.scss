@@ -141,8 +141,39 @@ body.explorer-dragging.explorer-can-drop * {
   gap: var(--cedar-space-1);
   max-width: none;
 }
+// A name and, on a shared item, the mark that opens who it is shared with. The mark takes no height of
+// its own, and stands beside the last line of a name that has two.
+.explorer-title {
+  --explorer-name-line: var(--cedar-control-line-height-default);
+  column-gap: var(--cedar-space-2);
+}
+.explorer-grid .explorer-title {
+  display: flex;
+  align-items: flex-end;
+}
 .explorer-grid .explorer-name {
   @include patterns.resource-card-name;
+  min-width: 0;
+}
+// Without a mark, the name's box is as wide as the card.
+.explorer-grid .explorer-name:only-child {
+  flex: 1;
+}
+// As large as the icon, with the button's inset around it, so the row is as tall as without a mark and
+// the icon lines up with a name it stands beneath.
+.explorer-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--cedar-icon-size-small);
+  height: var(--explorer-name-line);
+}
+.explorer-item .explorer-shared {
+  @include patterns.icon-button;
+}
+.explorer-shared[aria-expanded="true"] {
+  background: var(--cedar-surface-selected);
 }
 .explorer-grid td:nth-child(2) {
   @include patterns.resource-card-meta;
@@ -184,6 +215,9 @@ body.explorer-dragging.explorer-can-drop * {
 }
 .explorer-grid .explorer-schema td:first-child {
   @include spacing.apply(gap, compact);
+}
+.explorer-grid .explorer-schema .explorer-title {
+  --explorer-name-line: var(--cedar-control-line-height-authoring);
 }
 .explorer-grid .explorer-schema .explorer-name {
   line-height: var(--cedar-control-line-height-authoring);

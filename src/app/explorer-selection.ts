@@ -1,3 +1,4 @@
+import { rowPopups } from "./menu-focus";
 import {
   AfterViewInit,
   Directive,
@@ -237,7 +238,7 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
       return;
     }
     if (event.key === "Escape") {
-      if (!document.querySelector('[role="tooltip"], .resource-menu')) {
+      if (!document.querySelector(`[role="tooltip"],${rowPopups}`)) {
         this.skipping = false;
         this.anchor = "";
         this.selectionChange.emit([]);

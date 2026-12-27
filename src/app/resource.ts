@@ -25,6 +25,8 @@ export interface Resource {
   lastUpdatedByUserName?: string;
   isOpen?: boolean;
   isOpenImplicitly?: boolean;
+  // Whether anyone was given a role on the resource itself. A listing says so, and a report does not.
+  isShared?: boolean;
   pathInfo?: Resource[];
   versions?: Resource[];
   // False for a version the report names but the user may not read; its name is withheld.

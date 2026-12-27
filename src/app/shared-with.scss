@@ -1,0 +1,77 @@
+@use "@org.metadatacenter/cedar-design-tokens/patterns";
+:host {
+  position: fixed;
+  @include patterns.menu-surface;
+  box-sizing: border-box;
+  // The placement keeps the same inset from each edge of the window.
+  width: min(264px, calc(100vw - 2 * var(--cedar-space-2)));
+  max-height: calc(100dvh - 2 * var(--cedar-space-2));
+  overflow: auto;
+  color: var(--cedar-color-primary);
+}
+// Opening moves focus here to read the pop-up out, and the pop-up itself shows where focus is.
+:host(:focus) {
+  outline: none;
+}
+h2 {
+  margin: var(--cedar-space-2) var(--cedar-space-2) var(--cedar-space-1);
+  color: var(--cedar-text-title);
+  font-size: var(--cedar-font-size);
+  font-weight: var(--cedar-font-weight-medium);
+}
+.shared-names {
+  margin: 0 var(--cedar-space-2) var(--cedar-space-1);
+  padding-bottom: var(--cedar-space-1);
+  border-bottom: 1px solid var(--cedar-border-rule);
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cedar-space-2);
+}
+li,
+p {
+  margin: 0;
+  padding: var(--cedar-space-1) 0;
+}
+// As tall as the first line, so that the icon stays beside it when a long name wraps.
+cedar-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: var(--cedar-control-line-height-default);
+}
+.shared-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--cedar-text-primary);
+  overflow-wrap: anywhere;
+}
+.shared-email,
+.shared-role,
+p {
+  color: var(--cedar-text-muted);
+}
+.shared-role {
+  flex: none;
+}
+// The count starts where the names above it do.
+.shared-more {
+  display: flex;
+  gap: var(--cedar-space-2);
+  &::before {
+    content: "";
+    width: var(--cedar-icon-size-small);
+  }
+}
+button {
+  display: block;
+  @include patterns.menu-item;
+  padding: var(--cedar-space-2);
+  width: 100%;
+}

@@ -20,7 +20,7 @@ import { leaveListing } from "./listing-return";
 import { DescriptionChange, DescriptionEditor } from "./description-editor";
 import { answerSearch } from "./answer-search";
 import { SortMenu } from "./sort-menu";
-import { CloseOnFocusOut, focusLeaves } from "./menu-focus";
+import { CloseOnFocusOut, focusLeaves, rowPopups } from "./menu-focus";
 import { ResourceFilters } from "./resource-filters";
 import {
   ListingFilters,
@@ -91,6 +91,7 @@ import { Icon } from "./icon";
 import { FolderDeletionDialog } from "./folder-deletion-dialog";
 import { type ActionOutcome, ResourceDialog } from "./resource-dialog";
 import { PermissionsDialog } from "./permissions-dialog";
+import { SharedWith } from "./shared-with";
 import { VersionDiffDialog, comparableVersions } from "./version-diff-dialog";
 import { I18n } from "./i18n";
 import { PageTitles } from "./page-title";
@@ -196,6 +197,7 @@ class ReportOrder {
     ResourceDialog,
     FolderDeletionDialog,
     PermissionsDialog,
+    SharedWith,
     VersionDiffDialog,
     Icon,
     TranslatePipe,
@@ -576,6 +578,8 @@ export class Workspace {
     from?: "folder" | "panel";
   } | null>(null);
   readonly menu = signal<string | null>(null);
+  /** The item whose "Shared with" pop-up is open, and the mark that opened it. */
+  readonly shared = signal<{ resource: Resource; mark: HTMLElement } | null>(null);
   private readonly _tab = signal<InfoTab>("info");
   get tab(): InfoTab {
     return this._tab();
@@ -830,6 +834,7 @@ export class Workspace {
     }
     this.titles.name(this.pageName());
     this.menu.set(null);
+    this.shared.set(null);
     try {
       let data = await this.readPage(operation.signal);
       if (!operation.current()) return;
@@ -1344,6 +1349,7 @@ export class Workspace {
     this.dropTarget.set("");
     this.tooltips.suspend();
     this.menu.set(null);
+    this.shared.set(null);
     // Dragging an item selects it. A drag cannot stop for a question, so an item dragged while another's
     // description is unsaved leaves the selection as it is.
     const selected = this.selectionIds().includes(r["@id"]);
@@ -1461,7 +1467,7 @@ export class Workspace {
     const target = event.target as Element;
     if (
       !this.ready() ||
-      target.closest("input,textarea,select,dialog,.resource-menu,.sort-menu") ||
+      target.closest(`input,textarea,select,dialog,.sort-menu,${rowPopups}`) ||
       document.querySelector("dialog[open]")
     )
       return;
@@ -1472,7 +1478,7 @@ export class Workspace {
         listing &&
         this.cutItems().length &&
         !target.closest("details") &&
-        !document.querySelector('[role="tooltip"], .resource-menu')
+        !document.querySelector(`[role="tooltip"],${rowPopups}`)
       )
         this.cutItems.set([]);
       return;
@@ -1715,6 +1721,17 @@ export class Workspace {
       operation.fail(e);
       if (operation.current() && owner.latest() && this.menu() === r["@id"]) this.fail(e);
     }
+  }
+  /** Open the pop-up that says who an item is shared with, or close it from the mark that opened it. */
+  toggleShared(resource: Resource, event: MouseEvent) {
+    const mark = event.currentTarget as HTMLElement;
+    this.shared.update((open) => (open?.mark === mark ? null : { resource, mark }));
+  }
+  /** Open an item's permissions from its pop-up. The dialog gives focus back to the item's mark. */
+  sharedPermissions({ resource, mark }: { resource: Resource; mark: HTMLElement }) {
+    this.shared.set(null);
+    this.menuTrigger = mark;
+    void this.act("permissions", resource);
   }
   private navQueryCache?: {
     key: string;

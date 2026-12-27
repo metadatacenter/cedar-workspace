@@ -345,6 +345,7 @@
           [menuId]="menu()"
           [menuLeft]="menuLeft()"
           [menuTop]="menuTop()"
+          [sharedId]="shared()?.resource?.['@id'] ?? null"
           [loadingOrMoving]="loadingOrMoving()"
           [folder]="folder"
           [config]="api.config"
@@ -363,6 +364,7 @@
           (toggleRowMenu)="toggleMenu($event.resource, $event.event)"
           (menuKeyDown)="menuKey($event)"
           (menuAction)="act($event.action, $event.resource)"
+          (toggleShared)="toggleShared($event.resource, $event.event)"
         ></tbody>
       </table>
       @if(loading()&&!refreshing()){
@@ -943,6 +945,15 @@ d.resource) {
   (closed)="deletionSelection.set(null)"
   (changed)="forgetCut($event); load(true)"
   (saved)="forgetCut($event); deleted(items)"
+/>
+}
+<!-- Another item's mark opens another pop-up, which reads that item's roles. -->
+@for(open of shared() ? [shared()!] : []; track open){
+<cedar-shared-with
+  [resource]="open.resource"
+  [mark]="open.mark"
+  (closed)="shared.set(null)"
+  (permissions)="sharedPermissions(open)"
 />
 }
 <!-- An artifact's version and status after its name, the status marked with its language where that is not the page's. -->

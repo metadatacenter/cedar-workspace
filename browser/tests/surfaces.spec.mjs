@@ -65,6 +65,18 @@ const scenarios = {
       .getByRole("button", { name: "Sort options", exact: true })
       .click();
   },
+  "shared-with": async (page) => {
+    await page.route("**/api/resource/folders/home/contents?*", (route) =>
+      route.fulfill({
+        json: { resources: [{ ...resource, isShared: true }], totalCount: 1, pathInfo: [] },
+      }),
+    );
+    await dashboard(page);
+    await page
+      .getByRole("button", { name: "Who “Study metadata” is shared with", exact: true })
+      .click();
+    await expect(page.locator("cedar-shared-with")).toContainText("Sam Curator");
+  },
   "new-folder": async (page) => {
     await scenarios["new-menu"](page);
     await page

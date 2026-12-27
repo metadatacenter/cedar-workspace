@@ -464,6 +464,14 @@
     "Iri": "IRI",
     "EmptySection": "No terms in this section."
   },
+  "Sharing": {
+    "Shared": "Shared",
+    "With": "Shared with",
+    "For": "Who “{{name}}” is shared with",
+    "More": "and {{count}} more",
+    "Nobody": "This is no longer shared with anyone.",
+    "Unread": "Who this is shared with could not be read."
+  },
   "Permissions": {
     "Close": "Close permissions",
     "Title": "Permissions",
