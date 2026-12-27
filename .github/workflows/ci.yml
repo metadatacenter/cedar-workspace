@@ -81,7 +81,7 @@ jobs:
           retention-days: 90
 
   browser:
-    name: Browser contracts (${{ matrix.browser }})
+    name: Browser contracts (${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.shards }})
     env:
       # Match the existing hosted allocation even when local CI sees more CPU cores.
       CEDAR_TEST_WORKERS: '2'
@@ -95,10 +95,21 @@ jobs:
           # Preserve the unnamed Chromium project's existing screenshot paths.
           - browser: chromium
             project: ''
+            shard: 1
+            shards: 1
+          # Firefox takes about twice as long as the others, so it runs in two parts.
           - browser: firefox
             project: firefox
+            shard: 1
+            shards: 2
+          - browser: firefox
+            project: firefox
+            shard: 2
+            shards: 2
           - browser: webkit
             project: webkit
+            shard: 1
+            shards: 1
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -111,18 +122,18 @@ jobs:
           name: workspace-browser-build
           path: .
       - name: Visual, keyboard and accessibility contracts
-        run: npm run test:visual -- --project="${{ matrix.project }}" --retries=0
+        run: npm run test:visual -- --project="${{ matrix.project }}" --shard=${{ matrix.shard }}/${{ matrix.shards }} --retries=0
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: workspace-${{ matrix.browser }}-diagnostics
+          name: workspace-${{ matrix.browser }}-${{ matrix.shard }}-diagnostics
           path: browser/test-results/
 
       - name: Retain individual test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-records-browser-${{ matrix.browser }}-${{ matrix.project }}
+          name: test-records-browser-${{ matrix.browser }}-${{ matrix.shard }}
           path: '**/test-reports/**'
           if-no-files-found: ignore
           retention-days: 90
