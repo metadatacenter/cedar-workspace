@@ -57,6 +57,18 @@ $action-slot: 28px;
     font-size: var(--cedar-font-size);
     font-weight: var(--cedar-font-weight-medium);
   }
+  .role-search {
+    flex: 0 1 260px;
+    min-width: 0;
+    height: var(--cedar-control-height-default);
+    min-height: 0;
+    padding: var(--cedar-space-1) var(--cedar-space-3);
+    border-color: var(--cedar-control-border-default);
+    font-weight: var(--cedar-font-weight-regular);
+  }
+  .no-matches {
+    color: var(--cedar-text-muted);
+  }
   .principal-cell {
     display: flex;
     align-items: center;
@@ -172,11 +184,18 @@ $action-slot: 28px;
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: var(--cedar-space-2);
   }
-  .access-header {
+  .access-header:not(.searches),
+  .access-header.searches > :not(.principal-cell) {
     @include patterns.visually-hidden;
   }
   .principal-cell {
     grid-column: 1 / 3;
+  }
+  .access-header.searches > .principal-cell {
+    grid-column: 1 / -1;
+  }
+  .role-search {
+    flex-grow: 1;
   }
   .principal-name {
     white-space: normal;

@@ -1,5 +1,7 @@
 {
   "Common": {
+    "SearchList": "Search this list",
+    "ShownOf": "{{shown}} of {{count}}",
     "LeaveWhileSaving": "A change is still being saved. Leave this page and check it later?",
     "Workspace": "Workspace",
     "BackToWorkspace": "Back to Workspace",

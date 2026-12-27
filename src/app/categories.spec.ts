@@ -507,7 +507,7 @@ describe("a category's people and groups", () => {
     // The owner and those who have a role already are not offered again.
     expect(host.options().map((o) => o.id)).toEqual(["team"]);
     expect(await search(host, "n")).toEqual([]);
-    expect(await search(host, "b")).toEqual([{ id: "bob", label: "Bob" }]);
+    expect(await search(host, "b")).toEqual([{ id: "bob", name: "Bob", label: "Bob" }]);
   });
 
   it("lists people and groups by name", async () => {

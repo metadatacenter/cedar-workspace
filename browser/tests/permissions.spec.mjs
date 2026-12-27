@@ -736,3 +736,46 @@ test("a person is found by their names in another order", async ({ page, api }) 
   await on.box.fill("curator, sam");
   await expect(on.dialog.locator("cedar-group-picker").getByRole("option")).toHaveText(["Sam Curator"]);
 });
+
+const crowd = (count) =>
+  Array.from({ length: count }, (_, i) => ({ "@id": "p" + i, firstName: "Person", lastName: String(i + 1).padStart(2, "0") }));
+for (const [width, height] of [[1280, 800], [390, 844], [320, 640]])
+  test(`a long list of roles is searched by name at ${width} wide`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height });
+    const more = crowd(14);
+    await serve(page, { owner, userPermissions: more.map((user) => ({ user, role: "viewer" })), groupPermissions: [] }, { more });
+    const on = await openPermissions(page);
+    const search = on.dialog.getByRole("textbox", { name: "Search this list", exact: true });
+    const names = on.dialog.locator(".access-row:not(.access-header) .principal-name");
+    await expect(names).toHaveCount(15);
+    await search.scrollIntoViewIfNeeded();
+    const list = await on.dialog.locator(".access-list").boundingBox();
+    const box = await search.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(list.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(list.x + list.width);
+    expect(box.width).toBeGreaterThan(200);
+    await search.fill("12 per");
+    await expect(names).toHaveText(["Person 12"]);
+    await expect(on.dialog.getByRole("status").filter({ hasText: "Owner and roles: 1 of 15" })).toHaveCount(1);
+    await search.fill("alex");
+    await expect(names).toHaveText(["Alex Researcher"]);
+    await search.fill("nobody");
+    await expect(names).toHaveCount(0);
+    await expect(on.dialog.locator(".no-matches")).toHaveText("No matches found.");
+    // Someone added whom the search would hide ends it, and comes into sight where the window has room
+    // for the row and the field for the next name.
+    await on.pick("Sam Curator");
+    await on.add.click();
+    await expect(on.row("Sam Curator")).toBeVisible();
+    if (width > 320) await expect(on.row("Sam Curator")).toBeInViewport({ ratio: 0.9 });
+    await expect(search).toHaveValue("");
+    await expect(names).toHaveCount(16);
+  });
+
+test("a list of ten people offers no search, and a search stays while it is used", async ({ page, api }) => {
+  await serve(page, { owner, userPermissions: crowd(9).map((user) => ({ user, role: "viewer" })), groupPermissions: [] }, { more: crowd(9) });
+  const on = await openPermissions(page);
+  await expect(on.dialog.locator(".access-row:not(.access-header)")).toHaveCount(10);
+  await expect(on.dialog.getByRole("textbox", { name: "Search this list" })).toHaveCount(0);
+  await expect(on.dialog.locator(".access-header")).not.toHaveClass(/searches/);
+});

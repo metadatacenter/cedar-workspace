@@ -162,6 +162,34 @@ for (const input of ["click", "tap"])
     });
   });
 
+test("a dialog opened from the keyboard shows no help until focus moves, and one Escape closes it", async ({ page, api }) => {
+  await dashboard(page);
+  await action(page, "Permissions");
+  const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  const open = async () => {
+    await page.getByRole("button", { name: "Actions for Study metadata" }).focus();
+    await page.keyboard.press("Enter");
+    await page.locator(".resource-menu").getByRole("button", { name: "Permissions", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("button", { name: "Close permissions", exact: true })).toBeFocused();
+  };
+  const tip = page.getByRole("tooltip");
+  await open();
+  await expect(tip).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  // Help that the person moved to still takes the first Escape.
+  await open();
+  await tabSequence(page, 1);
+  await tabSequence(page, 1, "Shift+Tab");
+  await expect(tip).toHaveText("Close permissions");
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+});
+
 // A copy button's help waits and stays as every other help does, and Escape closes only the help.
 test("copy buttons' help waits, stays while the pointer crosses onto it, and Escape closes only it", async ({ page, api }) => {
   await dashboard(page);

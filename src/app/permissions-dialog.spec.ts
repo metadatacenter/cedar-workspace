@@ -423,7 +423,7 @@ describe("Permissions dialog", () => {
     ]);
   });
   it("offers neither the owner nor anyone who has a role", async () => {
-    expect(await search("o")).toEqual([{ id: "user", label: "Other" }]);
+    expect(await search("o")).toEqual([{ id: "user", name: "Other", label: "Other" }]);
     host.permissions.set({ ...initial, userPermissions: [{ user, role: "viewer" }] });
     expect(await search("o")).toEqual([]);
     host.selectPerson("user");

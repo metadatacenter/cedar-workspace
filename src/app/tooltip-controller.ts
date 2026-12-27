@@ -12,6 +12,7 @@ export class TooltipController {
   private readonly suspended = signal(false);
   readonly suppressed = this.suspended.asReadonly();
   private pointer = false;
+  private tabbed = false;
 
   private nextId = 0;
   private showTimer?: ReturnType<typeof setTimeout>;
@@ -32,8 +33,9 @@ export class TooltipController {
       this.pointer = true;
       if (this.pendingHost || this.activeHost) this.hide();
     };
-    const onKeyDown = () => {
+    const onKeyDown = (event: KeyboardEvent) => {
       this.pointer = false;
+      this.tabbed = event.key === "Tab";
     };
     const onPointerOver = (event: PointerEvent) => {
       if (event.pointerType === "touch" || this.suspended()) return;
@@ -81,12 +83,17 @@ export class TooltipController {
         this.scheduleHide();
       }
     };
-    const onFocusIn = () => {
+    const onFocusIn = (event: FocusEvent) => {
       if (!this.keyboardLast() || this.suspended()) return;
       const focused = this.document.activeElement;
       if (!(focused instanceof Element)) return;
       const host = focused.closest<HTMLElement>("[data-cedar-help]");
       if (!host) return;
+      // A dialog gives a control focus as it opens. Help there would take the Escape meant for the dialog,
+      // so it waits until the person moves to the control.
+      const dialog = focused.closest("dialog");
+      const from = event.relatedTarget;
+      if (dialog && !this.tabbed && !(from instanceof Node && dialog.contains(from))) return;
       if (
         host.matches(":focus-visible") ||
         (focused !== host && focused.matches(':focus-visible[aria-disabled="true"]'))

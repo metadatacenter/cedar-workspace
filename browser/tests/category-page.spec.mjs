@@ -641,3 +641,25 @@ test("a slow role says that it is saving, and someone just added is in sight", a
   await expect(access.locator(".access-row", { hasText: "Sam Curator" })).toBeInViewport({ ratio: 0.9 });
   await expect(box).toBeInViewport({ ratio: 1 });
 });
+
+for (const [width, height] of [[1280, 800], [390, 844]])
+  test(`a long list of roles on a category is searched by name at ${width} wide`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height });
+    const people = Array.from({ length: 12 }, (_, i) => ({ "@id": "p" + i, firstName: "Person", lastName: String(i + 1).padStart(2, "0") }));
+    const roles = (count) => ({
+      owner: { "@id": "owner", firstName: "Alex", lastName: "Researcher" },
+      userPermissions: people.slice(0, count).map((user) => ({ user, role: "classifier" })), groupPermissions: [],
+    });
+    api.categoryRoles = { biology: roles(12), chemistry: roles(9) };
+    await open(page, "Biology");
+    const access = page.locator("cedar-category-access");
+    const search = access.getByRole("textbox", { name: "Search this list", exact: true });
+    const names = access.locator(".access-row:not(.access-header) .principal-name");
+    await expect(names).toHaveCount(13);
+    await search.fill("07");
+    await expect(names).toHaveText(["Person 07"]);
+    await expect(access.getByRole("status").filter({ hasText: "1 of 13" })).toHaveCount(1);
+    await search.fill("nobody");
+    await expect(access.locator(".no-matches")).toHaveText("No matches found.");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  });

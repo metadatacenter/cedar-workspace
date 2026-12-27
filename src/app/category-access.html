@@ -49,10 +49,23 @@
   </button>
 </form>
 }
+<cedar-status [text]="search.count() ? ('Categories.Access.Label' | translate) + ': ' + search.count() : ''" />
 <div class="access-list" role="table" [attr.aria-label]="'Categories.Access.Label' | translate">
-  <div class="access-row access-header" role="row">
+  <div class="access-row access-header" [class.searches]="search.offered()" role="row">
     <span class="principal-cell" role="columnheader"
-      ><span class="sr-only">{{'Permissions.UserOrGroup' | translate}}</span></span
+      ><span class="sr-only">{{'Permissions.UserOrGroup' | translate}}</span>
+      @if(search.offered()) {
+      <input
+        type="text"
+        class="role-search"
+        spellcheck="false"
+        autocomplete="off"
+        [attr.aria-label]="'Common.SearchList' | translate"
+        [placeholder]="'Common.SearchList' | translate"
+        [ngModel]="search.query()"
+        (ngModelChange)="search.query.set($event)"
+      />
+      }</span
     >
     <span class="type-cell" role="columnheader">{{'Common.Type' | translate}}</span
     ><span class="role-cell" role="columnheader">{{'Permissions.Role' | translate}}</span>
@@ -61,6 +74,7 @@
       ><span class="sr-only">{{'Permissions.RemoveAccess' | translate}}</span></span
     >
   </div>
+  @if(search.shows(fullName(p.owner))) {
   <div class="access-row" role="row">
     <div class="principal-cell" role="cell">
       <span class="avatar"><cedar-icon name="user" /></span
@@ -90,7 +104,8 @@
     ></span>
     <span class="action-cell" role="cell"></span>
   </div>
-  @for(row of rows(); track row.grant.node['@id']){
+  }
+  @for(row of shownRows(); track row.grant.node['@id']){
   <div #grantRow class="access-row" role="row">
     <div class="principal-cell" role="cell">
       <span class="avatar" [class.group]="row.isGroup"><cedar-icon [name]="row.isGroup ? 'group' : 'user'" /></span
@@ -160,7 +175,7 @@
       }
     </span>
   </div>
-  } @for(row of inheritedRows(); track row.id){
+  } @for(row of shownInheritedRows(); track row.id){
   <div class="access-row inherited" role="row">
     <div class="principal-cell" role="cell">
       <span class="avatar" [class.group]="row.isGroup"><cedar-icon [name]="row.isGroup ? 'group' : 'user'" /></span>
@@ -175,6 +190,10 @@
     <span class="role-cell" role="cell"><span class="readonly-role-text">{{roleName(row.role)}}</span></span>
     <span class="owner-cell" role="cell"></span>
     <span class="action-cell" role="cell"></span>
+  </div>
+  } @if(search.nothing()) {
+  <div class="access-row" role="row">
+    <span class="no-matches" role="cell">{{'GroupPicker.NoMatches' | translate}}</span>
   </div>
   }
 </div>

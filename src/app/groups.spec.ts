@@ -455,7 +455,7 @@ describe("Groups", () => {
   it("offers only nonmembers and refuses duplicate member additions", async () => {
     // A page of people who are all members already does not end the search.
     request.mockResolvedValueOnce({ data: { users: [me.user], paging: { next: "/users?q=e&offset=1" } } });
-    expect(await search("e", other.user)).toEqual([{ id: "other", label: "Other" }]);
+    expect(await search("e", other.user)).toEqual([{ id: "other", name: "Other", label: "Other" }]);
     host.members.set([me, other]);
     host.newMember = "other";
     await host.addMember();
@@ -498,7 +498,7 @@ describe("Groups", () => {
     );
     expect(host.members()).toEqual([me]);
     expect(host.notice()).toBe("Group members saved.");
-    expect(await search("Other", other.user)).toEqual([{ id: "other", label: "Other" }]);
+    expect(await search("Other", other.user)).toEqual([{ id: "other", name: "Other", label: "Other" }]);
   });
   it("asks nothing and writes nothing when a member is removed during another write", async () => {
     host.members.set([me, other]);

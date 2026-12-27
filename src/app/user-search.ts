@@ -27,6 +27,11 @@ export class UserSearch<T extends Principal> {
     return this.offered.get(id);
   }
 
+  /** A user's name, with the email address the server sends when someone else it found has the same name. */
+  label(user: T) {
+    return user.email ? `${this.name(user)} (${user.email})` : this.name(user);
+  }
+
   /**
    * A search that leaves out the users in `excluded`. A user is offered only when the name shown
    * matches the text, since the server also matches a name the screen does not show.
@@ -44,7 +49,7 @@ export class UserSearch<T extends Principal> {
         signal,
       );
       for (const user of users) this.offered.set(user["@id"], user);
-      return users.map((user) => ({ id: user["@id"], label: this.name(user) }));
+      return users.map((user) => ({ id: user["@id"], name: this.name(user), label: this.label(user) }));
     };
   }
 }

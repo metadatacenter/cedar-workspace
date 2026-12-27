@@ -31,6 +31,7 @@ import { inheritedRoles, RolesAbove } from "./inherited-roles";
 import { Grant, listedGroups, Permissions, Principal, principalName, slowSave } from "./permissions-dialog";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { ServerLanguage } from "./server-text";
+import { ListSearch } from "./list-search";
 import { emailsForSharedNames } from "./shared-names";
 import { showRow } from "./show-row";
 import { StatusRegion } from "./status-region";
@@ -233,8 +234,14 @@ export class CategoryAccess {
   /** Who was chosen in the picker and not added, with the role they would have. */
   readonly chosen = computed(() => {
     const person = this.canManage() ? this.person() : undefined;
-    return person && { name: this.principalName(person), role: this.roleName(this.role()) };
+    return person && { name: this.userSearch.label(person), role: this.roleName(this.role()) };
   });
+  readonly search = new ListSearch(() => {
+    const owner = this.permissions()?.owner;
+    return [...(owner ? [this.fullName(owner)] : []), ...[...this.rows(), ...this.inheritedRows()].map((row) => row.name)];
+  }, this.i18n);
+  readonly shownRows = computed(() => this.rows().filter((row) => this.search.shows(row.name)));
+  readonly shownInheritedRows = computed(() => this.inheritedRows().filter((row) => this.search.shows(row.name)));
   /** What the owner checkbox of a user or group does, or why it does nothing. */
   ownerHelp(isGroup: boolean) {
     if (isGroup) return "Categories.Access.GroupCannotOwn";
@@ -258,6 +265,7 @@ export class CategoryAccess {
         this.coordinator.reset();
         this.permissions.set(null);
         this.pick("");
+        this.search.query.set("");
         void this.load();
       });
     });
@@ -348,7 +356,9 @@ export class CategoryAccess {
     // Someone picked while this was saved is the next to add.
     if (!saved) return;
     if (this.personId() === person["@id"]) this.pick("");
-    const row = () => this.rows().findIndex(({ grant }) => grant.node["@id"] === person["@id"]);
+    const added = this.rows().find(({ grant }) => grant.node["@id"] === person["@id"]);
+    if (added) this.search.reveal(added.name);
+    const row = () => this.shownRows().findIndex(({ grant }) => grant.node["@id"] === person["@id"]);
     afterNextRender(() => showRow(this.rowElements()[row()]?.nativeElement, this.host.nativeElement), {
       injector: this.injector,
     });

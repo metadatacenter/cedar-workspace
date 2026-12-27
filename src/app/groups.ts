@@ -394,7 +394,7 @@ export class Groups implements OnInit, OnDestroy {
       !g ||
       !user ||
       this.confirmation.confirm(
-        this.i18n.t("Groups.DiscardMember", { name: this.userName(user), group: this.groupName(g) }),
+        this.i18n.t("Groups.DiscardMember", { name: this.userSearch.label(user), group: this.groupName(g) }),
       )
     );
   }
@@ -1043,7 +1043,7 @@ export class Groups implements OnInit, OnDestroy {
         ...(this.members() || []),
         { user: u, administrator: false, member: true },
       ],
-      this.i18n.t("Groups.MemberAdded", { name: this.userName(u) }),
+      this.i18n.t("Groups.MemberAdded", { name: this.userSearch.label(u) }),
     );
   }
   private isSelf(m: Member) {

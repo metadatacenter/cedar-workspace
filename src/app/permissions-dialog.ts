@@ -45,6 +45,7 @@ import { inheritedRoles, RolesAbove } from "./inherited-roles";
 import { I18n } from "./i18n";
 import { permissionRefusal } from "./permission-refusal";
 import { ServerLanguage } from "./server-text";
+import { ListSearch } from "./list-search";
 import { emailsForSharedNames } from "./shared-names";
 import { showRow } from "./show-row";
 import { StatusRegion } from "./status-region";
@@ -127,6 +128,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     this.groups.set([]);
     this.etag = null;
     this.selectPerson("");
+    this.search.query.set("");
     this.error.set("");
     this.searchError.set("");
     this.notice.set("");
@@ -304,6 +306,12 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       }))
       .sort((a, b) => this.order().compare(a.name, b.name)),
   );
+  readonly search = new ListSearch(() => {
+    const owner = this.permissions()?.owner;
+    return [...(owner ? [this.fullName(owner)] : []), ...[...this.grantRows(), ...this.inheritedRows()].map((row) => row.name)];
+  }, this.i18n);
+  readonly shownGrantRows = computed(() => this.grantRows().filter((row) => this.search.shows(row.name)));
+  readonly shownInheritedRows = computed(() => this.inheritedRows().filter((row) => this.search.shows(row.name)));
   /** What the owner checkbox of a user or group does, or why it does nothing. */
   ownerHelp(isGroup: boolean) {
     if (isGroup) return "Permissions.GroupCannotOwn";
@@ -394,7 +402,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     const person = this.canManage ? this.selectedPerson : undefined;
     if (person) {
       const text = this.i18n.t("Permissions.ConfirmDiscard", {
-        name: this.principalName(person),
+        name: this.userSearch.label(person),
         role: this.roleName(this.role),
       });
       if (!(await this.confirmed(text))) return;
@@ -540,7 +548,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       (await this.save(
         [...this.grants, { node: person, kind: person.kind, role: this.role }],
         this.i18n.t("Permissions.Changes.Add", {
-          name: this.principalName(person),
+          name: this.userSearch.label(person),
           role: this.roleName(this.role),
         }),
       )) &&
@@ -553,9 +561,11 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
   }
   /** Bring the row of someone just added into sight, as far as the field for the next one stays in it. */
   private reveal(id: string) {
+    const added = this.grantRows().find(({ grant }) => grant.node["@id"] === id);
+    if (added) this.search.reveal(added.name);
     afterNextRender(
       () => {
-        const row = this.grantRows().findIndex(({ grant }) => grant.node["@id"] === id);
+        const row = this.shownGrantRows().findIndex(({ grant }) => grant.node["@id"] === id);
         showRow(this.grantRowElements()[row]?.nativeElement, this.dialog.nativeElement);
       },
       { injector: this.injector },

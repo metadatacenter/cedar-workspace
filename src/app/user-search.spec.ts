@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { testConfig } from "../testing/config";
 import { UserSearch } from "./user-search";
 
-const users = [
+const users: { "@id": string; "schema:name": string; firstName: string; lastName: string; email?: string }[] = [
   { "@id": "ann", "schema:name": "Ann Abbott", firstName: "Annette", lastName: "Abbott" },
   { "@id": "joanna", "schema:name": "Joanna Brandt", firstName: "Joanna", lastName: "Brandt" },
 ];
@@ -24,8 +24,8 @@ describe("user search", () => {
     const { search, find } = rig();
     expect(search.user("ann")).toBeUndefined();
     expect(await find("ANN")).toEqual([
-      { id: "ann", label: "Ann Abbott" },
-      { id: "joanna", label: "Joanna Brandt" },
+      { id: "ann", name: "Ann Abbott", label: "Ann Abbott" },
+      { id: "joanna", name: "Joanna Brandt", label: "Joanna Brandt" },
     ]);
     expect(search.user("ann")).toBe(users[0]);
   });
@@ -36,11 +36,11 @@ describe("user search", () => {
   });
   it("offers a user whose names were typed in another order", async () => {
     const { find } = rig();
-    expect(await find("brandt, jo")).toEqual([{ id: "joanna", label: "Joanna Brandt" }]);
+    expect(await find("brandt, jo")).toEqual([{ id: "joanna", name: "Joanna Brandt", label: "Joanna Brandt" }]);
   });
   it("leaves out the users excluded", async () => {
     const { search, find } = rig();
-    expect(await find("ann", "ann")).toEqual([{ id: "joanna", label: "Joanna Brandt" }]);
+    expect(await find("ann", "ann")).toEqual([{ id: "joanna", name: "Joanna Brandt", label: "Joanna Brandt" }]);
     expect(search.user("ann")).toBeUndefined();
   });
   it("reads under the signal it is given", async () => {
@@ -48,5 +48,19 @@ describe("user search", () => {
     const { signal } = new AbortController();
     await search.excluding(new Set())("ann", signal);
     expect(request.mock.calls[0]?.[4]).toBe(signal);
+  });
+  it("shows the email address the server sends for people of the same name, and searches by name alone", async () => {
+    const { request, search, find } = rig();
+    const kim = { "@id": "kim", "schema:name": "Kim Lee", firstName: "Kim", lastName: "Lee", email: "kim@example.org" };
+    const other = { ...kim, "@id": "other", email: "klee@example.org" };
+    request.mockResolvedValue({ data: { users: [kim, other] } });
+    expect(await find("kim")).toEqual([
+      { id: "kim", name: "Kim Lee", label: "Kim Lee (kim@example.org)" },
+      { id: "other", name: "Kim Lee", label: "Kim Lee (klee@example.org)" },
+    ]);
+    // One who is on the list already is not offered again. The address still says who the other is.
+    expect(await find("kim", "kim")).toEqual([{ id: "other", name: "Kim Lee", label: "Kim Lee (klee@example.org)" }]);
+    expect(await find("example")).toEqual([]);
+    expect(search.label(users[0]!)).toBe("Ann Abbott");
   });
 });
