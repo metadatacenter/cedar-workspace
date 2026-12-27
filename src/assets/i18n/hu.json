@@ -100,7 +100,8 @@
     "DeletedEditsKept": "Ezt az elemet törölték. A módosításai megmaradtak.",
     "FolderAccessLost": "Már nincs hozzáférése ehhez a mappához.",
     "FolderAccessDenied": "Nincs hozzáférése ehhez a mappához.",
-    "ItemAccessLost": "Már nincs hozzáférése ehhez az elemhez."
+    "ItemAccessLost": "Már nincs hozzáférése ehhez az elemhez.",
+    "ItemAccessDenied": "Nincs hozzáférése ehhez az elemhez."
   },
   "Confirmation": {
     "Title": "Biztos benne?"

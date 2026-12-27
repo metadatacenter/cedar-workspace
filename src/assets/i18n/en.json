@@ -100,7 +100,8 @@
     "DeletedEditsKept": "This item was deleted. Your edits have been kept.",
     "FolderAccessLost": "You no longer have access to this folder.",
     "FolderAccessDenied": "You do not have access to this folder.",
-    "ItemAccessLost": "You no longer have access to this item."
+    "ItemAccessLost": "You no longer have access to this item.",
+    "ItemAccessDenied": "You do not have access to this item."
   },
   "Confirmation": {
     "Title": "Are you sure?"

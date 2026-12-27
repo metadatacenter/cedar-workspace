@@ -52,10 +52,14 @@ export class HttpError extends Error {
 /** Whether a request was refused because the user may not read what it asked for. */
 export const refusedRead = (error: unknown): boolean =>
   error instanceof HttpError && error.status === 403;
+/** Whether the server refused a read because the person may not see what it asked for. */
+export const refusedForAccess = (error: unknown): error is HttpError =>
+  error instanceof HttpError && error.status === 403 && /^noReadAccessTo/.test(error.code ?? "");
 /**
  * What to tell a person about a failed request. The transport's text says what happened. A conflict
  * met by an editor that keeps the person's edits on screen also says so, which only that editor
- * knows; an action that holds no edits, such as a move or a delete, says only what happened.
+ * knows; an action that holds no edits, such as a move or a delete, says only what happened. The server
+ * refuses to show an item in the terms of its permissions, so that is said in the page's language instead.
  */
 export function failureText(
   error: unknown,
@@ -66,6 +70,8 @@ export function failureText(
     return i18n.t(
       error.deleted ? "Errors.DeletedEditsKept" : "Errors.ChangedEditsKept",
     );
+  if (refusedForAccess(error))
+    return i18n.t(error.code === "noReadAccessToFolder" ? "Errors.FolderAccessDenied" : "Errors.ItemAccessDenied");
   return error instanceof Error ? error.message : String(error);
 }
 export interface Reply<T> {

@@ -347,6 +347,11 @@ describe("Backend failure classification", () => {
     expect(failureText(new HttpError(409, "Conflict"), i18n, true)).toBe("Conflict");
     expect(failureText(Object.assign(new Error("Plain"), { status: 412 }), i18n, true)).toBe("Plain");
     expect(failureText("text", i18n, true)).toBe("text");
+    const refused = (code?: string) => new HttpError(403, "You do not have the required capability on the artifact", code);
+    for (const code of ["noReadAccessToArtifact", "noReadAccessToResource"])
+      expect(failureText(refused(code), i18n)).toBe(i18n.t("Errors.ItemAccessDenied"));
+    expect(failureText(refused("noReadAccessToFolder"), i18n)).toBe(i18n.t("Errors.FolderAccessDenied"));
+    expect(failureText(refused("noWriteAccessToArtifact"), i18n)).toBe(refused().message);
   });
 });
 

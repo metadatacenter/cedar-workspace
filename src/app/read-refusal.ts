@@ -1,9 +1,5 @@
 import type { I18n } from "./i18n";
-import { HttpError } from "./backend.service";
-
-/** Whether the server refused a read because the person may not see what it asked for. */
-const refusedForAccess = (error: unknown): boolean =>
-  error instanceof HttpError && error.status === 403 && /^noReadAccessTo/.test(error.code ?? "");
+import { HttpError, refusedForAccess } from "./backend.service";
 
 /** Whether what a read asked for is gone or closed to the person, so what an earlier read showed of it no longer holds. */
 export const outOfReach = (error: unknown): boolean =>
