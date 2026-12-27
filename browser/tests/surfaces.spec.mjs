@@ -49,11 +49,11 @@ const scenarios = {
   },
   "person-menu": async (page) => {
     await dashboard(page);
-    await page.getByLabel("User menu", { exact: true }).click();
+    await page.locator('summary[aria-label="User menu"]').click();
   },
   "more-menu": async (page) => {
     await dashboard(page);
-    await page.getByLabel("Actions menu", { exact: true }).click();
+    await page.locator('summary[aria-label="Actions menu"]').click();
   },
   "new-menu": async (page) => {
     await dashboard(page);

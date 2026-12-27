@@ -34,7 +34,7 @@
   >
     <cedar-icon name="user" />
   </summary>
-  <nav>
+  <nav [attr.aria-label]="'Header.UserMenu' | translate">
     <a href="/profile"
       ><cedar-icon name="user" /><span
         >{{'Header.Profile' | translate}}</span
@@ -57,7 +57,7 @@
   >
     <cedar-icon name="more" />
   </summary>
-  <nav>
+  <nav [attr.aria-label]="'Header.ActionsMenu' | translate">
     <a href="/groups"
       ><cedar-icon name="groups" /><span
         >{{'Header.Groups' | translate}}</span

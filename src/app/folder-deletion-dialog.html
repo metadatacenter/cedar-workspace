@@ -7,7 +7,7 @@
   [attr.aria-describedby]="simpleConfirmation ? 'simple-deletion-message' : null"
   (cancel)="$event.preventDefault(); $event.stopPropagation(); close()"
 >
-  <header class="dialog-heading">
+  <header class="dialog-heading" role="none">
     <h2 id="folder-deletion-title" class="resource-dialog-title">
       <cedar-icon name="delete" />{{ (bulk && !simpleConfirmation ?
       'SelectionDeletion.Title' : 'FolderDeletion.Title') | translate: {count:
@@ -229,7 +229,7 @@
     }
     } }
   </section>
-  <footer>
+  <footer role="none">
     <button autofocus type="button" [disabled]="deleting()" (click)="close()">
       {{ 'Common.Cancel' | translate }}
     </button>

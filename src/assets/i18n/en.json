@@ -23,6 +23,7 @@
     "Untitled": "Untitled",
     "QuotedName": "“{{name}}”",
     "Everyone": "Everyone",
+    "NotBuiltIn": "{{name}}, not the built-in group",
     "UnnamedUser": "Unnamed user",
     "Owner": "Owner",
     "User": "User",

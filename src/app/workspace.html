@@ -77,7 +77,7 @@
       >
         {{'Dashboard.New' | translate}} <cedar-icon name="add" />
       </summary>
-      <nav>
+      <nav [attr.aria-label]="'Dashboard.New' | translate">
         <button
           (click)="openNew('new-folder')"
           [disabled]="!can(currentFolder(),'createInFolder')"

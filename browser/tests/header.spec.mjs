@@ -18,8 +18,8 @@ for (const route of ["dashboard", "groups"])
     await open(page, route);
     const header = page.locator("header.topbar");
     await expect(header.locator(".brand-label")).toHaveText(/^CEDAR Workspace/);
-    for (const label of ["Search", "User menu"]) {
-      await header.locator(`[aria-label="${label}"]`).hover();
+    for (const [label, control] of [["Search", '[aria-label="Search"]'], ["User menu", 'summary[aria-label="User menu"]']]) {
+      await header.locator(control).hover();
       await expect(page.getByRole("tooltip")).toHaveText(label);
       await page.keyboard.press("Escape");
       await expect(page.getByRole("tooltip")).toHaveCount(0);

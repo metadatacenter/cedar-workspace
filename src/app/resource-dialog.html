@@ -14,7 +14,7 @@
   <p class="dialog-preparing-status">{{'Common.Loading' | translate}}</p>
   }
   <form class="dialog-stack" [attr.aria-busy]="preparing()" (ngSubmit)="submit()">
-    <header class="dialog-heading">
+    <header class="dialog-heading" role="none">
       <h2 id="dialog-title" class="resource-dialog-title">
         <cedar-icon [name]="headingIcon" /> {{heading}}
       </h2>
@@ -148,7 +148,7 @@
       <p>{{openViewMessage()}}</p>
       }
     </fieldset>
-    <footer>
+    <footer role="none">
       <button type="button" (click)="close()" [disabled]="busy()">
         {{ 'Common.Cancel' | translate }}</button
       ><button

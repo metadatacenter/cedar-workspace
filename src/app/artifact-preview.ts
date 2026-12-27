@@ -339,7 +339,7 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
           </button>
         </div>
       }
-      <header class="dialog-heading" [inert]="loading()">
+      <header class="dialog-heading" role="none" [inert]="loading()">
         <p class="preview-facts">
           <span
             class="preview-kind"

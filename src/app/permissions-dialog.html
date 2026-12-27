@@ -4,7 +4,8 @@
   aria-labelledby="permissions-title"
   (cancel)="$event.preventDefault(); close()"
 >
-  <header class="permissions-header">
+  <!-- A header or footer in a dialog would otherwise count as the page's own, a second time. -->
+  <header class="permissions-header" role="none">
     <div class="dialog-heading">
       <h2 id="permissions-title" class="resource-dialog-title"><cedar-icon name="permissions" />{{'Permissions.Title' | translate}}</h2>
       <button
@@ -282,7 +283,7 @@
     </section>
     }
   </div>
-  <footer>
+  <footer role="none">
     <button class="primary" [disabled]="busy()" (click)="close()">{{
       'Permissions.Done' | translate
     }}</button>

@@ -1,4 +1,4 @@
-import { coversControl } from "./covered-control";
+import { controlBoxes, covered } from "./covered-control";
 import { Tooltip } from "./tooltip";
 import {
   ChangeDetectionStrategy,
@@ -44,6 +44,7 @@ import { StatusRegion } from "./status-region";
     <cedar-status [text]="visible() && !saidElsewhere() ? message() : ''" />
   }`,
   styleUrl: "./toast.scss",
+  host: { "(window:resize)": "resized()" },
 })
 export class Toast {
   readonly message = input("");
@@ -58,7 +59,8 @@ export class Toast {
   readonly saidElsewhere = input(false);
   /**
    * Whether the toast keeps off the page's controls, for a page that has them down to the bottom of
-   * the window. It then shows at the top, or at the bottom when only there it would cover none.
+   * the window. It then shows at the top, or at the bottom when only there it would cover none. In a
+   * window too small for either, it shows where it covers the least of them.
    */
   readonly clearsControls = input(false);
   readonly visible = signal(false);
@@ -78,11 +80,42 @@ export class Toast {
     });
   }
   private place(toast: HTMLElement) {
-    const covers = (atTop: boolean) => {
+    toast.removeAttribute("style");
+    const controls = controlBoxes((control) => toast.contains(control));
+    const at = (atTop: boolean) => {
       toast.classList.toggle("at-top", atTop);
-      return coversControl(toast.getBoundingClientRect(), (control) => toast.contains(control));
+      return toast.getBoundingClientRect();
     };
-    if (covers(true) && covers(false)) toast.classList.add("at-top");
+    const bottom = at(false);
+    const top = at(true);
+    if (!covered(top, controls)) return;
+    if (!covered(bottom, controls)) {
+      toast.classList.remove("at-top");
+      return;
+    }
+    let least = covered(top, controls);
+    let best: { left: number; top: number } | undefined;
+    // From the top down, first along the end of the window and then along its start.
+    for (const left of [top.left, innerWidth - top.right])
+      for (let y = top.top; y <= bottom.top && least > 0; y += 4) {
+        const area = covered(
+          { left, right: left + top.width, top: y, bottom: y + top.height },
+          controls,
+        );
+        if (area < least) {
+          least = area;
+          best = { left, top: y };
+        }
+      }
+    if (!best) return;
+    toast.style.left = `${best.left}px`;
+    toast.style.right = "auto";
+    toast.style.top = `${best.top}px`;
+  }
+  /** A window of another size has its controls elsewhere. */
+  resized() {
+    const toast = this.toast()?.nativeElement;
+    if (toast && this.clearsControls()) this.place(toast);
   }
   pause() {
     clearTimeout(this.timer);

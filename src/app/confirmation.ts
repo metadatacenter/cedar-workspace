@@ -79,7 +79,7 @@ export class Confirmation {
           confirmation.message()
         }}</span>
       </p>
-      <footer>
+      <footer role="none">
         <button autofocus (click)="decide(false)">
           {{ "Common.Cancel" | translate }}</button
         ><button class="primary" (click)="decide(true)">

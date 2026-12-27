@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, dashboard, action } from "./fixtures.mjs";
 
 // What a person meets on the Groups page: finding a group, its address, unsaved edits, the
 // questions before a change, and lists longer than a few people.
@@ -426,7 +426,11 @@ test("help for your own controls leaves the next member's within reach", async (
   await expect(on.question).toContainText("Remove Sam Curator");
 });
 
-for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }])
+// The last five are short windows, or a page zoomed in, with room for the notice at neither end.
+for (const size of [
+  { width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 1280, height: 400 }, { width: 1280, height: 300 },
+  { width: 720, height: 450 }, { width: 640, height: 360 }, { width: 390, height: 500 },
+])
   test(`the notice of a change covers no control at ${size.width} by ${size.height}`, async ({ page, api }) => {
     await page.setViewportSize(size);
     await serve(page, [g("one", "First team")]);
@@ -436,6 +440,7 @@ for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }])
     await on.answer("Yes");
     const notice = page.locator(".toast");
     await expect(notice).toContainText("Group members saved.");
+    await expect(notice).toBeInViewport({ ratio: 1 });
     expect(await notice.evaluate((toast) => {
       const box = toast.getBoundingClientRect();
       return [...document.querySelectorAll("main button, main input, main textarea")]
@@ -446,6 +451,111 @@ for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }])
         }).length;
     })).toBe(0);
   });
+
+test("a notice moves when the window changes size under it", async ({ page, api }) => {
+  await page.setViewportSize({ width: 1280, height: 300 });
+  await serve(page, [g("one", "First team")]);
+  await page.goto("/groups?groupId=one");
+  const on = parts(page);
+  await on.row("Sam Curator").getByRole("checkbox").click();
+  await on.answer("Yes");
+  const notice = page.locator(".toast");
+  await expect(notice).toHaveAttribute("style", /left/);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(notice).not.toHaveAttribute("style", /left/);
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  expect((await notice.boundingBox()).x).toBeGreaterThan(900);
+});
+
+test("on a phone, an administrator box takes a press anywhere in the height of its row", async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await serve(page, [g("one", "First team")]);
+  await page.goto("/groups?groupId=one");
+  const on = parts(page);
+  await on.row("Sam Curator").scrollIntoViewIfNeeded();
+  const area = await on.row("Sam Curator").locator(".groups-admin-control").boundingBox();
+  const box = await on.row("Sam Curator").getByRole("checkbox").boundingBox();
+  expect(area.height).toBeGreaterThanOrEqual(34);
+  expect(area.width).toBeGreaterThanOrEqual(34);
+  // The box itself stays the size it was, in the middle of the area.
+  expect(box.height).toBe(13);
+  expect(Math.abs(box.y + box.height / 2 - (area.y + area.height / 2))).toBeLessThanOrEqual(1);
+  await page.mouse.click(area.x + 4, area.y + 4);
+  await expect(on.question).toContainText("Make an administrator: Sam Curator?");
+});
+
+test("two members with the same name show their email addresses, and nobody else does", async ({ page, api }) => {
+  const kim = (id) => ({ ...person(id, "Alex", "Kim"), email: `${id}@example.org` });
+  const [first, second] = [kim("kim.a"), kim("kim.b")];
+  const server = await serve(page, [g("one", "First team")], {
+    one: [member({ ...alex, email: "alex@example.org" }, true), member(second), member(first), member({ ...sam, email: "sam@example.org" })],
+  });
+  await page.goto("/groups?groupId=one");
+  const on = parts(page);
+  await expect(page.locator(".groups-member-name")).toHaveText([
+    "Alex Kim kim.a@example.org", "Alex Kim kim.b@example.org", "Alex Researcher", "Sam Curator",
+  ]);
+  expect(await violations(page)).toEqual([]);
+  const row = on.row("Alex Kim (kim.b@example.org)");
+  await expect(row.getByRole("checkbox", { name: /Alex Kim \(kim\.b@example\.org\)/ })).toBeVisible();
+  await row.getByRole("button", { name: "Remove Alex Kim (kim.b@example.org) from the group" }).click();
+  await expect(on.question).toContainText("Remove Alex Kim (kim.b@example.org) from group “First team”?");
+  await on.answer("Yes");
+  // The one left has the name to themself again.
+  await expect(page.locator(".groups-member-name")).toHaveText(["Alex Kim", "Alex Researcher", "Sam Curator"]);
+  expect(server.rosters.one.map((entry) => entry.user["@id"])).toEqual([me, "kim.a", "collaborator"]);
+});
+
+test("a group that only shares the built-in group's name says so where groups are chosen", async ({ page, api }) => {
+  await serve(page, [g("old", "everyone", "Made years ago"), g("one", "First team")]);
+  await page.goto("/groups");
+  const on = parts(page);
+  await on.find.fill("everyone");
+  await expect(on.options).toHaveText(["Everyone", "everyone, not the built-in group - Made years ago"]);
+  await on.options.last().click();
+  // Its own name is the one to edit.
+  await expect(on.name).toHaveValue("everyone");
+  await expect(on.save).toBeDisabled();
+  await dashboard(page);
+  await action(page, "Permissions");
+  await page.getByRole("combobox", { name: "User or group" }).fill("everyone");
+  await expect(on.options).toHaveText(["Everyone (Group)", "everyone, not the built-in group (Group)"]);
+});
+
+test("the next group's name can be typed while the first is made", async ({ page, api }) => {
+  const server = await serve(page, [g("one", "First team")]);
+  await page.goto("/groups?tab=create");
+  const on = parts(page), field = page.locator("#new-group-name");
+  let release;
+  await field.pressSequentially("Reading circle");
+  server.hold = new Promise((resolve) => (release = resolve));
+  await expect(page.locator(".groups-create-form .groups-primary-action")).toBeEnabled();
+  await field.press("Enter");
+  await expect.poll(() => server.writes).toEqual(["POST "]);
+  await page.keyboard.type("Night shift");
+  await expect(field).toHaveValue("Night shift");
+  // Enter waits for the group being made, and sends nothing twice.
+  await page.keyboard.press("Enter");
+  release();
+  await expect(on.name).toHaveValue("Reading circle");
+  await expect(field).toHaveValue("Night shift");
+  await expect(field).toBeFocused();
+  expect(server.writes).toEqual(["POST "]);
+
+  // A name refused stays to be corrected, and so does one typed after it.
+  server.hold = undefined;
+  server.refuse = (request) => isWrite(request) && { status: 409, json: { errorKey: "groupAlreadyPresent", message: "Taken" } };
+  await field.press("Enter");
+  await expect(on.alert).toContainText("Night shift");
+  await expect(field).toHaveValue("Night shift");
+  server.hold = new Promise((resolve) => (release = resolve));
+  await field.press("Enter");
+  await expect.poll(() => server.writes.length).toBe(3);
+  await page.keyboard.type("Day shift");
+  release();
+  await expect(on.alert).toContainText("Night shift");
+  await expect(field).toHaveValue("Day shift");
+});
 
 test("a search for someone in the group already says so", async ({ page, api }) => {
   await serve(page, [g("one", "First team")]);

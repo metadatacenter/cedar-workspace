@@ -104,7 +104,7 @@ export function downloadFilename(r: Resource, format: DownloadFormat): string {
       aria-labelledby="download-title"
       (cancel)="$event.preventDefault(); close()"
     >
-      <header class="dialog-heading">
+      <header class="dialog-heading" role="none">
         <h2 id="download-title" class="resource-dialog-title">
           <cedar-icon name="download" />{{ "Download.Title" | translate }}
         </h2>

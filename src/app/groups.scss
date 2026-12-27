@@ -337,9 +337,15 @@ $admin-column: 160px;
     overflow-wrap: anywhere;
   }
 
+  .groups-member-email {
+    color: var(--cedar-text-muted);
+  }
+
   .groups-member-row .groups-admin-control {
     display: flex;
     flex: 0 0 $admin-column;
+    // The checkbox is small, so the whole height of the row takes the press.
+    align-self: stretch;
     align-items: center;
     justify-content: center;
     gap: var(--cedar-space-2);

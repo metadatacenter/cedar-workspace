@@ -32,6 +32,7 @@ import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError } from "./backend.service";
 import { NgTemplateOutlet } from "@angular/common";
 import { Icon } from "./icon";
+import { groupLabel } from "./group-label";
 import { GroupPicker, PickerOption } from "./group-picker";
 import { groupRefusal, refusedGroupName } from "./group-refusal";
 import { GROUP_PARAM, TAB_PARAM } from "./group-route";
@@ -55,6 +56,8 @@ export interface GroupUser {
   "@id": string;
   firstName?: string;
   lastName?: string;
+  /** Given in a member list, which only a group's administrators read. */
+  email?: string;
 }
 /** A person by name alone, which is what a member is told of who runs a group. */
 type Named = Partial<GroupUser>;
@@ -196,7 +199,7 @@ export class Groups implements OnInit, OnDestroy {
     );
   });
   private option(g: Group): PickerOption {
-    const name = this.groupName(g);
+    const name = groupLabel(this.groupName(g), !!g.specialGroup, this.i18n);
     const description = g["schema:description"]?.trim();
     return { id: g["@id"], name, label: description ? name + " - " + description : name };
   }
@@ -417,6 +420,23 @@ export class Groups implements OnInit, OnDestroy {
     () => this.i18n.t("Groups.InvalidResponse"),
     () => this.i18n.language,
   );
+  /** The email address of each member whose name another member has too, by identifier. */
+  private readonly sharedNameEmails = computed(() => {
+    this.i18n.version();
+    const list = this.members() ?? [];
+    const times = new Map<string, number>();
+    for (const { user } of list) times.set(this.userName(user), (times.get(this.userName(user)) ?? 0) + 1);
+    return new Map(
+      list
+        .filter(({ user }) => user.email && times.get(this.userName(user))! > 1)
+        .map(({ user }) => [user["@id"], user.email!]),
+    );
+  });
+  /** A member's name, with the email address when another member has the same name. */
+  private memberName({ user }: Member) {
+    const email = this.sharedNameEmails().get(user["@id"]);
+    return email ? `${this.userName(user)} (${email})` : this.userName(user);
+  }
   readonly memberRows = computed(() => {
     this.i18n.version();
     const list = this.members();
@@ -424,11 +444,13 @@ export class Groups implements OnInit, OnDestroy {
     const admins = this.adminCount();
     const order = new Intl.Collator(this.i18n.locale(undefined));
     const rows = list.map((member) => {
-      const name = this.userName(member.user);
+      const name = this.memberName(member);
       const isOnly = member.administrator && admins === 1;
       return {
         member,
         name,
+        shownName: this.userName(member.user),
+        email: this.sharedNameEmails().get(member.user["@id"]) ?? "",
         isOnlyAdmin: isOnly,
         isAdminAria: this.i18n.t("Groups.IsAdministrator", { name }),
         removeAria: this.i18n.t("Groups.RemoveMember", { name }),
@@ -807,6 +829,8 @@ export class Groups implements OnInit, OnDestroy {
     const operation = this.coordinator.write(!needsRevision);
     if (!operation) return;
     const focused = document.activeElement;
+    // The name sent. The next group's name can be typed before the answer comes.
+    const name = change === "create" ? this.newName : this.editName;
     this.busy.set(true);
     this.savingTimer = setTimeout(() => this.saving.set(change), slowWrite);
     let ended = () => {};
@@ -833,7 +857,6 @@ export class Groups implements OnInit, OnDestroy {
         this.stale.set(previousReload);
       }
       const needsReload = needsRevision && this.stale();
-      const name = change === "create" ? this.newName : this.editName;
       this.fail(e, needsReload ? this.selected() : null, name.trim());
     } finally {
       clearTimeout(this.savingTimer);
@@ -856,6 +879,9 @@ export class Groups implements OnInit, OnDestroy {
     if (!name || this.uncertainCreation()) return;
     // The group made takes the place of the one open.
     if (!(await this.mayDiscardDetails())) return;
+    // The name stays selected while the group is made, so that the next one typed takes its place.
+    const field = document.activeElement;
+    if (field instanceof HTMLInputElement && field.id === "new-group-name") field.select();
     await this.write(
       changes.create,
       async (operation) => {
@@ -1019,7 +1045,7 @@ export class Groups implements OnInit, OnDestroy {
       this.busy() ||
       !(await this.confirmation.confirm(
         this.i18n.t(this.isSelf(m) ? "Groups.ConfirmRemoveSelf" : "Groups.ConfirmRemoveMember", {
-          name: this.userName(m.user),
+          name: this.memberName(m),
           group: this.groupName(group),
         }),
         "user",
@@ -1040,7 +1066,7 @@ export class Groups implements OnInit, OnDestroy {
     const index = this.shownRows().findIndex((row) => row.member === m);
     await this.saveMembers(
       this.members()!.filter((v) => v !== m),
-      this.i18n.t("Groups.MemberRemoved", { name: this.userName(m.user) }),
+      this.i18n.t("Groups.MemberRemoved", { name: this.memberName(m) }),
       () => {
         const buttons = this.host?.nativeElement.querySelectorAll<HTMLElement>(
           ".groups-remove-member",
@@ -1066,7 +1092,7 @@ export class Groups implements OnInit, OnDestroy {
             : this.isSelf(m)
               ? "Groups.ConfirmRemoveOwnAdministrator"
               : "Groups.ConfirmRemoveAdministrator",
-          { name: this.userName(m.user), group: this.groupName(group) },
+          { name: this.memberName(m), group: this.groupName(group) },
         ),
         "user",
       ))
@@ -1088,7 +1114,7 @@ export class Groups implements OnInit, OnDestroy {
         m.administrator
           ? "Groups.AdministratorRemoved"
           : "Groups.AdministratorAdded",
-        { name: this.userName(m.user) },
+        { name: this.memberName(m) },
       ),
     );
   }

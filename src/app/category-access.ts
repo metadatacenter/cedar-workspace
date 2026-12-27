@@ -24,7 +24,7 @@ import { alreadyListed } from "./folded";
 import { GroupPicker } from "./group-picker";
 import { I18n } from "./i18n";
 import { Icon } from "./icon";
-import { Grant, Permissions, Principal, principalName } from "./permissions-dialog";
+import { Grant, listedGroups, Permissions, Principal, principalName } from "./permissions-dialog";
 import { RevisionCoordinator } from "./revision-coordinator";
 import { ServerLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
@@ -103,7 +103,7 @@ export class CategoryAccess {
     return p ? this.grantsIn(p) : [];
   });
   private grantsIn(p: Permissions): Grant[] {
-    const groups = new Map(this.groups().map((g) => [g["@id"], g]));
+    const groups = new Map(listedGroups(this.groups()).map((g) => [g["@id"], g]));
     return [
       ...p.userPermissions.map((g) => ({ node: g.user, role: g.role, kind: "user" as const })),
       // Permission extracts omit specialGroup; the directory owns that identity.
@@ -181,7 +181,7 @@ export class CategoryAccess {
   });
   readonly options = computed(() => {
     this.i18n.version();
-    return this.groups()
+    return listedGroups(this.groups())
       .filter((group) => !this.present().has(group["@id"]))
       .map((group) => ({
         id: group["@id"],
@@ -194,7 +194,7 @@ export class CategoryAccess {
   readonly person = computed((): (Principal & { kind: "user" | "group" }) | undefined => {
     const id = this.personId();
     if (!id || this.present().has(id)) return undefined;
-    const group = this.groups().find((g) => g["@id"] === id);
+    const group = listedGroups(this.groups()).find((g) => g["@id"] === id);
     if (group) return { ...group, kind: "group" };
     const user = this.userSearch.user(id);
     return user && { ...user, kind: "user" };

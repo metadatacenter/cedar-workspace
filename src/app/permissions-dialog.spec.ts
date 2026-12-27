@@ -4,6 +4,7 @@ import { Confirmation } from "./confirmation";
 import { TestBed } from "@angular/core/testing";
 import { beforeEach, afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
+  listedGroups,
   PermissionsDialog,
   Permissions,
   Principal,
@@ -311,6 +312,15 @@ describe("Permissions dialog", () => {
     expect(host.principalName(defined(host.grants[0], "grant 0").node)).toBe("Everyone");
     await host.changeRole(defined(host.grants[0], "grant 0"), "manager");
     expect(api.request).not.toHaveBeenCalled();
+  });
+  it("marks a group that only shares the built-in group's name, once the group list tells them apart", () => {
+    const group = { "@id": "old", "schema:name": "Everyone" };
+    host.permissions.set({ ...initial, groupPermissions: [{ group, role: "viewer" }] });
+    // The list may lack a group that has a role. It could then be either.
+    expect(host.grantRows().map((row) => row.name)).toEqual(["Everyone"]);
+    host.groups.set(listedGroups([...host.groups(), group]));
+    expect(host.grantRows().map((row) => row.name)).toEqual(["Everyone, not the built-in group"]);
+    expect(host.options.map((option) => option.name)).toEqual(["Everyone"]);
   });
   it("honors cancelled ownership transfer", async () => {
     host.permissions.set({

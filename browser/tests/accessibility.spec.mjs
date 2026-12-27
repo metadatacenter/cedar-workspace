@@ -2,6 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect, dashboard, action } from "./fixtures.mjs";
 
 const LABEL_IN_NAME = "label-content-name-mismatch";
+// A page has one banner and one footer. A dialog's own must not count as a second.
+const LANDMARKS = ["landmark-no-duplicate-banner", "landmark-no-duplicate-contentinfo", "landmark-unique"];
 
 /**
  * axe's verdict on the page: the rules that fail, and the results it could not decide.
@@ -9,12 +11,13 @@ const LABEL_IN_NAME = "label-content-name-mismatch";
  * The rules are every rule axe-core tags for WCAG 2.0, 2.1 and 2.2 at levels A and AA, and Label
  * in Name. Label in Name, WCAG 2.1's criterion 2.5.3, needs a control's accessible name to contain
  * the text it shows. axe-core's rule for it is experimental, and a tag selection leaves experimental
- * rules out, so it runs by name, as in the designer's, the term picker's and CEE's gates.
+ * rules out, so it runs by name, as in the designer's, the term picker's and CEE's gates. The rules
+ * for landmarks, by which a screen reader moves around the page, have no WCAG tag and run by name too.
  */
 async function audit(page, exclude = [], within = null) {
   // Enable the experimental rule explicitly in the tagged scan, avoiding a second page analysis.
   const builder = new AxeBuilder({ page })
-    .options({ rules: { [LABEL_IN_NAME]: { enabled: true } } })
+    .options({ rules: Object.fromEntries([LABEL_IN_NAME, ...LANDMARKS].map((rule) => [rule, { enabled: true }])) })
     .withTags([
       "wcag2a",
       "wcag2aa",

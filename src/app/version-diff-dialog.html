@@ -5,7 +5,7 @@
   aria-labelledby="version-diff-title"
   (cancel)="$event.preventDefault(); close()"
 >
-  <header class="dialog-heading">
+  <header class="dialog-heading" role="none">
     <h2 id="version-diff-title" class="resource-dialog-title">
       <cedar-icon name="diverge" />{{ 'VersionDiff.Title' | translate }}
     </h2>

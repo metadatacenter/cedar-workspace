@@ -34,6 +34,7 @@ import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError } from "./backend.service";
 import { Resource, resourceIcon, title, can } from "./resource";
+import { groupLabel } from "./group-label";
 import { GroupPicker } from "./group-picker";
 import { Icon } from "./icon";
 import { I18n } from "./i18n";
@@ -47,7 +48,10 @@ export interface Principal {
   firstName?: string;
   lastName?: string;
   specialGroup?: boolean | string;
+  /** Set on a group read from the group list, the only place that says which group is built in. */
+  listed?: boolean;
 }
+export const listedGroups = (groups: Principal[]) => groups.map((group) => ({ ...group, listed: true }));
 export interface Grant {
   node: Principal;
   kind: "user" | "group";
@@ -61,7 +65,7 @@ export interface Permissions {
 export const principalName = (p: Principal, i18n: Pick<I18n, "t">) =>
   p.specialGroup
     ? i18n.t("Common.Everyone")
-    : p["schema:name"] ||
+    : (p["schema:name"] && (p.listed ? groupLabel(p["schema:name"], false, i18n) : p["schema:name"])) ||
       [p.firstName, p.lastName].filter(Boolean).join(" ") ||
       i18n.t("Common.UnnamedUser");
 
@@ -327,7 +331,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
       this.current.set(report.data);
       this.permissions.set(permissions.data);
       this.etag = permissions.etag;
-      this.groups.set(groups.data.groups);
+      this.groups.set(listedGroups(groups.data.groups));
       if (this.personId && !this.selectedPerson) this.selectPerson("");
       if (this.selectedPerson?.specialGroup) this.role = "viewer";
       operation.finish();

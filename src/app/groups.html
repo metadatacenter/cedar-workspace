@@ -101,7 +101,6 @@
               [ngModel]="newName"
               (ngModelChange)="newName = $event; dropError()"
               [placeholder]="'Groups.EnterName' | translate"
-              [disabled]="busy() || selecting()"
               required
             />
             <button
@@ -361,7 +360,9 @@
             <cedar-icon name="user" />
           </div>
           <div class="groups-member-summary">
-            <div class="groups-member-name">{{row.name}}</div>
+            <div class="groups-member-name">
+              {{row.shownName}} @if(row.email) {<span class="groups-member-email">{{row.email}}</span>}
+            </div>
           </div>
           @if(row.isOnlyAdmin) {
           <label

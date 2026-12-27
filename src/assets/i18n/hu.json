@@ -23,6 +23,7 @@
     "Untitled": "Névtelen",
     "QuotedName": "„{{name}}”",
     "Everyone": "Mindenki",
+    "NotBuiltIn": "{{name}}, nem a beépített csoport",
     "UnnamedUser": "Névtelen felhasználó",
     "Owner": "Tulajdonos",
     "User": "Felhasználó",

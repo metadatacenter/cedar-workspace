@@ -686,6 +686,18 @@ describe("a category's people and groups", () => {
       expect(sent()).toEqual([]);
     });
 
+    it("marks a listed group that only shares the built-in group's name, and no group it cannot look up", async () => {
+      const named = (id: string) => ({ group: { "@id": id, "schema:name": "Everyone" }, role: "classifier" });
+      const from = inheriting({ science: { groupPermissions: [named("everyone"), named("old"), named("unlisted")] } });
+      const { fixture, host } = await access(from, manager, above);
+      fixture.componentRef.setInput("groups", [everyone, { "@id": "old", "schema:name": "Everyone" }]);
+      expect(Object.fromEntries(host.inheritedRows().map((row) => [row.id, row.name]))).toEqual({
+        everyone: "Everyone",
+        old: "Everyone, not the built-in group",
+        unlisted: "Everyone",
+      });
+    });
+
     it("takes the strongest role a person inherits, and the nearest category that gives it", async () => {
       const { host } = await access(
         inheriting({
