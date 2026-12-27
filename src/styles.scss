@@ -777,12 +777,21 @@ label {
   .paging {
     gap: var(--cedar-space-1);
   }
-  // Keep short folder links easy to tap without moving the text in a single-line trail.
+  // Keep short folder links easy to tap without moving the text in a single-line trail. The area a
+  // tap reaches spreads over the separators beside a name, so a short name keeps its own width.
   .breadcrumb-segment > a {
     display: flex;
+    position: relative;
     align-items: center;
-    min-width: spacing.$target-size-minimum;
     min-height: spacing.$target-size-minimum;
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      left: 50%;
+      width: max(100%, #{spacing.$target-size-minimum});
+      transform: translateX(-50%);
+    }
   }
   // An open New menu takes its place in the flow, so it pushes the destinations and the
   // breadcrumb trail down rather than covering them at any label length.
@@ -1330,7 +1339,9 @@ cedar-resource-filters .popover cedar-icon {
 .destructive-action {
   color: var(--cedar-status-error-text);
   background: var(--cedar-status-error-surface);
-  &:hover:not(:disabled), &:active:not(:disabled) {
+  // As specific as the primary action's own states, which would otherwise turn the button teal.
+  &:hover:not(:disabled):not([aria-disabled="true"]),
+  &:active:not(:disabled):not([aria-disabled="true"]) {
     color: var(--cedar-color-on-primary);
     background: var(--cedar-status-error-text);
   }

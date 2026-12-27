@@ -121,6 +121,11 @@ test('a simple confirmation is busy while it checks the items, then offers Delet
     const result={color:getComputedStyle(el).color,expected:getComputedStyle(probe).color,opacity:getComputedStyle(el).opacity};probe.remove();return result;
   });
   expect(style).toEqual({color:style.expected,expected:style.expected,opacity:'1'});
+  // Under the pointer it fills with the same red, never with the primary action's color.
+  await remove.hover();
+  const red=await page.evaluate(()=>{const probe=document.createElement('span');probe.style.color='var(--cedar-status-error-text)';document.body.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;});
+  await expect(remove).toHaveCSS('background-color',red);
+  await page.mouse.move(0,0);
   await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
   expect(writes).toHaveLength(0);
 });

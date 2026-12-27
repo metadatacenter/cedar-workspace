@@ -151,18 +151,59 @@ test('short breadcrumb links are at least 24 px square at 375 with the New menu 
   await listing(page, 'grid');
   const links = page.locator('.table-toolbar .breadcrumb-segment > a');
   await expect(links).toHaveText(names);
+  // What a tap reaches, which spreads over the separators beside a name shorter than that.
+  const target = (link) => link.evaluate((el) => {
+    const area = getComputedStyle(el, '::after'), box = el.getBoundingClientRect();
+    const [width, height] = [parseFloat(area.width), parseFloat(area.height)];
+    const [x, y] = [box.x + box.width / 2 - width / 2, box.y + box.height / 2 - height / 2];
+    const reached = [[x + 1, y + height / 2], [x + width - 1, y + height / 2], [x + width / 2, y + 1], [x + width / 2, y + height - 1]]
+      .every(([left, top]) => document.elementFromPoint(left, top) === el);
+    return { x, y, width, height, reached };
+  });
   await page.locator('#button-create').click();
   const menu = page.locator('.new-menu nav');
   await expect(menu).toBeVisible();
-  const menuBox = await menu.boundingBox();
   for (const link of await links.all()) {
-    const box = await link.boundingBox();
+    await link.scrollIntoViewIfNeeded();
+    // Scrolling to a link moves the menu too, so both are measured where they then stand.
+    const menuBox = await menu.boundingBox();
+    const box = await target(link);
+    expect(box.reached, `${await link.textContent()} answers a tap over its whole area`).toBe(true);
     expect(box.width).toBeGreaterThanOrEqual(24);
     expect(box.height).toBeGreaterThanOrEqual(24);
     const overlaps = box.x < menuBox.x + menuBox.width && menuBox.x < box.x + box.width
       && box.y < menuBox.y + menuBox.height && menuBox.y < box.y + box.height;
     expect(overlaps, `${await link.textContent()} overlaps the open New menu`).toBe(false);
   }
+});
+
+test('a short folder name leaves no gap before the next separator on a phone', async ({ page, api }) => {
+  const short = ['All', 'A', 'B2', 'Reports'];
+  await page.setViewportSize({ width: 375, height: 667 });
+  await listing(page, 'list');
+  await page.route('**/api/resource/folders/home/contents?**', (route) => route.fulfill({ json: { resources, totalCount: 54,
+    pathInfo: short.map((name, i) => ({ ...resource, '@id': `folder-${i}`, resourceType: 'folder', 'schema:name': name })) } }));
+  await page.reload();
+  await expect(page.locator('.table-toolbar .breadcrumbs a')).toHaveText(short);
+  const gaps = await page.locator('.breadcrumbs').first().evaluate((trail) => {
+    const names = [...trail.querySelectorAll('.breadcrumb-segment > a')], separators = [...trail.querySelectorAll('.breadcrumb-separator')];
+    const text = (el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); };
+    return separators.map((separator, i) => [separator.getBoundingClientRect().left - text(names[i]).right, text(names[i + 1]).left - separator.getBoundingClientRect().right]);
+  });
+  for (const gap of gaps.flat()) expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+});
+
+// The panels stack below 761 px, so the listing is narrowest at 761 px and again on a small window.
+for (const width of [550, 560, 562, 600, 760, 761, 762, 800]) test(`the list view's toolbar stays on one row at ${width}`, async ({ page, api }) => {
+  await page.setViewportSize({ width, height: 800 });
+  await listing(page, 'list');
+  const information = page.locator('[aria-controls="workspace-information"]');
+  if (await information.getAttribute('aria-expanded') === 'true') await information.click();
+  await expect(information).toHaveAttribute('aria-expanded', 'false');
+  const middles = await page.locator('.explorer-toolbar').evaluate((bar) =>
+    [...bar.querySelectorAll('cedar-filter-chip, .version-filter, .selection-actions, .explorer-view-controls')].map((el) => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; }));
+  expect(middles).toHaveLength(5);
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
 });
 
 test('tablet central scrolling keeps filter actions reachable with both panels open', async ({ page, api }) => {

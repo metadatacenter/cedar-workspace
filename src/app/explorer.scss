@@ -28,12 +28,15 @@
 .selection-actions button {
   padding-inline: var(--cedar-space-2);
 }
-// In a narrower window the controls draw together, so that the toolbar stays on one row where it can.
-// It never fits one row on a phone.
-@media (min-width: 560px) and (max-width: 1160px) {
+// In a narrower window the controls draw together, the filters among them, so that the toolbar stays
+// on one row where it can. It never fits one row on a phone.
+@media (min-width: 550px) and (max-width: 1160px) {
+  .explorer-toolbar {
+    --explorer-toolbar-gap: var(--cedar-space-1);
+  }
   .explorer-toolbar,
   .explorer-toolbar .explorer-view-controls {
-    column-gap: var(--cedar-space-1);
+    column-gap: var(--explorer-toolbar-gap);
   }
 }
 .explorer-view-controls {

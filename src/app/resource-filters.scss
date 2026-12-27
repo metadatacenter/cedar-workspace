@@ -21,6 +21,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--cedar-space-3);
+  column-gap: var(--explorer-toolbar-gap, var(--cedar-space-3));
   align-items: center;
 }
 .popover {
