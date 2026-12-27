@@ -51,7 +51,7 @@ test("a role Workspace does not know is marked English, and a known one is trans
     }),
   );
   await hungarianDashboard(page);
-  const access = page.locator(".information dt:has-text('Az Ön hozzáférése') + dd > span");
+  const access = page.locator(".information dt:has-text('Az Ön hozzáférése') + dd > div > span");
   for (const [stated, shown, lang] of [
     ["steward", "steward", "en"],
     ["viewer", "Megtekintő", "hu"],

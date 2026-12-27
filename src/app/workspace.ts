@@ -52,6 +52,7 @@ import {
   DestroyRef,
   HostListener,
   inject,
+  linkedSignal,
   signal,
   afterNextRender,
   ElementRef,
@@ -282,6 +283,21 @@ export class Workspace {
   /** The folder whose breadcrumb `path` holds, so another page of that folder keeps it on screen. */
   private pathFolder: string | null = null;
   readonly currentFolder = signal<Resource | undefined>(undefined);
+  /** The open folder, kept while its listing loads again so that its Permissions button stays in place. */
+  private readonly openFolder = linkedSignal<
+    { read: Resource | undefined; id: string; failed: boolean },
+    Resource | undefined
+  >({
+    source: () => ({ read: this.currentFolder(), id: this._folder(), failed: this.listingFailed() }),
+    computation: ({ read, id, failed }, before) =>
+      read ?? (!failed && before?.value?.["@id"] === id ? before.value : undefined),
+  });
+  /** The open folder, when its Permissions can be opened. A Home folder is never shared, so its own say nothing. */
+  get sharedFolder() {
+    const folder = this.openFolder();
+    const home = folder?.["@id"] === this.api.profile.homeFolderId;
+    return this.folderListing && !home && can(folder, "readResource") ? folder : undefined;
+  }
   readonly grid = signal(true);
   readonly preview = signal<Resource | null>(null);
   readonly selectionIds = signal<string[]>([]);
@@ -446,12 +462,14 @@ export class Workspace {
   }
   /**
    * The dialog open over the listing. `folder` is the folder shown when it opened, which a new folder
-   * is created in, whatever the listing shows by the time it is saved.
+   * is created in, whatever the listing shows by the time it is saved. `from` says which button opened
+   * Permissions, the open folder's or the Information panel's, when no menu did.
    */
   readonly dialog = signal<{
     action: string;
     resource?: Resource;
     folder: string;
+    from?: "folder" | "panel";
   } | null>(null);
   readonly menu = signal<string | null>(null);
   private readonly _tab = signal<InfoTab>("info");
@@ -621,7 +639,8 @@ export class Workspace {
     this.refreshing.set(refresh);
     this.announcement.set("");
     this.error.set("");
-    this.selected.set(undefined);
+    // An item about to be selected again stays in the panel, with any description typed there.
+    if (this.reselect === null || this.selected()?.["@id"] !== this.reselect) this.selected.set(undefined);
     this.selectionIds.set([]);
     this.currentFolder.set(undefined);
     this.instances.set([]);
@@ -673,6 +692,7 @@ export class Workspace {
     } catch (e) {
       operation.fail(e);
       if (operation.current()) {
+        this.selected.set(undefined);
         if (!refresh) {
           this.rows.set([]);
           this.total.set(0);
@@ -722,7 +742,7 @@ export class Workspace {
     };
   }
   private refreshButton() {
-    return this.host.nativeElement.querySelector<HTMLElement>(".table-toolbar > button");
+    return this.host.nativeElement.querySelector<HTMLElement>(".refresh-listing");
   }
   /**
    * The name the page title gives this listing, which is what the breadcrumb shows: the search,
@@ -767,7 +787,7 @@ export class Workspace {
             ?.scrollIntoView({ block: "nearest" }),
         { injector: this.injector },
       );
-    }
+    } else this.selected.set(undefined);
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { [SELECTED_PARAM]: null, [TAB_PARAM]: null },
@@ -1785,10 +1805,21 @@ export class Workspace {
     menu?.removeAttribute("open");
     this.dialog.set({ action, folder: this.folder });
   }
+  openPermissions(resource: Resource, from: "folder" | "panel") {
+    this.error.set("");
+    this.dialog.set({ action: "permissions", resource, folder: this.folder, from });
+  }
   permissionsClosed(message?: string) {
     if (message) this.notify(message);
-    const resource = this.dialog()?.resource;
+    const { resource, from } = this.dialog() ?? {};
     if (resource) this.refocusInPlaceOf([resource]);
+    if (resource && from) {
+      // The panel goes on showing the item, which reloading the listing would deselect.
+      if (from === "panel") this.reselect = resource["@id"];
+      const row = this.refocus;
+      this.refocus = () =>
+        this.host.nativeElement.querySelector<HTMLElement>(`.${from}-permissions`) ?? row?.() ?? this.refreshButton();
+    }
     this.dialog.set(null);
     void this.load();
   }

@@ -123,6 +123,7 @@ test("with an item selected, Tab goes on from its row into the Information panel
     'button "Actions for Study metadata"',
     // The tab row is one Tab stop, the selected tab. The arrow keys reach the others.
     'tab "Details"',
+    'button "Permissions"',
     'link "template"',
     'button "Preview Study metadata"',
     'button "Copy identifier"',

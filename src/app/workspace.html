@@ -169,14 +169,29 @@
           >{{title(p)==='/'?('Common.All' | translate):title(p)}}</a
         ></span>} }
       </nav>
-      <button
-        (click)="load(true)"
-        [attr.aria-label]="'Dashboard.Refresh' | translate"
-        [cedarTooltip]="'Dashboard.Refresh' | translate"
-        [disabled]="loading()"
-      >
-        <cedar-icon name="refresh" />
-      </button>
+      <div class="listing-actions">
+        @if(sharedFolder; as folder){
+        <button
+          type="button"
+          class="folder-permissions"
+          (click)="openPermissions(folder, 'folder')"
+          [attr.aria-label]="'Dashboard.FolderPermissions' | translate"
+          [cedarTooltip]="'Dashboard.FolderPermissions' | translate"
+          [disabled]="loading()"
+        >
+          <cedar-icon name="permissions" />
+        </button>
+        }
+        <button
+          class="refresh-listing"
+          (click)="load(true)"
+          [attr.aria-label]="'Dashboard.Refresh' | translate"
+          [cedarTooltip]="'Dashboard.Refresh' | translate"
+          [disabled]="loading()"
+        >
+          <cedar-icon name="refresh" />
+        </button>
+      </div>
     </div>
     @if(answerQuery(); as query){<a
       class="answer-search"
@@ -464,11 +479,25 @@
         >
       </dd>
       <dt>{{'Dashboard.Access' | translate}}</dt>
-      <dd>
-        <span [attr.lang]="r.currentUserPermissions?.owner ? null : roleLanguage(r)"
-          >{{r.currentUserPermissions?.owner?('Common.Owner' | translate):role(r)}}</span
+      <dd class="detail-with-copy">
+        <div>
+          <span [attr.lang]="r.currentUserPermissions?.owner ? null : roleLanguage(r)"
+            >{{r.currentUserPermissions?.owner?('Common.Owner' | translate):role(r)}}</span
+          >
+          @if(everyoneAccess(r); as everyone){<small>{{everyone | translate}}</small>}
+        </div>
+        @if(can(r, 'readResource')){
+        <button
+          type="button"
+          class="detail-action panel-permissions"
+          (click)="openPermissions(r, 'panel')"
+          [attr.aria-label]="'ResourceActions.Permissions' | translate"
+          aria-describedby="information-name"
+          [cedarTooltip]="'ResourceActions.Permissions' | translate"
         >
-        @if(everyoneAccess(r); as everyone){<small>{{everyone | translate}}</small>}
+          <cedar-icon name="permissions" />
+        </button>
+        }
       </dd>
       @if(r.resourceType==='value-constraint' && vcDetails(); as vc){
       <dt>{{'Dashboard.Datatype' | translate}}</dt>

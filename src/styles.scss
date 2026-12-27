@@ -305,7 +305,12 @@ main {
   justify-content: space-between;
   min-height: var(--cedar-control-height-default);
 }
-.table-toolbar > button {
+.listing-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--cedar-space-2);
+}
+.listing-actions > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -576,6 +581,10 @@ cedar-description-editor .no-description {
 .detail-with-copy a.detail-action {
   display: inline-flex;
   align-items: center;
+}
+// As tall as the line beside it, so the row's label and value stay level.
+.detail-with-copy .panel-permissions {
+  margin-block: calc((1lh - var(--cedar-icon-size-default)) / 2);
 }
 .compare-versions button {
   display: inline-flex;

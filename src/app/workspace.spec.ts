@@ -97,6 +97,61 @@ describe("Angular Workspace", () => {
             },
           });
         });
+  describe("the open folder's Permissions button", () => {
+    const reports: Resource = { ...folder, "@id": "reports", "schema:name": "Reports" };
+    const button = (f: ComponentFixture<Workspace>) => host(f).querySelector<HTMLButtonElement>(".folder-permissions");
+    /** Workspace showing the listing `query` asks for, with `open` as the folder the server describes. */
+    async function listing(query: Record<string, string>, open: Resource = reports) {
+      const f = await render();
+      api.request.mockImplementation(async (path: string) => ({
+        data: path.includes("/contents") || path.includes("/search")
+          ? { resources: [template], totalCount: 1, pathInfo: [folder, open] }
+          : open,
+      }));
+      f.componentInstance.params = new URLSearchParams(query);
+      f.componentInstance.folder = query["folderId"] ?? "home";
+      await f.componentInstance.load();
+      await f.whenStable();
+      f.detectChanges();
+      return f;
+    }
+    it("opens the folder's permissions", async () => {
+      const f = await listing({ folderId: "reports" });
+      expect(button(f)?.getAttribute("aria-label")).toBe("Folder permissions");
+      button(f)?.click();
+      expect(f.componentInstance.dialog()).toEqual({
+        action: "permissions", resource: reports, folder: "reports", from: "folder",
+      });
+    });
+    it("is absent on Home, which is never shared", async () => {
+      expect(button(await listing({ folderId: "home" }, folder))).toBeNull();
+    });
+    const elsewhere: Record<string, string>[] = [
+      { search: "form" },
+      { sharing: "shared-with-me" },
+      { viewMode: "view-special-folders" },
+    ];
+    for (const query of elsewhere)
+      it(`is absent where no folder is open: ${JSON.stringify(query)}`, async () => {
+        expect(button(await listing(query))).toBeNull();
+      });
+    it("is absent when the folder cannot be read", async () => {
+      const closed = { ...reports, currentUserPermissions: { capabilities: [] } };
+      expect(button(await listing({ folderId: "reports" }, closed))).toBeNull();
+    });
+    it("stays while the listing loads again, and leaves when that fails", async () => {
+      const f = await listing({ folderId: "reports" });
+      const answer = deferred<{ data: unknown }>();
+      api.request.mockImplementation(() => answer.promise);
+      const again = f.componentInstance.load();
+      f.detectChanges();
+      expect(button(f)?.disabled).toBe(true);
+      answer.reject(new Error("You do not have read access to the folder"));
+      await again;
+      f.detectChanges();
+      expect(button(f)).toBeNull();
+    });
+  });
   it("identifies the current creator and modifier by ID, not display name", async () => {
     api.profile["@id"] = "https://metadatacenter.org/users/me";
     const f = await render();
@@ -564,7 +619,7 @@ describe("Angular Workspace", () => {
       f.componentInstance.selected.set(selected);
       f.detectChanges();
       const el = host(f);
-      expect(actionLabels(el)).toEqual(["Open location", "Preview Source", "Preview A template"]);
+      expect(actionLabels(el)).toEqual(["Open location", "Permissions", "Preview Source", "Preview A template"]);
       instance(el.querySelector('[aria-label="Preview Source"]'), HTMLButtonElement, "Preview Source button").click();
       expect(f.componentInstance.preview()).toBe(source);
       f.componentInstance.preview.set(null);
@@ -580,13 +635,13 @@ describe("Angular Workspace", () => {
       f.componentInstance.selected.set({ ...child, pathInfo: [folder, child] });
       f.detectChanges();
       const el = host(f);
-      expect(actionLabels(el)).toEqual(["Open location", "Open folder"]);
+      expect(actionLabels(el)).toEqual(["Open location", "Permissions", "Open folder"]);
       expect(folderQuery(el.querySelector('[aria-label="Open location"]'))).toBe("home");
       expect(folderQuery(el.querySelector('[aria-label="Open folder"]'))).toBe("child");
       // Moving within Workspace is not opening a new tab, so it is not drawn as one.
       expect(
         [...el.querySelectorAll(".detail-action svg")].map((svg) => svg.getAttribute("data-cedar-icon")),
-      ).toEqual(["go-to", "go-to"]);
+      ).toEqual(["go-to", "permissions", "go-to"]);
     });
     it("opens the OpenView address in a new tab", async () => {
       const f = await render();
