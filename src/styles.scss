@@ -759,9 +759,11 @@ label {
   .workspace > .information {
     overflow-y: visible;
   }
+  // Stacked, the panels have nothing beside them to be ruled off from.
   .navigation {
     width: 100%;
     min-height: 44px;
+    border-right: 0;
     padding: var(--cedar-space-4);
   }
   .destinations {
@@ -772,6 +774,7 @@ label {
   }
   .information {
     width: 100%;
+    border-left: 0;
     @include spacing.apply(padding-top, control-reserve);
   }
   .paging {
@@ -903,14 +906,30 @@ th:nth-child(2) {
     @include name-gives-way(112px);
   }
   .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table > tbody > tr > td:first-child {
-    // A name that leaves the mark no room keeps the whole width, and the mark goes beneath it.
-    .explorer-title {
-      flex-wrap: wrap;
-    }
     a,
     .explorer-name {
       white-space: normal;
       overflow-wrap: anywhere;
+    }
+    // The mark follows the last word of a name that wraps, as a word would, so a row is as tall as without
+    // it unless that line is full. The space between them is a real one, widened, which a line's end drops,
+    // so it never breaks a word and a mark that starts a line of its own lines up with the name.
+    .explorer-title:has(.explorer-mark) {
+      display: inline-block;
+      white-space: normal;
+      word-spacing: var(--cedar-space-1);
+      > * {
+        word-spacing: normal;
+      }
+      :is(a, .explorer-name) {
+        display: inline;
+        vertical-align: baseline;
+      }
+      .explorer-mark {
+        display: inline-flex;
+        height: 1lh;
+        vertical-align: bottom;
+      }
     }
   }
   .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table > * > tr > :nth-child(3) {

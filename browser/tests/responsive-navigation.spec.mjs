@@ -114,6 +114,18 @@ for (const width of [1440, 768, 375]) for (const view of ['list', 'grid']) {
   });
 }
 
+test('panels are ruled off beside the listing, and not where a phone stacks them', async ({ page, api }) => {
+  await listing(page, 'list');
+  const rules = () => page.evaluate(() => ['.navigation', '.information'].map((panel) => {
+    const { borderLeftWidth, borderRightWidth } = getComputedStyle(document.querySelector(`.workspace > ${panel}`));
+    return `${borderLeftWidth} ${borderRightWidth}`;
+  }));
+  for (const [width, ruled] of [[1280, ['0px 1px', '1px 0px']], [761, ['0px 1px', '1px 0px']], [760, ['0px 0px', '0px 0px']], [375, ['0px 0px', '0px 0px']]]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(rules, `${width}`).toEqual(ruled);
+  }
+});
+
 test('phone explicitly opened information receives focus and closing returns to the selected row', async ({ page, api }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await listing(page, 'list');

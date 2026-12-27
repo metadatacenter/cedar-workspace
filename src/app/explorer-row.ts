@@ -277,7 +277,7 @@ export const emptyRowActions: Action[] = [];
         [cedarTooltip]="rowTitle()"
         >{{rowTitle()}}</span
       >
-      } @if(resource().isShared){
+      } @if(resource().isShared){&ngsp;
       <span class="explorer-mark">
       <button
         class="explorer-shared"

@@ -124,21 +124,25 @@ for (const view of ["grid", "list"]) {
       await page.reload();
       await expect(page.locator(".explorer-shared")).toHaveCount(3);
       const after = await boxes();
-      // A phone's list gives a long name its whole width, and its mark a line beneath.
+      // On a phone's list a name wraps, and its mark takes a line of its own, up to 17 px, only when the name's last is full.
       if (view === "grid" || width > 760) expect(after, `${width}`).toEqual(before);
+      else
+        for (const [row, { height }] of after.entries()) {
+          const taller = height - before[row].height;
+          expect(taller, `row ${row} at ${width}`).toBeGreaterThanOrEqual(-0.5);
+          expect(taller, `row ${row} at ${width}`).toBeLessThanOrEqual(17.5);
+        }
       for (const id of ["bird", "notes", "tide"]) {
         const [cell, name, button] = await rowOf(page, id).evaluate((row) =>
           [row.closest(".explorer-grid") ? row : row.querySelector("td"), row.querySelector("[id^=resource-name-]"), row.querySelector(".explorer-shared")].map((part) =>
             part.getBoundingClientRect().toJSON(),
           ),
         );
-        expect(button.right, `${id} at ${width}`).toBeLessThanOrEqual(cell.right + 0.5);
+        // The button reaches 4 px past its icon, which stays in the name's column.
+        expect(button.right - 4, `${id} at ${width}`).toBeLessThanOrEqual(cell.right + 0.5);
         expect(button.width).toBeGreaterThanOrEqual(24);
         expect(button.height).toBeGreaterThanOrEqual(24);
-        const beside = button.left >= name.right - 0.5;
-        const beneath = button.top >= name.bottom - 4.5;
-        expect(beside || beneath, `the mark covers the name of ${id} at ${width}`).toBe(true);
-        if (view === "grid" || width > 760) expect(beside, `${id} at ${width}`).toBe(true);
+        if (view === "grid" || width > 760) expect(button.left, `${id} at ${width}`).toBeGreaterThanOrEqual(name.right - 0.5);
       }
     }
   });
@@ -360,7 +364,7 @@ for (const view of ["grid", "list"])
     if (comparePixels()) await expect(page).toHaveScreenshot(`shared-with-${view}.png`);
   });
 
-test("on a phone, the pop-up leaves the name in view, and a mark beneath a name lines up with it", async ({ page, api }) => {
+test("on a phone, the pop-up leaves the name in view", async ({ page, api }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await open(page, "list", { items: items.map((each) => ({ ...each, isShared: true })) });
   for (const name of ["Bird Count", "Field Notes", "Soil Sample Form", "Tide Log"]) {
@@ -375,9 +379,44 @@ test("on a phone, the pop-up leaves the name in view, and a mark beneath a name 
     await expect.poll(covers, name).toBe(false);
     await page.keyboard.press("Escape");
   }
-  const [name, icon] = await rowOf(page, "soil").evaluate((row) =>
-    [row.querySelector("[id^=resource-name-]"), row.querySelector(".explorer-shared svg")].map((part) => part.getBoundingClientRect().toJSON()),
-  );
-  expect(icon.top).toBeGreaterThanOrEqual(name.bottom - 0.5);
-  expect(icon.left).toBeCloseTo(name.left, 0);
+});
+
+test("in a phone's list the mark follows the last word, and a row grows only when that line is full", async ({ page, api }) => {
+  // Each name is a letter longer than the one before, so some leave the mark room and some do not.
+  const named = (shared) =>
+    Array.from({ length: 22 }, (_, i) => item(`more-${i}`, i % 2 ? "folder" : "template", `Soil sample ${"observations at site".slice(0, i + 1).trim()}`, shared));
+  const state = await open(page, "list", { items: named(false) });
+  const measure = () =>
+    page.locator(".explorer-item").evaluateAll((rows) =>
+      rows.map((row) => {
+        const text = [...row.querySelector("[id^=resource-name-]").getClientRects()],
+          icon = row.querySelector(".explorer-shared svg")?.getBoundingClientRect(),
+          middle = icon && (icon.top + icon.bottom) / 2,
+          last = text.at(-1);
+        return {
+          height: row.getBoundingClientRect().height,
+          line: last.height,
+          follows: !!icon && middle > last.top && middle < last.bottom && icon.left - last.right >= 6 && icon.left - last.right <= 10,
+          starts: !!icon && middle >= last.bottom && Math.abs(icon.left - text[0].left) <= 1,
+        };
+      }),
+    );
+  for (const width of [430, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    state.items = named(false);
+    await page.reload();
+    await expect(page.locator(".explorer-item")).toHaveCount(22);
+    const before = await measure();
+    state.items = named(true);
+    await page.reload();
+    await expect(page.locator(".explorer-shared")).toHaveCount(22);
+    const after = await measure();
+    for (const [row, at] of after.entries()) {
+      expect(at.follows || at.starts, `the mark of row ${row} at ${width}`).toBe(true);
+      if (at.follows) expect(at.height, `row ${row} at ${width}`).toBeCloseTo(before[row].height, 0);
+      else expect(at.height, `row ${row} at ${width}`).toBeLessThanOrEqual(before[row].height + 17.5);
+    }
+    expect(after.some((at) => at.follows)).toBe(true);
+    expect(after.some((at) => at.starts)).toBe(true);
+  }
 });
