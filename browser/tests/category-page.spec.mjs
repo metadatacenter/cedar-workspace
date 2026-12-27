@@ -447,6 +447,25 @@ test("a name that is emptied says what is missing", async ({ page, api }) => {
   expect(writes(api)).toEqual([]);
 });
 
+test("a category's owner checkbox takes a press anywhere in its cell", async ({ page, api }) => {
+  const [owner, sam] = [{ "@id": "owner", firstName: "Alex", lastName: "Researcher" }, { "@id": "collaborator", firstName: "Sam", lastName: "Curator" }];
+  api.categoryRoles = { biology: { owner, userPermissions: [{ user: sam, role: "manager" }], groupPermissions: [] } };
+  await open(page, "Biology");
+  const row = page.getByRole("table").getByRole("row").filter({ hasText: "Sam Curator" });
+  const question = page.locator("dialog.confirmation-dialog");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await row.scrollIntoViewIfNeeded();
+    const cell = await row.locator(".owner-cell").boundingBox();
+    expect(Math.min(cell.width, cell.height), `the cell at ${width}px`).toBeGreaterThanOrEqual(28);
+    await page.mouse.click(cell.x + 3, cell.y + 3);
+    await expect(question).toContainText("Sam Curator");
+    await question.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(row.getByRole("checkbox")).toBeFocused();
+  }
+  expect(writes(api)).toEqual([]);
+});
+
 test("a manager is asked before giving up their own role", async ({ page, api }) => {
   const [owner, me] = [{ "@id": "collaborator", firstName: "Sam", lastName: "Curator" }, { "@id": "owner", firstName: "Alex", lastName: "Researcher" }];
   api.categoryRoles = { biology: { owner, userPermissions: [{ user: me, role: "manager" }], groupPermissions: [] } };

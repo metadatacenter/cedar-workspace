@@ -482,6 +482,8 @@ test("on a phone, an administrator box takes a press anywhere in the height of i
   expect(Math.abs(box.y + box.height / 2 - (area.y + area.height / 2))).toBeLessThanOrEqual(1);
   await page.mouse.click(area.x + 4, area.y + 4);
   await expect(on.question).toContainText("Make an administrator: Sam Curator?");
+  await on.answer("Cancel");
+  await expect(on.row("Sam Curator").getByRole("checkbox")).toBeFocused();
 });
 
 test("two members with the same name show their email addresses, and nobody else does", async ({ page, api }) => {

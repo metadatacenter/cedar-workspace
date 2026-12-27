@@ -84,13 +84,17 @@ export function focusTakenFrom(
     );
 }
 
+const pressable =
+  'button, summary, a[href], input[type="checkbox"], input[type="radio"], input[type="button"], input[type="submit"], input[type="reset"]';
+
 /**
  * Give a control pressed with a pointer the focus that Chromium and Firefox give it. Safari on
  * macOS leaves focus where it was, or moves it to the page. An action then cannot tell which
  * control started it, and the focus it returns or moves when it ends stays on the page. A press
  * whose mousedown was cancelled, as an option list cancels it to keep focus in its field, takes no
- * focus in any browser and is left alone. Controls inside another component's shadow root are
- * that component's to focus.
+ * focus in any browser and is left alone. A press on the label of a checkbox or radio button counts
+ * as one on the control. Every browser focuses a text field itself. Controls inside another
+ * component's shadow root are that component's to focus.
  */
 export function focusPressedControls(document: Document) {
   let press: MouseEvent | undefined;
@@ -103,15 +107,15 @@ export function focusPressedControls(document: Document) {
       // A click the keyboard or a script made has no pointer press behind it.
       if (!pressed || pressed.defaultPrevented || event.detail === 0) return;
       if (!(event.target instanceof Element)) return;
-      const control = event.target.closest<HTMLElement>(
-        'button, summary, a[href], input[type="checkbox"], input[type="radio"], input[type="button"], input[type="submit"], input[type="reset"]',
-      );
+      const area = event.target.closest<HTMLElement>(`${pressable}, label`);
+      const control = area instanceof HTMLLabelElement ? area.control : area;
       // The press must have begun on the control too, as a drag onto it focuses nothing.
       if (
-        control &&
+        area &&
+        control?.matches(pressable) &&
         !control.matches(":disabled") &&
         pressed.target instanceof Node &&
-        control.contains(pressed.target) &&
+        area.contains(pressed.target) &&
         document.activeElement !== control
       )
         control.focus({ preventScroll: true });

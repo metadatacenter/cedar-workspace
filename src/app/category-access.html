@@ -123,14 +123,15 @@
         ><input spellcheck="false" type="checkbox" disabled tabindex="-1" aria-hidden="true"
       /></span>
       } @else {
-      <input
-        spellcheck="false"
-        type="checkbox"
-        [checked]="false"
-        (click)="$event.preventDefault(); transfer(row.grant)"
-        [disabled]="!canTransfer() || busy() || stale()"
-        [attr.aria-label]="row.ownerAria"
-      />
+      <label class="owner-press"
+        ><input
+          spellcheck="false"
+          type="checkbox"
+          [checked]="false"
+          (click)="$event.preventDefault(); transfer(row.grant)"
+          [disabled]="!canTransfer() || busy() || stale()"
+          [attr.aria-label]="row.ownerAria"
+      /></label>
       }
     </span>
     <span class="action-cell" role="cell">

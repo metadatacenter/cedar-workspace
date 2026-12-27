@@ -96,6 +96,23 @@
     align-items: center;
     justify-content: center;
   }
+  // An owner checkbox is small, so its whole cell takes the press. The label adds nothing to the
+  // layout, and the checkbox stays on top of the area it spreads over the cell.
+  .owner-cell:has(.owner-press) {
+    position: relative;
+    align-self: stretch;
+  }
+  .owner-press {
+    display: contents;
+  }
+  .owner-press::before {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+  .owner-press input {
+    position: relative;
+  }
   .owner-cell input {
     width: 13px;
     height: auto;

@@ -184,6 +184,40 @@ for (const failure of [403, 409, 412, 428, 503, "invalid", "no-revision"]) {
   });
 }
 
+for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 950 }])
+  test(`an owner checkbox takes a press anywhere in its cell at ${size.width} wide`, async ({ page, api }) => {
+    await page.setViewportSize(size);
+    await page.route("**/templates/template/permissions", route => route.fulfill({
+      json: { owner, userPermissions: [{ user, role: "viewer" }], groupPermissions: [{ group, role: "viewer" }] }, headers: { ETag: '"acl"' },
+    }));
+    await dashboard(page);
+    await action(page, "Permissions");
+    const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
+    const row = dialog.getByRole("row").filter({ hasText: "Sam Curator" });
+    const box = row.getByRole("checkbox");
+    await expect(box).toBeEnabled();
+    await row.scrollIntoViewIfNeeded();
+    const cell = await row.locator(".owner-cell").boundingBox(), drawn = await box.boundingBox();
+    expect(Math.min(cell.width, cell.height)).toBeGreaterThanOrEqual(28);
+    // The checkbox itself stays small, in the middle of the cell's height. WebKit draws it 12px high.
+    expect(drawn.width).toBe(13);
+    expect(drawn.height).toBeLessThanOrEqual(13);
+    expect(Math.abs(drawn.y + drawn.height / 2 - (cell.y + cell.height / 2))).toBeLessThanOrEqual(1);
+    const question = page.locator("dialog.confirmation-dialog");
+    for (const [x, y] of [[3, 3], [cell.width - 3, cell.height - 3]]) {
+      await page.mouse.click(cell.x + x, cell.y + y);
+      await expect(question).toContainText("Sam Curator");
+      await question.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await expect(box).toBeFocused();
+      await expect(box).not.toBeChecked();
+    }
+    // Pressing beside a checkbox that refuses still does nothing.
+    const team = await dialog.getByRole("row").filter({ hasText: "Research team" }).locator(".owner-cell").boundingBox();
+    await page.mouse.click(team.x + 3, team.y + 3);
+    await expect(question).toHaveCount(0);
+  });
+
 test("an unchanged ACL acknowledgement blocks repeat writes until reload", async ({ page, api }) => {
   let writes = 0;
   await page.route("**/templates/template/permissions", route => {
