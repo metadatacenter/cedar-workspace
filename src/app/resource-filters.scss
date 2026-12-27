@@ -1,3 +1,4 @@
+@use "@org.metadatacenter/cedar-design-tokens/spacing";
 @use "@org.metadatacenter/cedar-design-tokens/controls";
 @use "@org.metadatacenter/cedar-design-tokens/patterns";
 @use "../overlay-spacing";
@@ -159,7 +160,11 @@ footer span {
   appearance: none;
   border: 0;
   border-radius: 0;
-  padding-inline: var(--explorer-filter-inset, var(--cedar-space-3));
+  // Reserve the chevron on the native select. The compact toolbar sets its own inset.
+  @include spacing.apply(padding-inline, select-clearance);
+  @media (min-width: 550px) and (max-width: 840px) {
+    padding-inline: var(--explorer-filter-inset, var(--cedar-space-3));
+  }
   &:focus-visible {
     outline: none;
   }
