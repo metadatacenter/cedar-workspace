@@ -13,6 +13,7 @@ export class TooltipController {
   readonly suppressed = this.suspended.asReadonly();
   private pointer = false;
   private tabbed = false;
+  private acted = false;
 
   private nextId = 0;
   private showTimer?: ReturnType<typeof setTimeout>;
@@ -36,6 +37,7 @@ export class TooltipController {
     const onKeyDown = (event: KeyboardEvent) => {
       this.pointer = false;
       this.tabbed = event.key === "Tab";
+      this.acted = ["Enter", " ", "Escape"].includes(event.key);
     };
     const onPointerOver = (event: PointerEvent) => {
       if (event.pointerType === "touch" || this.suspended()) return;
@@ -84,7 +86,9 @@ export class TooltipController {
       }
     };
     const onFocusIn = (event: FocusEvent) => {
-      if (!this.keyboardLast() || this.suspended()) return;
+      // Enter, Space and Escape act on a control rather than move to one. Focus that moves after them was
+      // moved by the page, as when a dialog closes, and help there would cover what the person does next.
+      if (!this.keyboardLast() || this.acted || this.suspended()) return;
       const focused = this.document.activeElement;
       if (!(focused instanceof Element)) return;
       const host = focused.closest<HTMLElement>("[data-cedar-help]");
