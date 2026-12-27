@@ -1,4 +1,3 @@
-@use "@org.metadatacenter/cedar-design-tokens/spacing";
 @use "@org.metadatacenter/cedar-design-tokens/controls";
 @use "@org.metadatacenter/cedar-design-tokens/patterns";
 @use "../overlay-spacing";
@@ -139,14 +138,16 @@ footer span {
     @include controls.focus-ring;
   }
 }
+// The version is a native select, laid over a hidden copy of its text and the chevron that size it.
 .version-choice {
   position: relative;
   display: inline-flex;
   align-items: center;
+  gap: var(--explorer-filter-inset, var(--cedar-space-3));
+  padding-inline: var(--explorer-filter-inset, var(--cedar-space-3));
 }
 .version-choice cedar-icon {
-  position: absolute;
-  right: var(--cedar-space-3);
+  position: relative;
   pointer-events: none;
 }
 .version-filter select {
@@ -158,7 +159,7 @@ footer span {
   appearance: none;
   border: 0;
   border-radius: 0;
-  @include spacing.apply(padding-inline, select-clearance);
+  padding-inline: var(--explorer-filter-inset, var(--cedar-space-3));
   &:focus-visible {
     outline: none;
   }
@@ -166,6 +167,5 @@ footer span {
 .version-choice-label {
   visibility: hidden;
   white-space: nowrap;
-  @include spacing.apply(padding-inline, select-clearance);
   min-height: var(--cedar-control-height-default);
 }

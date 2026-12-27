@@ -206,9 +206,9 @@ test('a short folder name leaves no gap before the next separator on a phone', a
 });
 
 // The panels stack below 761 px, so the listing is narrowest at 761 px and again on a small window.
-for (const width of [550, 560, 562, 600, 760, 761, 762, 800]) test(`the list view's toolbar stays on one row at ${width}`, async ({ page, api }) => {
+for (const view of ['list', 'grid']) for (const width of [550, 562, 578, 600, 760, 761, 778, 840, 841]) test(`the ${view} view's toolbar stays on one row at ${width}`, async ({ page, api }) => {
   await page.setViewportSize({ width, height: 800 });
-  await listing(page, 'list');
+  await listing(page, view);
   const information = page.locator('[aria-controls="workspace-information"]');
   if (await information.getAttribute('aria-expanded') === 'true') await information.click();
   await expect(information).toHaveAttribute('aria-expanded', 'false');

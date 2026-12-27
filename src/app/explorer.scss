@@ -39,6 +39,13 @@
     column-gap: var(--explorer-toolbar-gap);
   }
 }
+// Near the two widths where the listing is narrowest, each filter also draws in around its text, which
+// makes room for the grid view's extra control, the sort menu.
+@media (min-width: 550px) and (max-width: 840px) {
+  .explorer-toolbar {
+    --explorer-filter-inset: var(--cedar-space-2);
+  }
+}
 .explorer-view-controls {
   display: flex;
   flex-shrink: 0;

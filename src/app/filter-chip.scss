@@ -4,6 +4,8 @@
 }
 button {
   @include controls.filter-chip-segment;
+  gap: var(--explorer-filter-inset, var(--cedar-space-3));
+  padding-inline: var(--explorer-filter-inset, var(--cedar-space-3));
 }
 .active {
   @include controls.filter-chip-active;
