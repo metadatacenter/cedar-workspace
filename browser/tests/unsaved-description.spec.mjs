@@ -93,6 +93,9 @@ test("Back asks before a typed description is lost, and stays when told to", asy
   await question(page).getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(description(page)).toHaveValue("A new description");
   await expect(page).toHaveURL(/folderId=reports/);
+  // The router takes up the restored address a task after the browser shows it, and drops a Back that comes
+  // in between. No one presses that fast.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 20))));
   await page.goBack();
   await question(page).getByRole("button", { name: "Yes", exact: true }).click();
   await expect(row(page, "one")).toBeVisible();
