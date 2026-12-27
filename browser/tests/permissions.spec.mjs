@@ -204,8 +204,9 @@ for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 950 }])
     expect(drawn.height).toBeLessThanOrEqual(13);
     expect(Math.abs(drawn.y + drawn.height / 2 - (cell.y + cell.height / 2))).toBeLessThanOrEqual(1);
     const question = page.locator("dialog.confirmation-dialog");
-    for (const [x, y] of [[3, 3], [cell.width - 3, cell.height - 3]]) {
-      await page.mouse.click(cell.x + x, cell.y + y);
+    // On a phone the cell runs on under the remove button, which takes its own presses.
+    for (const [x, y] of [[cell.x + 3, cell.y + 3], [drawn.x + drawn.width + 4, cell.y + cell.height - 3]]) {
+      await page.mouse.click(x, y);
       await expect(question).toContainText("Sam Curator");
       await question.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(question).toHaveCount(0);
@@ -217,6 +218,38 @@ for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 950 }])
     await page.mouse.click(team.x + 3, team.y + 3);
     await expect(question).toHaveCount(0);
   });
+
+for (const language of ["en-US", "hu-HU"])
+  for (const width of [320, 390, 560])
+    test(`on a phone, owner checkboxes and remove buttons line up at ${width} wide (${language})`, async ({ page, api }) => {
+      await page.addInitScript((language) => Object.defineProperty(navigator, "languages", { get: () => [language] }), language);
+      await page.setViewportSize({ width, height: 950 });
+      const long = { "@id": "long", firstName: "Maximiliana-Alexandrina", lastName: "Featherstonehaugh-Cholmondeley" };
+      await page.route("**/templates/template/permissions", route => route.fulfill({
+        json: { owner, userPermissions: [{ user, role: "viewer" }, { user: long, role: "editor" }], groupPermissions: [{ group, role: "manager" }] }, headers: { ETag: '"acl"' },
+      }));
+      await page.goto("/dashboard");
+      await page.locator(".resource-actions button, [aria-label^='Actions for Study'], [aria-label='Műveletek: Study metadata']").first().click();
+      await page.locator(".resource-menu").getByRole("button", { name: /^(Permissions|Jogosultságok)$/ }).click();
+      const rows = page.locator("cedar-permissions-dialog .access-row:not(.access-header)");
+      await expect(rows).toHaveCount(4);
+      const places = await rows.evaluateAll((rows) => rows.map((row) => {
+        const box = (selector) => row.querySelector(selector).getBoundingClientRect();
+        const [name, type, owner, bin] = [".principal-name", ".type-cell", ".owner-cell input", ".action-cell button"].map(box);
+        return { owner: owner.x, bin: bin.x, end: row.getBoundingClientRect().right - bin.right, gap: bin.x - owner.right, clear: name.right <= type.left, wide: row.scrollWidth - row.clientWidth };
+      }));
+      for (const place of places) {
+        expect(Math.abs(place.owner - places[0].owner)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(place.bin - places[0].bin)).toBeLessThanOrEqual(0.5);
+        expect(place).toMatchObject({ clear: true, wide: 0 });
+        expect(place.gap).toBeGreaterThanOrEqual(7);
+        expect(place.end).toBeLessThanOrEqual(13);
+      }
+      // The remove button takes its own press, and so does the space between it and the checkbox.
+      const question = page.locator("dialog.confirmation-dialog");
+      await rows.nth(1).locator(".action-cell button").click();
+      await expect(question).toContainText(/Remove|eltávolít/i);
+    });
 
 /** The dialog's controls in sight that its notice covers, and whether the whole notice is in the window. */
 const underNotice = (page) => page.locator("cedar-permissions-dialog .toast").evaluate((toast) => {
