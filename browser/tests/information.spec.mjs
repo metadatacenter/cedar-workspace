@@ -77,7 +77,7 @@ for (const readonly of [false, true]) {
     await info
       .getByRole("button", { name: "Copy location", exact: true })
       .click();
-    await expect.poll(() => page.evaluate(() => window.copiedId)).toBe("home");
+    await expect.poll(() => page.evaluate(() => window.copiedId)).toBe("Home");
     await info
       .getByRole("button", { name: "Copy template identifier", exact: true })
       .click();
@@ -576,4 +576,18 @@ test("an unsaved description survives a look at the Version tab", async ({page, 
   await info.getByRole('button', {name: 'Save', exact: true}).click();
   await expect.poll(() => api.requests.find(r => r.method === 'PATCH' && r.path.endsWith('/templates/template'))?.body)
     .toEqual({'schema:description': 'Unsaved description'});
+});
+
+test("Copy location copies the path the panel shows, and says so", async ({ page, api }) => {
+  const names = ["/", "Users", "Study & Pilot"];
+  await page.route("**/templates/template/report", (route) =>
+    route.fulfill({ json: { ...resource, pathInfo: [...names.map((name, i) => ({ "@id": `folder-${i}`, "schema:name": name })), resource] } }));
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (value) => { window.copied = value; } } }));
+  await dashboard(page);
+  await page.locator("tbody tr").first().press("Enter");
+  const info = page.getByRole("complementary", { name: "Resource information" });
+  await expect(info.locator(".location-label + dd > span")).toHaveText("All/Users/Study & Pilot");
+  await info.getByRole("button", { name: "Copy location", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.copied)).toBe("All/Users/Study & Pilot");
+  await expect(page.locator(".toast")).toHaveText("Location copied.");
 });

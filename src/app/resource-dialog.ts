@@ -106,6 +106,8 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   @Input({ required: true }) folder = "";
   /** The folder that holds the items, when the host shows its contents. */
   @Input() holder?: string;
+  /** What the page calls the folder a new folder goes into, when the listing does not show that folder. */
+  @Input() place = "";
   @Output() closed = new EventEmitter<void>();
   @Output() saved = new EventEmitter<ActionOutcome>();
   @Output() chosen = new EventEmitter<Resource>();
@@ -166,6 +168,8 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   targetOffset = 0;
   targetTotal = 0;
   folderSort: FolderSort = "name";
+  /** The name the dialog last suggested for a copy, and the destination it was made for. */
+  private suggested = { name: "", folder: "" };
   private initialValues: string | null = null;
   /** The name and description the item had when the dialog last read it. */
   private stored: { name: string; description: string } | null = null;
@@ -326,10 +330,8 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       const r = this.resource;
       this.target = this.folder;
       if (r) {
-        this.name =
-          this.action === "copy"
-            ? this.i18n.t("ResourceDialog.CopyName", { name: this.title(r) })
-            : this.title(r);
+        this.name = this.action === "copy" ? this.copyName(r, new Set()) : this.title(r);
+        this.suggested = { name: this.name, folder: "" };
         this.description = r["schema:description"] || "";
         const current = parseVersion(r["pav:version"]);
         // A draft starts at the next patch, the first version it may take.
@@ -397,11 +399,15 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           () => {
             if (!this.alive) return;
             const dialog = this.dialog.nativeElement;
-            (
+            const first =
               dialog.querySelector<HTMLElement>("[autofocus]:not(:disabled)") ||
               dialog.querySelector<HTMLElement>("button:not(:disabled)") ||
-              dialog
-            ).focus();
+              dialog;
+            first.focus();
+            // Typing replaces the old name. The form writes the name to its field a moment after it
+            // renders, which would drop a selection made here.
+            if (this.action === "rename" && !recovering && first instanceof HTMLInputElement)
+              queueMicrotask(() => first.select());
           },
           { injector: this.injector },
         );
@@ -432,6 +438,41 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     if (this.reloadRequired()) return Promise.resolve();
     return this.list(id, offset, sort, true);
   }
+  /** The first name for a copy that no item in the destination has: "(copy)", then "(copy 2)" and so on. */
+  private copyName(r: Resource, taken: ReadonlySet<string>): string {
+    const name = this.title(r);
+    let suggestion = this.i18n.t("ResourceDialog.CopyName", { name });
+    for (let number = 2; taken.has(suggestion); number++)
+      suggestion = this.i18n.t("ResourceDialog.CopyNameNumbered", { name, number });
+    return suggestion;
+  }
+  /**
+   * The names of the 500 items made last in a folder, where earlier copies are found however many the
+   * folder holds. The names only improve a suggestion, so a folder whose items cannot be read gives none.
+   */
+  private async namesIn(id: string, signal: AbortSignal): Promise<Set<string>> {
+    try {
+      const { data } = await this.api.request<Listing>(
+        "/folders/" + encodeURIComponent(resourcePathId(id)) + "/contents?sort=-createdOnTS&limit=500&offset=0",
+        "GET",
+        undefined,
+        undefined,
+        signal,
+      );
+      return new Set(validListing(data) ? data.resources.map((r) => this.title(r)) : []);
+    } catch {
+      return new Set();
+    }
+  }
+  /** Suggest a name that is free in the destination, unless the person has typed one. */
+  private suggestName(folder: string, taken: ReadonlySet<string>) {
+    if (!this.resource) return;
+    const untouched = this.name === this.suggested.name;
+    this.suggested = { name: this.copyName(this.resource, taken), folder };
+    if (!untouched) return;
+    this.name = this.suggested.name;
+    if (this.initialValues !== null) this.initialValues = this.values();
+  }
   private async list(id: string, offset: number, sort: FolderSort, adopt: boolean) {
     if (!this.alive || this.state.report.some(op => op.scope === "write" && op.status === "pending")) return;
     const operation = this.state.begin("browse");
@@ -439,7 +480,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     this.error.set("");
     this.busy.set(true);
     try {
-      const [reply, targetReply] = await Promise.all([
+      const [reply, targetReply, taken] = await Promise.all([
         this.api.request<Listing>(
           "/folders/" +
             encodeURIComponent(resourcePathId(id)) +
@@ -459,6 +500,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           undefined,
           operation.signal,
         ),
+        this.action === "copy" && this.suggested.folder !== id ? this.namesIn(id, operation.signal) : null,
       ]);
       if (!operation.current()) return;
       if (!validListing(reply.data))
@@ -471,6 +513,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       this.folders.set(reply.data.resources);
       this.path.set(reply.data.pathInfo || []);
       this.targetResource = targetResource;
+      if (taken) this.suggestName(id, taken);
       this.error.set("");
       // Choosing the destination of an unfinished action picks that action up again.
       if (adopt) this.adoptRetained();

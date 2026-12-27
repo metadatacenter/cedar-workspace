@@ -98,6 +98,85 @@ test("Move and Copy name the item and the folder it went to", async ({ page, api
   await expect(notice(page)).toHaveText("Created “Two (copy)” in Archive.");
 });
 
+test("a second copy gets a name of its own, in whichever folder it goes to", async ({ page, api }) => {
+  const server = await statefulWorkspace(page, [...items, { id: "old", name: "Two (copy)", folder: "archive" }, { id: "older", name: "Two (copy 2)", folder: "archive" }]);
+  await open(page);
+  const copyName = dialog(page).getByLabel("Name of copy", { exact: true });
+  for (const made of ["Two (copy)", "Two (copy 2)", "Two (copy 3)"]) {
+    await choose(page, "Two", "Copy");
+    await expect(copyName).toHaveValue(made);
+    await button(page, "Copy").click();
+    await expect(notice(page)).toHaveText(`Created “${made}” in Home.`);
+  }
+  // The suggestion follows the destination while nobody has typed a name, and closing asks nothing.
+  await choose(page, "Two", "Copy");
+  await expect(copyName).toHaveValue("Two (copy 4)");
+  await button(page, "Reports").click();
+  await expect(copyName).toHaveValue("Two (copy)");
+  await dialog(page).locator(".breadcrumbs").getByRole("button").first().click();
+  await expect(copyName).toHaveValue("Two (copy 4)");
+  await button(page, "Archive").click();
+  await expect(copyName).toHaveValue("Two (copy 3)");
+  await button(page, "Cancel").click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(question(page)).toHaveCount(0);
+  await choose(page, "Two", "Copy");
+  await copyName.fill("Two for Archive");
+  await button(page, "Archive").click();
+  await expect(dialog(page).locator(".breadcrumbs").getByRole("button", { name: "Archive", exact: true })).toBeVisible();
+  await expect(copyName).toHaveValue("Two for Archive");
+  // A folder whose items cannot be read still takes a copy, under the plain suggestion.
+  await button(page, "Cancel").click();
+  await question(page).getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await page.route("**/contents?sort=-createdOnTS&**", (route) => route.fulfill({ status: 500, json: {} }));
+  await choose(page, "Two", "Copy");
+  await expect(copyName).toHaveValue("Two (copy)");
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
+  await expect(button(page, "Copy")).toBeEnabled();
+  expect(server.writes()).toHaveLength(3);
+});
+
+test("Rename opens with the name selected, so typing replaces it", async ({ page, api }) => {
+  await statefulWorkspace(page, items);
+  await open(page);
+  await choose(page, "One", "Rename");
+  await expect(name(page)).toBeFocused();
+  const chosen = () => name(page).evaluate((field) => field.value.slice(field.selectionStart, field.selectionEnd));
+  await expect.poll(chosen).toBe("One");
+  await page.keyboard.type("First");
+  await expect(name(page)).toHaveValue("First");
+  await button(page, "Rename").click();
+  await expect(row(page, "First")).toHaveAttribute("aria-selected", "true");
+});
+
+test("New folder says where the folder will go when the page shows no folder, and only then", async ({ page, api }) => {
+  await statefulWorkspace(page, items);
+  const place = dialog(page).getByText("The folder will be created in Home.", { exact: true });
+  await open(page);
+  await newFolder(page);
+  await expect(name(page)).toBeFocused();
+  await expect(place).toHaveCount(0);
+  await expect(name(page)).not.toHaveAttribute("aria-describedby");
+  await button(page, "Cancel").click();
+  await open(page, "folderId=reports&view=list");
+  await newFolder(page);
+  await expect(name(page)).toBeFocused();
+  await expect(place).toHaveCount(0);
+  await button(page, "Cancel").click();
+  for (const query of ["search=One&view=list", "search=One&from=reports&view=list", "sharing=shared-with-me&view=list"]) {
+    await open(page, query);
+    await newFolder(page);
+    await expect(place).toBeVisible();
+    await expect(name(page)).toHaveAccessibleDescription("The folder will be created in Home.");
+    await button(page, "Cancel").click();
+  }
+  await newFolder(page);
+  await name(page).fill("From a list");
+  await button(page, "Create").click();
+  await expect(notice(page)).toHaveText("Created “From a list” in Home.");
+});
+
 test("Move into a folder that has the name says so and lets another be chosen", async ({ page, api }) => {
   await statefulWorkspace(page, [...items, { id: "other", type: "folder", name: "Reports", folder: "archive" }]);
   await open(page);

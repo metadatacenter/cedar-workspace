@@ -939,6 +939,15 @@ export class Workspace {
     return this.host.nativeElement.querySelector<HTMLElement>(".refresh-listing");
   }
   /**
+   * The translation key of a search's heading, which sets the query in quotation marks. A query that
+   * begins or ends with one is shown as typed, since marks around it would stand doubled.
+   */
+  get searchHeading(): string {
+    return /^["“”„]|["“”„]$/.test(this.params.get("search") ?? "")
+      ? "Dashboard.QuotedSearchResults"
+      : "Dashboard.SearchResults";
+  }
+  /**
    * The name the page title gives this listing, which is what the breadcrumb shows: the search,
    * the shared or community view, or the folder it marks as current. The home folder is Home, as
    * the navigation calls it. Another folder's name arrives with its listing, and until then the
@@ -947,7 +956,7 @@ export class Workspace {
   private pageName(): string | null {
     const t = this.i18n.t.bind(this.i18n);
     if (this.params.has("search"))
-      return t("Dashboard.SearchResults", { query: this.params.get("search") });
+      return t(this.searchHeading, { query: this.params.get("search") });
     if (this.params.has("sharing"))
       return t(this.params.get("sharing") === "shared-with-me" ? "Dashboard.SharedWithMe" : "Dashboard.SharedWithEveryone");
     if (this.params.has("viewMode")) return t("Dashboard.CommunityFolders");
@@ -1660,6 +1669,11 @@ export class Workspace {
   copyLink(value: string) {
     return this.copy(value, "Common.LinkCopied");
   }
+  /** Copy the path of the folder that holds an item, as the Info panel shows it. */
+  copyLocation(r: Resource) {
+    const names = this.location(r).map((p) => (this.title(p) === "/" ? this.i18n.t("Common.All") : this.title(p)));
+    return this.copy(names.join("/"), "Common.LocationCopied");
+  }
   private async copy(value: string, notice: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -2109,7 +2123,7 @@ export class Workspace {
     void this.load();
   }
   /** What the page calls a folder: Home, All for the one that holds every other, or its name. */
-  private folderName(folder: Resource): string {
+  folderName(folder: Resource): string {
     if (folder["@id"] === this.api.profile.homeFolderId) return this.i18n.t("Common.Home");
     const name = this.title(folder);
     return name === "/" ? this.i18n.t("Common.All") : name;

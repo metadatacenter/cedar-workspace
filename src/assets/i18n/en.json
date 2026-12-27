@@ -36,6 +36,7 @@
     "AllVersions": "All versions",
     "IdCopied": "ID copied.",
     "LinkCopied": "Link copied.",
+    "LocationCopied": "Location copied.",
     "Unknown": "unknown"
   },
   "ResourceTypes": {
@@ -252,6 +253,7 @@
     "CommunityFolders": "Community Folders",
     "Breadcrumb": "Folder breadcrumb",
     "SearchResults": "Search results for “{{query}}”",
+    "QuotedSearchResults": "Search results for {{query}}",
     "SearchAnswers": "Find value constraints and fields that list this as an answer",
     "FolderPermissions": "Folder permissions",
     "Refresh": "Refresh workspace",
@@ -391,6 +393,8 @@
     "Close": "Close dialog",
     "NameOfCopy": "Name of copy",
     "CopyName": "{{name}} (copy)",
+    "CopyNameNumbered": "{{name}} (copy {{number}})",
+    "NewFolderPlace": "The folder will be created in {{folder}}.",
     "DestinationFolder": "Destination folder",
     "Destination": "Destination",
     "NoSubfolders": "No subfolders",

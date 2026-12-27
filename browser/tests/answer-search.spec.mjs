@@ -22,7 +22,7 @@ test("search results lead to the value constraints and fields that list the text
   const asked = new URL((await request).url()).searchParams;
   expect(asked.get("q")).toBe('[pv]"Former Smoker"');
   expect(asked.get("offset")).toBe("0");
-  await expect(page.getByText("Search results for “[pv]\"Former Smoker\"”")).toBeVisible();
+  await expect(page.getByText("Search results for [pv]\"Former Smoker\"")).toBeVisible();
   await listed(page);
   await expect(page.getByRole("textbox", { name: "Search workspace" })).toHaveValue('[pv]"Former Smoker"');
   // The sort, the date filter and the view go along. The page and the filter on type do not.

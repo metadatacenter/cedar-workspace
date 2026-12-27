@@ -53,12 +53,13 @@
     @if(!inspectionRequired() || settles) {<button type="button" (click)="inspectionRequired() ? settle() : load()" [disabled]="busy()">{{'Common.Retry' | translate}}</button>}
     }
     <fieldset class="dialog-stack" [disabled]="busy()">
+      @if(place){<p id="new-folder-place">{{'ResourceDialog.NewFolderPlace' | translate: {folder: place} }}</p>}
       @if(['new-folder','rename','copy'].includes(action)){<label
         ><span class="field-label">{{(action === 'copy' ? 'ResourceDialog.NameOfCopy' : 'Common.Name') | translate}}</span><input
           spellcheck="false"
           autocomplete="off"
           [attr.aria-invalid]="submitted && nameError ? true : null"
-          [attr.aria-describedby]="submitted && nameError ? 'name-error' : null"
+          [attr.aria-describedby]="submitted && nameError ? 'name-error' : place ? 'new-folder-place' : null"
           name="name"
           [(ngModel)]="name"
           required

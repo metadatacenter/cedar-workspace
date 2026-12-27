@@ -154,7 +154,7 @@
         class="breadcrumbs"
       >
         @if(params.has('search')){<span
-          >{{'Dashboard.SearchResults' | translate: {query:
+          >{{searchHeading | translate: {query:
           params.get('search')} }}</span
         >} @else if(params.has('sharing')){<span
           >{{(params.get('sharing')==='shared-with-me'?'Dashboard.SharedWithMe':'Dashboard.SharedWithEveryone')
@@ -468,7 +468,7 @@
         }
         <cedar-copy-button
           [label]="'Dashboard.CopyLocation' | translate"
-          (copied)="copyId(folder['@id'])"
+          (copied)="copyLocation(r)"
         />
         }
       </dd>
@@ -931,6 +931,7 @@ d.resource) {
   [resources]="d.resources ?? []"
   [folder]="d.folder"
   [holder]="folderListing ? d.folder : undefined"
+  [place]="d.into && !folderListing ? folderName(d.into) : ''"
   (closed)="dialog.set(null)"
   (saved)="saved($event)"
   (chosen)="moveChosen($event)"
