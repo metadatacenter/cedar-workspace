@@ -1630,6 +1630,8 @@ export class Workspace {
           (Array.isArray(rules["classes"]) ? rules["classes"].length : 0) +
           (Array.isArray(rules["valueSets"]) ? rules["valueSets"].length : 0);
       if (count > 0) parts.push(this.i18n.counted("Dashboard.ControlledTermSources", count));
+      const excludeCount = Array.isArray(rules["exclude"]) ? rules["exclude"].length : 0;
+      if (excludeCount > 0) parts.push(this.i18n.counted("Dashboard.ControlledTermExclusions", excludeCount));
     } else if (rawDatatype === "xsd:string") {
       if (rules["minLength"] != null || rules["maxLength"] != null) {
         parts.push(`${rules["minLength"] ?? 0}–${rules["maxLength"] ?? "∞"}`);
@@ -2173,7 +2175,9 @@ export class Workspace {
       { "new-folder": "Explorer.CreatedIn", copy: "Explorer.CreatedIn", draft: "Explorer.DraftedIn", move: "Explorer.MovedTo" } as Record<string, string>
     )[dialog.action];
     this.notify(
-      notice && folder && outcome?.name ? this.placed(notice, outcome.name, folder) : this.i18n.t("Common.Saved"),
+      notice && folder && outcome?.name
+        ? this.placed(notice, outcome.name, folder)
+        : this.i18n.t(dialog.action === "publish" ? "Common.Published" : "Common.Saved"),
     );
     const here = !!folder && this.folderListing && folder["@id"] === this.folder;
     if (dialog.action === "new-folder" && !here && outcome?.id) {

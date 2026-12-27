@@ -695,4 +695,78 @@ describe("Value constraint Workspace display support", () => {
       expect.objectContaining({ acronym: "DOID", uri: "https://data.bioontology.org/ontologies/DOID" }),
     ]);
   });
+
+  it("preserves exclusions, intersections, includeInactive and branch operators in previewValueConstraint", () => {
+    const reader = CedarReaders.json().getStrict().getTemplateFieldReader();
+    const composed = previewValueConstraint({
+      "@id": "https://repo.example/value-constraints/11111111-1111-4111-8111-111111111111",
+      "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+      "schema:name": "Mammals except 101 Mouse",
+      "schema:description": "",
+      "pav:version": "0.0.1",
+      _valueConstraints: {
+        datatype: "iri",
+        includeInactive: true,
+        values: [
+          {
+            type: "branch",
+            sourceAcronym: "NCIT",
+            sourceName: "NCIT",
+            sourceSystem: "bioportal",
+            termBaseIri: "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C14234",
+            termBaseLabel: "Mammalia",
+            termMaxDepth: 0,
+            operator: "descendant-of",
+          },
+        ],
+        exclude: [
+          {
+            type: "class",
+            sourceAcronym: "NCIT",
+            sourceSystem: "bioportal",
+            termIri: "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C14567",
+            termLabel: "101 Mouse",
+            termType: "class",
+          },
+        ],
+      },
+    } as never);
+    expect(composed["schema:schemaVersion"]).toBe("1.7.0");
+    expect(composed["_valueConstraintRef"]).toEqual({
+      id: "https://repo.example/value-constraints/11111111-1111-4111-8111-111111111111",
+      version: "0.0.1",
+    });
+    const parsedComposed = reader.readFromObject(composed as never);
+    expect(parsedComposed.field.schema_name).toBe("Mammals except 101 Mouse");
+    const vcNode = composed["_valueConstraints"] as Record<string, unknown>;
+    expect(vcNode["includeInactive"]).toBe(true);
+    expect(Array.isArray(vcNode["exclude"]) && vcNode["exclude"].length).toBe(1);
+
+    const flat = previewValueConstraint({
+      "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+      "schema:name": "Leaf mammals",
+      "schema:description": "",
+      _valueConstraints: {
+        datatype: "iri",
+        includeInactive: true,
+        values: [
+          {
+            type: "branch",
+            sourceAcronym: "NCIT",
+            sourceName: "NCIT",
+            termBaseIri: "http://ncicb.nci.nih.gov/xml/owl/EVS/Thesaurus.owl#C14234",
+            termBaseLabel: "Mammalia",
+            termMaxDepth: 0,
+            operator: "descendant-leaf",
+          },
+        ],
+      },
+    } as never);
+    const parsedFlat = reader.readFromObject(flat as never);
+    expect(parsedFlat.field.schema_name).toBe("Leaf mammals");
+    expect((flat["_valueConstraints"] as Record<string, unknown>)["includeInactive"]).toBe(true);
+    expect(
+      ((flat["_valueConstraints"] as Record<string, unknown>)["branches"] as Record<string, unknown>[])[0]?.["operator"],
+    ).toBe("descendant-leaf");
+  });
 });

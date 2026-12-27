@@ -105,6 +105,20 @@ function copyCodedSourceMeta(
     target["links"] = entry["links"];
 }
 
+function isComposedCodedRules(rules: Record<string, unknown>): boolean {
+  const exclude = Array.isArray(rules["exclude"]) ? rules["exclude"] : [];
+  if (exclude.length > 0) return true;
+  const values = Array.isArray(rules["values"]) ? rules["values"] : [];
+  return values.some(
+    (entry) =>
+      entry &&
+      typeof entry === "object" &&
+      !Array.isArray(entry) &&
+      ((entry as Record<string, unknown>)["type"] === "intersection" ||
+        (entry as Record<string, unknown>)["type"] === "reference"),
+  );
+}
+
 /** Render a standalone Value Constraint as a transient TemplateField for `<cedar-embeddable-field>`. */
 export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
   const rules = artifact["_valueConstraints"];
@@ -146,10 +160,39 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
   };
 
   if (datatype === "iri") {
+    const values = Array.isArray(r["values"]) ? r["values"] : [];
+    const exclude = Array.isArray(r["exclude"]) ? r["exclude"] : [];
+    if (isComposedCodedRules(r)) {
+      const refId =
+        typeof artifact["@id"] === "string" && artifact["@id"]
+          ? artifact["@id"]
+          : "urn:cedar:workspace:value-constraint-preview:ref";
+      const refVersion =
+        typeof artifact["pav:version"] === "string" && artifact["pav:version"]
+          ? artifact["pav:version"]
+          : "0.0.1";
+      const vc: Record<string, unknown> = {
+        requiredValue: false,
+        ontologies: [],
+        valueSets: [],
+        classes: [],
+        branches: [],
+        values,
+      };
+      if (exclude.length > 0) vc["exclude"] = exclude;
+      if (r["includeInactive"] === true) vc["includeInactive"] = true;
+      return {
+        ...base,
+        "schema:schemaVersion": "1.7.0",
+        _ui: { inputType: "textfield" },
+        _valueConstraintRef: { id: refId, version: refVersion },
+        _valueConstraints: vc,
+        properties: PROPERTIES_IRI,
+      } as CeeJsonObject;
+    }
     const ontologies: Record<string, unknown>[] = [];
     const branches: Record<string, unknown>[] = [];
     const classes: Record<string, unknown>[] = [];
-    const values = Array.isArray(r["values"]) ? r["values"] : [];
     for (const raw of values) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
       const entry = raw as Record<string, unknown>;
@@ -175,6 +218,8 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
           name: entry["termBaseLabel"],
           maxDepth: typeof entry["termMaxDepth"] === "number" ? entry["termMaxDepth"] : 0,
         };
+        if (typeof entry["operator"] === "string" && entry["operator"])
+          out["operator"] = entry["operator"];
         copyCodedSourceMeta(entry, out);
         branches.push(out);
       } else if (entry["type"] === "class") {
@@ -190,17 +235,19 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
         classes.push(out);
       }
     }
+    const vc: Record<string, unknown> = {
+      requiredValue: false,
+      ontologies,
+      valueSets: [],
+      classes,
+      branches,
+    };
+    if (r["includeInactive"] === true) vc["includeInactive"] = true;
     return {
       ...base,
       "schema:schemaVersion": "1.6.0",
       _ui: { inputType: "textfield" },
-      _valueConstraints: {
-        requiredValue: false,
-        ontologies,
-        valueSets: [],
-        classes,
-        branches,
-      },
+      _valueConstraints: vc,
       properties: PROPERTIES_IRI,
     } as CeeJsonObject;
   }
@@ -539,6 +586,66 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
       this.fail();
     }
   }
+  private async resolveValueConstraintReferences(
+    artifact: CeeJsonObject,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const vc = artifact["_valueConstraints"];
+    if (!vc || typeof vc !== "object" || Array.isArray(vc)) return;
+    const rules = vc as Record<string, unknown>;
+    if (rules["datatype"] !== "iri") return;
+    const cache = new Map<string, Record<string, unknown>>();
+    const resolveList = async (
+      entries: unknown,
+      seen: Set<string>,
+      depth: number,
+    ): Promise<void> => {
+      if (!Array.isArray(entries) || depth > 8) return;
+      for (const raw of entries) {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+        const entry = raw as Record<string, unknown>;
+        if (entry["type"] === "intersection") {
+          await resolveList(entry["of"], seen, depth);
+          continue;
+        }
+        if (entry["type"] !== "reference" || entry["resolved"]) continue;
+        const id = typeof entry["id"] === "string" ? entry["id"] : "";
+        const version = typeof entry["version"] === "string" ? entry["version"] : "";
+        if (!id || !version) continue;
+        const key = `${id}\0${version}`;
+        if (seen.has(key)) continue;
+        let snapshot = cache.get(key);
+        if (!snapshot) {
+          const reply = await this.api.request<CeeJsonObject>(
+            `/value-constraints/${encodeURIComponent(resourcePathId(id))}?exact_version=${encodeURIComponent(version)}`,
+            "GET",
+            undefined,
+            undefined,
+            signal,
+          );
+          const refRules = reply.data?.["_valueConstraints"] as Record<string, unknown> | undefined;
+          if (!refRules || !Array.isArray(refRules["values"])) continue;
+          const nextSeen = new Set(seen);
+          nextSeen.add(key);
+          const refValues = JsonSourcePolicy.clone(refRules["values"]);
+          const refExclude = Array.isArray(refRules["exclude"])
+            ? JsonSourcePolicy.clone(refRules["exclude"])
+            : [];
+          await resolveList(refValues, nextSeen, depth + 1);
+          await resolveList(refExclude, nextSeen, depth + 1);
+          snapshot = {
+            values: refValues,
+            ...(refExclude.length > 0 ? { exclude: refExclude } : {}),
+            ...(refRules["includeInactive"] === true ? { includeInactive: true } : {}),
+          };
+          cache.set(key, snapshot);
+        }
+        entry["resolved"] = JsonSourcePolicy.clone(snapshot);
+      }
+    };
+    await resolveList(rules["values"], new Set(), 0);
+    await resolveList(rules["exclude"], new Set(), 0);
+  }
   async toggleTryOut() {
     if (!this.alive || !this.source || this.loading() || this.error()) return;
     this.trying.update((value) => !value);
@@ -546,7 +653,10 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     this.timer = setTimeout(this.fail, 30000);
     try {
       if (this.resource.resourceType === "value-constraint" && this.trying()) {
-        await this.loader.load();
+        await Promise.all([
+          this.loader.load(),
+          this.resolveValueConstraintReferences(this.source.artifact),
+        ]);
         if (!this.alive || this.error()) return;
       }
       this.mountViewer();
