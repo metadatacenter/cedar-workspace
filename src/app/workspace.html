@@ -902,16 +902,20 @@
   </aside>
 </div>
 @if(dialog();as d){ @if(d.action === 'permissions' && d.resource) {
+@defer (on immediate) {
 <cedar-permissions-dialog
   [resource]="d.resource"
   (closed)="permissionsClosed($event)"
   (closedUnfinished)="unfinishedNotice.set($event); permissionsClosed($event)"
 />
+}
 } @else if(d.action === 'download' && d.resource) {
+@defer (on immediate) {
 <cedar-download-dialog
   [resource]="d.resource"
   (closed)="dialog.set(null)"
 />
+}
 } @else if(d.action === 'compare-versions' && d.resource) {
 <cedar-version-diff-dialog
   [resource]="d.resource"
@@ -935,10 +939,14 @@ d.resource) {
   (closed)="dialog.set(null)"
   (saved)="saved($event)"
   (chosen)="moveChosen($event)"
-/>} } } @if(preview();as item){<cedar-artifact-preview
+/>} } } @if(preview();as item){
+@defer (on immediate) {
+<cedar-artifact-preview
   [resource]="item"
   (closed)="preview.set(null)"
-/>}
+/>
+}
+}
 
 @if(deletionSelection(); as items) {
 <cedar-folder-deletion-dialog
@@ -950,12 +958,14 @@ d.resource) {
 }
 <!-- Another item's mark opens another pop-up, which reads that item's roles. -->
 @for(open of shared() ? [shared()!] : []; track open){
+@defer (on immediate) {
 <cedar-shared-with
   [resource]="open.resource"
   [mark]="open.mark"
   (closed)="shared.set(null)"
   (permissions)="sharedPermissions(open)"
 />
+}
 }
 <!-- An artifact's version and status after its name, the status marked with its language where that is not the page's. -->
 <ng-template #release let-v
