@@ -103,6 +103,7 @@ export class DescriptionEditor {
   private announcementTimer?: ReturnType<typeof setTimeout>;
   private readonly api = inject(Backend);
   private loaded = "";
+  private refreshing?: AbortController;
   private readonly i18n = inject(I18n);
   private readonly injector = inject(Injector);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
@@ -125,6 +126,7 @@ export class DescriptionEditor {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.state.dispose();
+      this.refreshing?.abort();
       clearTimeout(this.announcementTimer);
     });
     effect(() => {
@@ -140,7 +142,7 @@ export class DescriptionEditor {
           ((r["schema:description"] || "") !== (current.data["schema:description"] || "") ||
             (!!r["pav:lastUpdatedOn"] && r["pav:lastUpdatedOn"] !== current.data["pav:lastUpdatedOn"]))
         ) {
-          void this.load(false);
+          void this.refresh(r);
         }
         return;
       }
@@ -206,6 +208,35 @@ export class DescriptionEditor {
         this.error.set(e instanceof Error ? e.message : String(e));
     } finally {
       if (operation.current()) this.busy.set(false);
+    }
+  }
+  /**
+   * Read a description that changed elsewhere, without taking the box away meanwhile. A save here
+   * also changes the listing, so this can run just after focus has gone back to the box. Text typed,
+   * or a save begun, before the reply arrives keeps the revision it began from. If the read fails,
+   * the revision held stays, and saving on it reports the conflict.
+   */
+  private async refresh(resource: Resource) {
+    const { state } = this,
+      held = this.snapshot();
+    this.refreshing?.abort();
+    const reading = (this.refreshing = new AbortController());
+    try {
+      const reply = await this.api.snapshot(resource, true, reading.signal);
+      if (
+        !reply.etag ||
+        reading.signal.aborted ||
+        state !== this.state ||
+        !state.active ||
+        held !== this.snapshot() ||
+        this.busy() ||
+        this.dirty
+      )
+        return;
+      this.snapshot.set({ ...reply, data: { ...resource, ...reply.data } });
+      this.draft.set(reply.data["schema:description"] || "");
+    } catch {
+      // The person asked for nothing here, so there is nothing to report.
     }
   }
   /**

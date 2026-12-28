@@ -1,12 +1,13 @@
 import { TestBed } from "@angular/core/testing";
 import { provideRouter } from "@angular/router";
-import { expect, it, vi } from "vitest";
-import { Backend, HttpError } from "./backend.service";
+import { describe, expect, it, vi } from "vitest";
+import { Backend, HttpError, type Reply } from "./backend.service";
 import { DescriptionEditor } from "./description-editor";
 import { Resource } from "./resource";
 import { Workspace } from "./workspace";
 import { testConfig } from "../testing/config";
 import { defined } from "../testing/defined";
+import { deferred } from "../testing/deferred";
 import { host } from "../testing/host";
 import { instance } from "../testing/instance";
 
@@ -252,4 +253,77 @@ it("does not mark the description dirty when retrying a failed initial load", as
   expect(editor.draft()).toBe("fresh server");
   expect(editor.dirty).toBe(false);
   fixture.destroy();
+});
+
+describe("a description that changed elsewhere", () => {
+  const listed = (description: string, hour: number): Resource => ({
+    "@id": "item",
+    resourceType: "element",
+    "schema:name": "Item",
+    "schema:description": description,
+    "pav:lastUpdatedOn": `2026-12-01T${hour}:00:00Z`,
+    currentUserPermissions: { capabilities: ["updateResource"] },
+  });
+  /** An editor whose second read, of the changed description, waits for the test to answer it. */
+  async function changed() {
+    const second = deferred<Reply<Resource>>();
+    const request = vi.fn().mockResolvedValue({ data: {}, etag: '"e3"' });
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: Backend,
+          useValue: {
+            path: Backend.prototype.path,
+            snapshot: vi
+              .fn()
+              .mockResolvedValueOnce({ data: listed("before", 10), etag: '"e1"' })
+              .mockReturnValueOnce(second.promise)
+              .mockResolvedValue({ data: listed("typed", 12), etag: '"e3"' }),
+            request,
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(DescriptionEditor);
+    fixture.componentRef.setInput("resource", listed("before", 10));
+    fixture.detectChanges();
+    const editor = fixture.componentInstance;
+    await vi.waitFor(() => expect(editor.snapshot()?.etag).toBe('"e1"'));
+    fixture.componentRef.setInput("resource", listed("after", 11));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const box = (fixture.nativeElement as HTMLElement).querySelector("textarea")!;
+    const answer = () => second.resolve({ data: listed("after", 11), etag: '"e2"' });
+    return { fixture, editor, box, request, answer, refuse: second.reject };
+  }
+
+  it("is read without disabling the box, so the box keeps its focus", async () => {
+    const { fixture, editor, box, answer } = await changed();
+    expect(box.disabled).toBe(false);
+    expect(editor.busy()).toBe(false);
+    answer();
+    await vi.waitFor(() => expect(editor.draft()).toBe("after"));
+    expect(editor.snapshot()?.etag).toBe('"e2"');
+    fixture.destroy();
+  });
+
+  it("does not replace what was typed meanwhile, which is saved on the revision it began from", async () => {
+    const { fixture, editor, request, answer } = await changed();
+    editor.draft.set("typed");
+    answer();
+    await fixture.whenStable();
+    expect(editor.draft()).toBe("typed");
+    await editor.save();
+    expect(request).toHaveBeenCalledWith(expect.anything(), "PATCH", { "schema:description": "typed" }, '"e1"');
+    fixture.destroy();
+  });
+
+  it("keeps the description it holds, and says nothing, when it cannot be read", async () => {
+    const { fixture, editor, refuse } = await changed();
+    refuse(new Error("Offline"));
+    await fixture.whenStable();
+    expect(editor.draft()).toBe("before");
+    expect(editor.error()).toBe("");
+    fixture.destroy();
+  });
 });
