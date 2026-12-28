@@ -1,4 +1,11 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import AxeBuilder from "@axe-core/playwright";
+
+const require = createRequire(import.meta.url);
+const AXE_INJECT_SCRIPT =
+  readFileSync(require.resolve("axe-core/axe.min.js"), "utf8") +
+  ";window.axe.configure({allowedOrigins:['<same_origin>'],branding:{application:'playwright'}});";
 import { test, expect, dashboard, action } from "./fixtures.mjs";
 
 const LABEL_IN_NAME = "label-content-name-mismatch";
@@ -15,19 +22,26 @@ const LANDMARKS = ["landmark-no-duplicate-banner", "landmark-no-duplicate-conten
  * for landmarks, by which a screen reader moves around the page, have no WCAG tag and run by name too.
  */
 async function audit(page, exclude = [], within = null) {
-  // Enable the experimental rule explicitly in the tagged scan, avoiding a second page analysis.
-  const builder = new AxeBuilder({ page })
-    .options({ rules: Object.fromEntries([LABEL_IN_NAME, ...LANDMARKS].map((rule) => [rule, { enabled: true }])) })
-    .withTags([
-      "wcag2a",
-      "wcag2aa",
-      "wcag21a",
-      "wcag21aa",
-      "wcag22aa",
-    ]);
-  for (const selector of exclude) builder.exclude(selector);
-  if (within) builder.include(within);
-  const verdict = await builder.analyze();
+  // Inject axe.min.js once per document and run in-page when no non-excluded child frames exist.
+  const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+  const rules = Object.fromEntries([LABEL_IN_NAME, ...LANDMARKS].map((rule) => [rule, { enabled: true }]));
+  const context = exclude.length || within ? { ...(exclude.length ? { exclude: [...exclude] } : {}), ...(within ? { include: [within] } : {}) } : null;
+  const runOptions = { runOnly: { type: "tag", values: tags }, rules, resultTypes: ["violations", "incomplete"] };
+  if (!(await page.evaluate(() => typeof window.axe?.run === "function"))) {
+    await page.evaluate(AXE_INJECT_SCRIPT);
+  }
+  const hasFrames = (await page.evaluate((ctx) => window.axe.utils.getFrameContexts(ctx ?? document).length, context)) > 0;
+  let verdict;
+  if (!hasFrames) {
+    verdict = await page.evaluate(({ ctx, opts }) => window.axe.run(ctx ?? document, opts), { ctx: context, opts: runOptions });
+  } else {
+    const builder = new AxeBuilder({ page })
+      .options({ rules, resultTypes: ["violations", "incomplete"] })
+      .withTags(tags);
+    for (const selector of exclude) builder.exclude(selector);
+    if (within) builder.include(within);
+    verdict = await builder.analyze();
+  }
   const evaluated = [verdict.passes, verdict.violations, verdict.incomplete, verdict.inapplicable].flat();
   expect(evaluated.some(result => result.id === LABEL_IN_NAME), `${LABEL_IN_NAME} did not run`).toBe(true);
   return {
