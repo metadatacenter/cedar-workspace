@@ -426,12 +426,14 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
             }
           </span>
         </p>
-        <h2>{{ name }}</h2>
-        @if (!loading() && (!error() || (trying() && hasSource))) {
-          <button class="try-out" type="button" (click)="toggleTryOut()">
-            {{ (trying() ? "Preview.Back" : "Preview.TryOut") | translate }}
-          </button>
-        }
+        <div class="preview-title">
+          <h2>{{ name }}</h2>
+          @if (!loading() && (!error() || (trying() && hasSource))) {
+            <button class="try-out" type="button" (click)="toggleTryOut()">
+              {{ (trying() ? "Preview.Back" : "Preview.TryOut") | translate }}
+            </button>
+          }
+        </div>
         <button
           class="dialog-close"
           type="button"

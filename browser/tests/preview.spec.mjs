@@ -200,6 +200,44 @@ test('preview fits a narrow screen without scaling its fonts', async ({page,api}
   await expect(button).toBeFocused();
 });
 
+// Try out leaves the name's line only on a phone, and only when the name needs that line to itself.
+for (const [width, name, beneath] of [
+  [375, 'Specimen record', false],
+  [320, 'Specimen record', false],
+  [375, 'Tide gauge readings from every station on the northern coast, collected by hand each morning', true],
+  [320, 'Tide gauge readings from every station on the northern coast, collected by hand each morning', true],
+  [768, 'Tide gauge readings from every station on the northern coast, collected by hand each morning', false],
+]) test(`the preview at ${width} puts Try out ${beneath ? 'beneath' : 'beside'} the name "${name.slice(0, 15)}"`, async ({page, api}) => {
+  await page.setViewportSize({width, height: 800});
+  const {button} = await setup(page, 'instance', {artifact: {...structuredClone(documents.instance), 'schema:name': name}});
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false', ceeStartup);
+  const title = dialog.getByRole('heading', {level: 2});
+  await expect(title).toHaveText(name);
+  const heading = await title.boundingBox();
+  const action = await dialog.getByRole('button', {name: 'Try out', exact: true}).boundingBox();
+  const close = await dialog.getByRole('button', {name: 'Close preview', exact: true}).boundingBox();
+  const middle = (box) => box.y + box.height / 2;
+  expect(await dialog.locator('header').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(action.x + action.width).toBeLessThanOrEqual(close.x);
+  if (!beneath) {
+    expect(Math.abs(middle(action) - middle(heading))).toBeLessThanOrEqual(1);
+    expect(action.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+    return;
+  }
+  expect(action.y).toBeGreaterThanOrEqual(heading.y + heading.height);
+  // The name has the whole line up to Close, which stays beside the name's first line.
+  expect(heading.x + heading.width).toBeGreaterThanOrEqual(action.x + action.width - 1);
+  const line = await title.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const first = range.getClientRects()[0];
+    return first.y + first.height / 2;
+  });
+  expect(Math.abs(middle(close) - line)).toBeLessThanOrEqual(2);
+});
+
 for (const width of [1440, 768, 375]) test(`read-only Preview exposes complete field and element labels at ${width}`, async ({page,api}, info) => {
   await page.setViewportSize({width,height:800});
   const fieldName = 'Specimen collection and environmental observation notes from collaborating research institutions';
