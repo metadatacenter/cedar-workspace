@@ -338,6 +338,15 @@
     "ControlledTermExclusionsOne": "{{count}} exclusion",
     "RulePattern": "pattern",
     "RuleTimezone": "timezone",
+    "Granularity": {
+      "year": "year",
+      "month": "month",
+      "day": "day",
+      "hour": "hour",
+      "minute": "minute",
+      "second": "second",
+      "decimalSecond": "decimal second"
+    },
     "NoMatches": "No items match these filters.",
     "CannotAddHere": "You can view this folder but cannot add items to it."
   },
@@ -894,6 +903,11 @@
     "ItemReferencesAllRestrictedOne": "Selected templates still have {{instances}} instance, not visible to you. Another user likely created metadata from a shared template; ask them or an administrator to delete it first.",
     "ItemReferencesMixed": "Selected templates still have {{instances}} instances, including {{restricted}} not visible to you. Delete the accessible instances below, and ask other users or an administrator to delete any you cannot view.",
     "ItemReferencesMixedOne": "Selected templates still have {{instances}} instance, including {{restricted}} not visible to you. Delete the accessible instances below, and ask other users or an administrator to delete any you cannot view.",
+    "ItemDetailsSummary": "Templates with instances ({{count}})",
+    "ItemDetailsSummaryOne": "Template with instances ({{count}})",
+    "ItemShownCount": "Showing {{shown}} of {{total}} accessible instances.",
+    "ItemExternalCount": "{{count}} instances",
+    "ItemExternalCountOne": "{{count}} instance",
     "Retry": "Check again",
     "DropToConfirm": "Drop to confirm deletion"
   }

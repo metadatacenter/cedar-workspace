@@ -184,3 +184,72 @@ it("puts only the new description and its modification into the row an instance'
   await vi.waitFor(() => expect(editor.snapshot()?.etag).toBe('"e1"'));
   fixture.destroy();
 });
+
+it("reloads description and ETag when the selected resource changes externally while clean", async () => {
+  const initial: Resource = {
+    "@id": "item",
+    resourceType: "element",
+    "schema:name": "Item",
+    "schema:description": "before rename",
+    "pav:lastUpdatedOn": "2026-12-01T10:00:00Z",
+    currentUserPermissions: { capabilities: ["updateResource"] },
+  };
+  const renamed: Resource = {
+    ...initial,
+    "schema:description": "after rename",
+    "pav:lastUpdatedOn": "2026-12-01T11:00:00Z",
+  };
+  const api = {
+    path: Backend.prototype.path,
+    snapshot: vi
+      .fn()
+      .mockResolvedValueOnce({ data: initial, etag: '"e1"' })
+      .mockResolvedValueOnce({ data: renamed, etag: '"e2"' }),
+    request: vi.fn(),
+  };
+  TestBed.configureTestingModule({
+    providers: [{ provide: Backend, useValue: api }],
+  });
+  const fixture = TestBed.createComponent(DescriptionEditor);
+  fixture.componentRef.setInput("resource", initial);
+  fixture.detectChanges();
+  const editor = fixture.componentInstance;
+  await vi.waitFor(() => expect(editor.snapshot()?.etag).toBe('"e1"'));
+  expect(editor.draft()).toBe("before rename");
+  fixture.componentRef.setInput("resource", renamed);
+  fixture.detectChanges();
+  await vi.waitFor(() => expect(editor.snapshot()?.etag).toBe('"e2"'));
+  expect(editor.draft()).toBe("after rename");
+  expect(editor.dirty).toBe(false);
+  fixture.destroy();
+});
+
+it("does not mark the description dirty when retrying a failed initial load", async () => {
+  const resource: Resource = {
+    "@id": "item",
+    resourceType: "element",
+    "schema:name": "Item",
+    "schema:description": "stale listing",
+    currentUserPermissions: { capabilities: ["updateResource"] },
+  };
+  const api = {
+    path: Backend.prototype.path,
+    snapshot: vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce({ data: { ...resource, "schema:description": "fresh server" }, etag: '"e2"' }),
+    request: vi.fn(),
+  };
+  TestBed.configureTestingModule({
+    providers: [{ provide: Backend, useValue: api }],
+  });
+  const fixture = TestBed.createComponent(DescriptionEditor);
+  fixture.componentRef.setInput("resource", resource);
+  fixture.detectChanges();
+  const editor = fixture.componentInstance;
+  await vi.waitFor(() => expect(editor.error()).toBe("Offline"));
+  await editor.retry();
+  expect(editor.draft()).toBe("fresh server");
+  expect(editor.dirty).toBe(false);
+  fixture.destroy();
+});

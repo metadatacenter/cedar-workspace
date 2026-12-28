@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
   OnDestroy,
   computed,
   inject,
@@ -14,6 +15,7 @@ import {
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError, failureText } from "./backend.service";
 import { DialogKeyboard } from "./dialog-keyboard";
+import { focusTakenFrom } from "./focus-return";
 import { I18n } from "./i18n";
 import { Icon } from "./icon";
 import { JsonSourcePolicy } from "./json-policy";
@@ -125,6 +127,9 @@ export function downloadFilename(r: Resource, format: DownloadFormat): string {
       @if (error()) {
         <p class="alert" role="alert" [attr.lang]="error() | serverLanguage">{{ error() }}</p>
       }
+      @if (busy()) {
+        <p class="download-preparing">{{ "Download.Preparing" | translate }}</p>
+      }
       <div class="download-formats" role="group" [attr.aria-label]="'Download.Format' | translate">
         @for (format of formats(); track format.id) {
           <button type="button" [disabled]="busy()" (click)="download(format)">
@@ -140,11 +145,16 @@ export function downloadFilename(r: Resource, format: DownloadFormat): string {
       flex-wrap: wrap;
       gap: var(--cedar-space-2);
     }
+    .download-preparing {
+      margin: 0;
+      color: var(--cedar-text-muted);
+    }
   `,
 })
 export class DownloadDialog implements AfterViewInit, OnDestroy {
   private readonly api = inject(Backend);
   private readonly i18n = inject(I18n);
+  private readonly injector = inject(Injector);
   readonly resource = input.required<Resource>();
   readonly closed = output<void>();
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>("dialog");
@@ -173,6 +183,7 @@ export class DownloadDialog implements AfterViewInit, OnDestroy {
   async download(format: DownloadFormat) {
     if (this.busy()) return;
     const resource = this.resource();
+    const refocus = focusTakenFrom(this.dialog().nativeElement, this.injector);
     this.busy.set(true);
     this.error.set("");
     try {
@@ -195,6 +206,7 @@ export class DownloadDialog implements AfterViewInit, OnDestroy {
       if (!this.controller.signal.aborted) this.error.set(failureText(e, this.i18n));
     } finally {
       this.busy.set(false);
+      if (!this.controller.signal.aborted && this.dialog().nativeElement.open) refocus();
     }
   }
   /** The server answers with the document on one line. A person reads the file, so it is indented. */

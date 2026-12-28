@@ -1,6 +1,7 @@
 import {
   Component,
   ElementRef,
+  computed,
   input,
   model,
   signal,
@@ -17,7 +18,9 @@ const LARGEST = 10 ** MAX_DIGITS - 1;
 
 /** Read a stored `pav:version`, or null when the resource server would refuse it. */
 export function parseVersion(text: string | undefined): Version | null {
-  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(text ?? "");
+  const match = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/.exec(
+    text ?? "",
+  );
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
 }
 
@@ -105,6 +108,8 @@ export class VersionPicker {
     viewChildren<ElementRef<HTMLInputElement>>("segment");
   /** What the focused box shows while its text is not yet a number, such as when emptied. */
   private readonly draft = signal<{ part: Part; text: string } | null>(null);
+  /** Whether a box is currently cleared, so submitting would send a hidden prior number. */
+  readonly incomplete = computed(() => this.draft()?.text === "");
 
   text(part: Part): string {
     const draft = this.draft();
@@ -112,6 +117,10 @@ export class VersionPicker {
   }
 
   key(event: KeyboardEvent, part: Part) {
+    if (event.key === "Enter" && this.incomplete()) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
       this.draft.set(null);

@@ -288,14 +288,21 @@ export class ResourceFilters {
     if (this.open() && focusLeaves(event, ...this.popoverContainers()))
       this.close(false);
   }
-  @HostListener("keydown", ["$event"])
-  key(event: KeyboardEvent) {
-    if (!this.open()) return;
-    if (event.key === "Escape") {
+  @HostListener("document:keydown", ["$event"])
+  documentKey(event: KeyboardEvent) {
+    if (
+      this.open() &&
+      event.key === "Escape" &&
+      !document.querySelector("dialog[open]")
+    ) {
       event.preventDefault();
       event.stopPropagation();
       this.close();
     }
+  }
+  @HostListener("keydown", ["$event"])
+  key(event: KeyboardEvent) {
+    if (!this.open()) return;
     if (event.key === "Tab") {
       const controls = [
         ...this.host.nativeElement.querySelectorAll<HTMLElement>(

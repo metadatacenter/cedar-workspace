@@ -11,7 +11,18 @@
     [text]="(preparing() ? 'Common.Loading' : reloadRequired() ? (inspectionRequired() ? (settles ? 'ResourceDialog.InspectOutcome' : 'ResourceDialog.LegacyInspectOutcome') : 'ResourceDialog.RecoverRevision') : '') | translate"
   />
   @if(preparing()) {
-  <p class="dialog-preparing-status">{{'Common.Loading' | translate}}</p>
+  <div class="dialog-preparing-status">
+    <span>{{'Common.Loading' | translate}}</span>
+    <button
+      class="dialog-close"
+      autofocus
+      type="button"
+      [attr.aria-label]="'ResourceDialog.Close' | translate"
+      (click)="close()"
+    >
+      <cedar-icon name="close" />
+    </button>
+  </div>
   }
   <form class="dialog-stack" [attr.aria-busy]="preparing()" (ngSubmit)="submit()">
     <header class="dialog-heading" role="none">

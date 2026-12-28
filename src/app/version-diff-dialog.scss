@@ -56,6 +56,11 @@ dialog {
 }
 .version-diff-sections .tabs {
   margin: 0;
+  flex-wrap: wrap;
+  row-gap: var(--cedar-space-1);
+}
+.version-diff-sections .tabs button {
+  flex: 0 1 auto;
 }
 .version-diff-tab-count {
   color: var(--cedar-text-muted);

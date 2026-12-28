@@ -183,6 +183,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   private journal?: ActionJournalStore;
   readonly state = new OperationCoordinator<"load" | "browse" | "write">();
   private originalFocus = document.activeElement as HTMLElement | null;
+  @ViewChild(VersionPicker) private versionPicker?: VersionPicker;
   get headingIcon() {
     return (
       (
@@ -267,7 +268,13 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   }
   /** Whether the form can be sent as it stands. A name or version that is wrong is said on sending. */
   get sendable(): boolean {
-    return !this.reloadRequired() && this.destinationAllowed && !this.unchanged && !this.instances();
+    return (
+      !this.reloadRequired() &&
+      this.destinationAllowed &&
+      !this.unchanged &&
+      !this.instances() &&
+      !this.versionPicker?.incomplete()
+    );
   }
   get choosesFolder() {
     return ["copy", "move", "draft"].includes(this.action);

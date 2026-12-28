@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
   OnDestroy,
   OnInit,
   computed,
@@ -15,6 +16,7 @@ import {
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError, failureText } from "./backend.service";
 import { DialogKeyboard } from "./dialog-keyboard";
+import { focusTakenFrom } from "./focus-return";
 import { I18n } from "./i18n";
 import { Icon } from "./icon";
 import { Resource, resourceIcon, statusText, title } from "./resource";
@@ -200,10 +202,11 @@ export function comparisonOrder(
 export class VersionDiffDialog implements OnInit, AfterViewInit, OnDestroy {
   private readonly api = inject(Backend);
   protected readonly i18n = inject(I18n);
+  private readonly injector = inject(Injector);
   /** The version the dialog was opened from, with the version history its report carries. */
   readonly resource = input.required<Resource>();
   readonly closed = output<void>();
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>("dialog");
+  private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>("dialog");
   /** The control that opened the dialog, which takes focus back when it closes. */
   private readonly opener =
     document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -251,16 +254,20 @@ export class VersionDiffDialog implements OnInit, AfterViewInit, OnDestroy {
     void this.load();
   }
   ngAfterViewInit() {
-    this.dialog().nativeElement.showModal();
+    this.dialog()?.nativeElement.showModal();
   }
   ngOnDestroy() {
     this.controller?.abort();
-    const dialog = this.dialog().nativeElement;
-    if (dialog.open) dialog.close?.();
+    const dialog = this.dialog()?.nativeElement;
+    if (dialog?.open) dialog.close?.();
     if (this.opener?.isConnected) this.opener.focus();
   }
   close() {
     this.closed.emit();
+  }
+  selectTab(id: DiffSection, panel: HTMLElement) {
+    this.tab.set(id);
+    panel.scrollTop = 0;
   }
   choose(id: string) {
     if (id === this.againstId()) return;
@@ -308,6 +315,7 @@ export class VersionDiffDialog implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     const controller = (this.controller = new AbortController());
+    const refocus = focusTakenFrom(this.dialog()?.nativeElement, this.injector);
     this.loading.set(true);
     try {
       const { data } = await this.api.request<unknown>(
@@ -331,7 +339,10 @@ export class VersionDiffDialog implements OnInit, AfterViewInit, OnDestroy {
       if (e instanceof HttpError && e.status === 400) this.uncoded.set(true);
       else this.error.set(failureText(e, this.i18n));
     } finally {
-      if (controller === this.controller) this.loading.set(false);
+      if (controller === this.controller) {
+        this.loading.set(false);
+        refocus();
+      }
     }
   }
 }

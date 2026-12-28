@@ -645,8 +645,13 @@ dialog h2 {
 }
 .resource-dialog-resource {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--cedar-space-2);
+  overflow-wrap: anywhere;
+}
+.resource-dialog-resource > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .dialog-resources {
   display: grid;

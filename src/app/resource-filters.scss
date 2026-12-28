@@ -101,9 +101,11 @@ input[type="checkbox"] {
 }
 footer {
   @include patterns.filter-popover-footer;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
-footer span {
-  flex: 1;
+footer > :first-child {
+  margin-inline-end: auto;
 }
 .primary {
   @include controls.primary-action;

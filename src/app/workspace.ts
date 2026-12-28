@@ -1646,7 +1646,11 @@ export class Workspace {
           : typeof rules["temporalGranularity"] === "string"
             ? rules["temporalGranularity"]
             : "";
-      if (gran) parts.push(gran);
+      if (gran) {
+        const granKey = `Dashboard.Granularity.${gran}`;
+        const translated = this.i18n.t(granKey);
+        parts.push(translated !== granKey ? translated : gran);
+      }
       if (rules["timezoneEnabled"] === true) parts.push(this.i18n.t("Dashboard.RuleTimezone"));
     } else if (rawDatatype === "xsd:duration") {
       if (rules["minValue"] != null || rules["maxValue"] != null) {
@@ -1848,7 +1852,14 @@ export class Workspace {
     const search = answerSearch(this.params.get("search"));
     if (!search) return undefined;
     const sharing = this.params.get("sharing");
-    const query = { ...this.navigationQuery({ ...(sharing ? { sharing } : {}), search }) };
+    const from = !sharing ? this.params.get(FROM_PARAM) : null;
+    const query = {
+      ...this.navigationQuery({
+        ...(sharing ? { sharing } : {}),
+        ...(from ? { [FROM_PARAM]: from } : {}),
+        search,
+      }),
+    };
     delete query["resource_types"];
     return query;
   });
@@ -2145,6 +2156,21 @@ export class Workspace {
   /** A notice that names an item and the folder it is now in. */
   private placed(key: string, name: string, folder: Resource): string {
     return this.i18n.t(key, { name, folder: this.folderName(folder) });
+  }
+  /** Close a deletion dialog and restore focus if partial deletions removed its original trigger. */
+  closeDeletion(resources: Resource[]) {
+    this.dialog.set(null);
+    this.deletionSelection.set(null);
+    afterNextRender(
+      () => {
+        if (!document.activeElement || document.activeElement === document.body) {
+          const surviving = resources.map((r) => this.rowElement(r["@id"])).find(Boolean);
+          const firstRow = this.host.nativeElement.querySelector<HTMLElement>(".explorer-item");
+          (surviving ?? firstRow ?? this.refreshButton())?.focus();
+        }
+      },
+      { injector: this.injector },
+    );
   }
   /** Close the deletion dialog that deleted `resources`, and reload the listing they are gone from. */
   deleted(resources: Resource[]) {

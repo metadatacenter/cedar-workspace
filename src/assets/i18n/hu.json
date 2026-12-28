@@ -317,7 +317,7 @@
     "NextVersion": "Következő verzió",
     "EveryoneCanView": "Mindenki megtekintheti",
     "EveryoneCanEdit": "Mindenki szerkesztheti",
-    "Datatype": "Értékmegkötés típusa",
+    "Datatype": "Értékkorlát típusa",
     "ValueConstraintType": {
       "iri": "Ellenőrzött fogalom",
       "text": "Szöveg",
@@ -338,6 +338,15 @@
     "ControlledTermExclusionsOne": "{{count}} kizárás",
     "RulePattern": "minta",
     "RuleTimezone": "időzóna",
+    "Granularity": {
+      "year": "év",
+      "month": "hónap",
+      "day": "nap",
+      "hour": "óra",
+      "minute": "perc",
+      "second": "másodperc",
+      "decimalSecond": "tizedes másodperc"
+    },
     "NoMatches": "Nincs a szűrőknek megfelelő elem.",
     "CannotAddHere": "Ezt a mappát megtekintheti, de nem adhat hozzá elemeket."
   },
@@ -874,7 +883,7 @@
     "Folders": "A rendszer minden mappát külön ellenőriz. A mappán kívüli példányokkal rendelkező sablon megakadályozza a törlést akkor is, ha a példányok másik kijelölt mappában vannak.",
     "Inside": "Az egyes mappákban a példányok a hozzájuk tartozó sablonok előtt törlődnek.",
     "References": "A törlendő mappájukon kívüli példányokkal rendelkező, illetve egyenként kijelölt, példányokkal rendelkező sablonok: {{templates}} ({{instances}} példány). Először törölje a példányokat, majd ellenőrizze az új leltárt.",
-    "ReferencesOne": "A törlendő mappájukon kívüli példányokkal rendelkező, illetve egyenként kijelölt, példányokkal rendelkező sablonok: {{templates}} ({{instances}} példány). Először törölje a példányokat, majd ellenőrizze az új leltárt.",
+    "ReferencesOne": "A törlendő mappájukon kívüli példányokkal rendelkező, illetve egyenként kijelölt, példányokkal rendelkező sablonok: {{templates}} ({{instances}} példány). Először törölje a példányt, majd ellenőrizze az új leltárt.",
     "ReferencesAllRestricted": "A törlendő mappájukon kívüli példányokkal rendelkező, illetve egyenként kijelölt, példányokkal rendelkező sablonok: {{templates}} ({{instances}} példány, egyik sem látható Ön számára). Valószínűleg más felhasználók hoztak létre metaadatokat egy megosztott sablonból; kérje meg őket vagy egy adminisztrátort, hogy előbb töröljék ezeket a példányokat.",
     "ReferencesAllRestrictedOne": "A törlendő mappájukon kívüli példányokkal rendelkező, illetve egyenként kijelölt, példányokkal rendelkező sablonok: {{templates}} ({{instances}} Ön számára nem látható példány). Valószínűleg egy másik felhasználó hozott létre metaadatot egy megosztott sablonból; kérje meg őt vagy egy adminisztrátort, hogy előbb törölje.",
     "ReferencesMixed": "A törlendő mappájukon kívüli példányokkal rendelkező, illetve egyenként kijelölt, példányokkal rendelkező sablonok: {{templates}} ({{instances}} példány, ebből {{restricted}} nem látható Ön számára). Törölje az alábbi elérhető példányokat, és kérje meg a többi felhasználót vagy egy adminisztrátort a korlátozott példányok törlésére.",
@@ -889,11 +898,16 @@
     "SimpleConfirm": "Véglegesen törli ezt a(z) {{count}} elemet? Ez a művelet nem vonható vissza.",
     "CheckingItems": "Törlési jogosultságok ellenőrzése…",
     "ItemReferences": "A kijelölt sablonokhoz még {{instances}} példány tartozik. Először törölje ezeket a példányokat.",
-    "ItemReferencesOne": "A kijelölt sablonokhoz még {{instances}} példány tartozik. Először törölje ezeket a példányokat.",
+    "ItemReferencesOne": "A kijelölt sablonokhoz még {{instances}} példány tartozik. Először törölje ezt a példányt.",
     "ItemReferencesAllRestricted": "A kijelölt sablonokhoz még {{instances}} példány tartozik, amelyek közül egyik sem látható Ön számára. Valószínűleg más felhasználók hoztak létre metaadatokat egy megosztott sablonból; kérje meg őket vagy egy adminisztrátort, hogy előbb töröljék őket.",
     "ItemReferencesAllRestrictedOne": "A kijelölt sablonokhoz még {{instances}} Ön számára nem látható példány tartozik. Valószínűleg egy másik felhasználó hozott létre metaadatot egy megosztott sablonból; kérje meg őt vagy egy adminisztrátort, hogy előbb törölje.",
     "ItemReferencesMixed": "A kijelölt sablonokhoz még {{instances}} példány tartozik (ebből {{restricted}} nem látható Ön számára). Törölje az alábbi elérhető példányokat, és kérje meg a többi felhasználót vagy egy adminisztrátort a korlátozott példányok törlésére.",
     "ItemReferencesMixedOne": "A kijelölt sablonokhoz még {{instances}} példány tartozik (ebből {{restricted}} nem látható Ön számára). Törölje az alábbi elérhető példányokat, és kérje meg a többi felhasználót vagy egy adminisztrátort a korlátozott példány törlésére.",
+    "ItemDetailsSummary": "Példányokkal rendelkező sablonok ({{count}})",
+    "ItemDetailsSummaryOne": "Példányokkal rendelkező sablon ({{count}})",
+    "ItemShownCount": "{{total}} elérhető példányból {{shown}} látható.",
+    "ItemExternalCount": "{{count}} példány",
+    "ItemExternalCountOne": "{{count}} példány",
     "Retry": "Újraellenőrzés",
     "DropToConfirm": "Ejtse ide a törlés megerősítéséhez"
   }

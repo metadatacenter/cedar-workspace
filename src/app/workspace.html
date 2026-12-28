@@ -921,7 +921,7 @@
 d.resource) {
 <cedar-folder-deletion-dialog
   [resource]="d.resource"
-  (closed)="dialog.set(null)"
+  (closed)="closeDeletion([d.resource])"
   (changed)="forgetCut($event); load(true)"
   (saved)="forgetCut($event); saved()"
 />
@@ -943,7 +943,7 @@ d.resource) {
 @if(deletionSelection(); as items) {
 <cedar-folder-deletion-dialog
   [resources]="items"
-  (closed)="deletionSelection.set(null)"
+  (closed)="closeDeletion(items)"
   (changed)="forgetCut($event); load(true)"
   (saved)="forgetCut($event); deleted(items)"
 />

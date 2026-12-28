@@ -427,7 +427,7 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
           </span>
         </p>
         <h2>{{ name }}</h2>
-        @if (!loading() && !error()) {
+        @if (!loading() && (!error() || (trying() && hasSource))) {
           <button class="try-out" type="button" (click)="toggleTryOut()">
             {{ (trying() ? "Preview.Back" : "Preview.TryOut") | translate }}
           </button>
@@ -481,10 +481,14 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     template: CeeJsonObject;
     config: CeeConfig;
   };
+  private resolvedArtifact?: CeeJsonObject;
   private alive = true;
-  readonly state = new OperationCoordinator<"load" | "viewer">();
+  readonly state = new OperationCoordinator<"load" | "prepare" | "viewer">();
   private timer?: ReturnType<typeof setTimeout>;
   private originalFocus = document.activeElement as HTMLElement | null;
+  get hasSource() {
+    return !!this.source;
+  }
   get name() {
     return title(this.resource, this.i18n.t("Common.Untitled"));
   }
@@ -648,20 +652,34 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     await resolveList(rules["exclude"], new Set(), 0);
   }
   async toggleTryOut() {
-    if (!this.alive || !this.source || this.loading() || this.error()) return;
-    this.trying.update((value) => !value);
+    if (!this.alive || !this.source || this.loading()) return;
+    if (this.error() && !this.trying()) return;
+    const nextTrying = !this.trying();
+    this.trying.set(nextTrying);
+    this.error.set(null);
     this.loading.set(true);
-    this.timer = setTimeout(this.fail, 30000);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.fail(), 30000);
+    const operation = this.state.begin("prepare", ["viewer"]);
     try {
-      if (this.resource.resourceType === "value-constraint" && this.trying()) {
+      if (this.resource.resourceType === "value-constraint" && nextTrying) {
+        const clone = this.resolvedArtifact
+          ? null
+          : JsonSourcePolicy.clone(this.source.artifact);
         await Promise.all([
           this.loader.load(),
-          this.resolveValueConstraintReferences(this.source.artifact),
+          clone
+            ? this.resolveValueConstraintReferences(clone, operation.signal)
+            : Promise.resolve(),
         ]);
-        if (!this.alive || this.error()) return;
+        if (!operation.current() || !this.alive || this.error()) return;
+        if (clone) this.resolvedArtifact = clone;
       }
+      operation.finish();
       this.mountViewer();
-    } catch {
+    } catch (e) {
+      if (!operation.current()) return;
+      operation.fail(e);
       this.fail();
     }
   }
@@ -671,7 +689,11 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     // copies of the artifact keep its exact numbers, which a structured clone turns into plain
     // objects.
     const source = this.source!;
-    const artifact = JsonSourcePolicy.clone(source.artifact);
+    const artifact = JsonSourcePolicy.clone(
+      this.resource.resourceType === "value-constraint" && this.trying()
+        ? (this.resolvedArtifact ?? source.artifact)
+        : source.artifact,
+    );
     const template = JsonSourcePolicy.clone(source.template);
     const config = structuredClone(source.config);
     if (this.resource.resourceType === "value-constraint" && !this.trying()) {
@@ -766,14 +788,17 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
 
   close() {
     this.dispose();
-    this.dialog.nativeElement.close();
+    if (this.dialog.nativeElement.open) this.dialog.nativeElement.close();
     this.closed.emit();
-    // A grid/list transition can replace the button that opened this dialog.
-    const trigger = document.querySelector<HTMLButtonElement>(
-      `button[data-preview-id="${CSS.escape(this.resource["@id"])}"]`,
-    );
-    if (trigger) trigger.focus();
-    else if (this.originalFocus?.isConnected) this.originalFocus.focus();
+    // Prefer the control that opened the dialog when still connected (for example, Info panel
+    // links); fall back to the row button if a grid/list switch replaced the original trigger.
+    if (this.originalFocus?.isConnected) this.originalFocus.focus();
+    else
+      document
+        .querySelector<HTMLButtonElement>(
+          `button[data-preview-id="${CSS.escape(this.resource["@id"])}"]`,
+        )
+        ?.focus();
   }
   private dispose() {
     this.alive = false;
@@ -782,6 +807,8 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     this.mount.nativeElement.replaceChildren();
   }
   ngOnDestroy() {
+    const dialog = this.dialog?.nativeElement;
     this.dispose();
+    if (dialog?.open) dialog.close();
   }
 }

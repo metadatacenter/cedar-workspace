@@ -12,6 +12,7 @@ import {
   input,
   output,
   signal,
+  untracked,
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
@@ -75,7 +76,7 @@ const modification = ["pav:lastUpdatedOn", "oslc:modifiedBy", "lastUpdatedByUser
     @if (error()) {
       <p role="alert" [attr.lang]="error() | serverLanguage">{{ error() }}</p>
       @if (!snapshot() || state.reloadRequired()) {
-        <button type="button" [disabled]="busy()" (click)="load(true)">
+        <button type="button" [disabled]="busy()" (click)="retry()">
           {{ "Common.Retry" | translate }}
         </button>
       }
@@ -129,7 +130,20 @@ export class DescriptionEditor {
     effect(() => {
       const r = this.resource();
       const key = JSON.stringify([r["@id"], this.editable]);
-      if (key === this.loaded) return;
+      if (key === this.loaded) {
+        const current = untracked(() => this.snapshot());
+        if (
+          this.editable &&
+          current &&
+          !untracked(() => this.busy()) &&
+          !untracked(() => this.dirty) &&
+          ((r["schema:description"] || "") !== (current.data["schema:description"] || "") ||
+            (!!r["pav:lastUpdatedOn"] && r["pav:lastUpdatedOn"] !== current.data["pav:lastUpdatedOn"]))
+        ) {
+          void this.load(false);
+        }
+        return;
+      }
       this.loaded = key;
       this.state.dispose();
       this.state = new RevisionCoordinator();
@@ -211,6 +225,13 @@ export class DescriptionEditor {
         host.querySelector<HTMLElement>("button:not(:disabled)"),
       this.injector,
     );
+  }
+  async retry() {
+    if (!this.state.active || this.busy()) return;
+    const focused = document.activeElement,
+      state = this.state;
+    await this.load(!!this.snapshot());
+    this.refocus(focused, state);
   }
   async cancel() {
     if (!this.state.active || this.busy()) return;

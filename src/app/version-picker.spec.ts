@@ -128,4 +128,16 @@ describe("Version picker", () => {
     expect(current()).toEqual([4, 5, 6]);
     expect(boxes.map((box) => box.value)).toEqual(["4", "5", "6"]);
   });
+
+  it("refuses pasted versions exceeding nine digits per part and blocks Enter while blank", async () => {
+    expect(parseVersion("1000000000.0.0")).toBeNull();
+    expect(parseVersion("999999999.0.0")).toEqual([999999999, 0, 0]);
+    const { fixture, boxes, key, type } = await picker();
+    await type(defined(boxes[0], "box 0"), "");
+    expect(fixture.componentInstance.incomplete()).toBe(true);
+    expect(await key(defined(boxes[0], "box 0"), "Enter")).toBe(true);
+    defined(boxes[0], "box 0").dispatchEvent(new Event("blur"));
+    await fixture.whenStable();
+    expect(fixture.componentInstance.incomplete()).toBe(false);
+  });
 });

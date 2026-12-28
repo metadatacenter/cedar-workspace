@@ -38,6 +38,10 @@ header {
   font-size: var(--cedar-font-size-small);
   color: var(--cedar-text-primary);
 }
+header .dialog-close {
+  grid-column: 3;
+  justify-self: end;
+}
 header h2 {
   @include patterns.artifact-title;
   margin: 0;
@@ -52,6 +56,21 @@ section {
 @media (max-width: 600px) {
   .artifact-preview {
     width: calc(100vw - 2 * var(--cedar-space-2));
+  }
+}
+@media (max-width: 480px) {
+  header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  header .dialog-close {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  header .try-out {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: start;
+    margin-top: var(--cedar-space-2);
   }
 }
 
