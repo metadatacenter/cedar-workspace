@@ -278,7 +278,7 @@ button {
   margin: 0;
 
   // It grows with its text to eight lines, as the description in Workspace's Details does.
-  textarea.form-control {
+  #groups-page & textarea.form-control {
     height: auto;
     min-height: var(--cedar-control-height-default);
     max-height: 8lh;
