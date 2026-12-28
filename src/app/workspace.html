@@ -207,7 +207,7 @@
     <div class="explorer-toolbar">
       <cedar-resource-filters
         [value]="filters"
-        [version]="version"
+        [version]="shownVersion"
         (versionChange)="setVersion($event)"
         (filtersChange)="changeFilters($event)"
       />
@@ -246,7 +246,7 @@
         </div>
         @if(grid()){<cedar-sort-menu
           [sort]="sort"
-          [version]="version"
+          [version]="shownVersion"
           (versionChange)="setVersion($event)"
           [foldersFirst]="params.get('folders') === 'first'"
           [searching]="searching"
@@ -316,7 +316,7 @@
               @if(!grid()){
               <cedar-sort-menu
                 [sort]="sort"
-                [version]="version"
+                [version]="shownVersion"
                 (versionChange)="setVersion($event)"
                 [foldersFirst]="params.get('folders') === 'first'"
                 [searching]="searching"

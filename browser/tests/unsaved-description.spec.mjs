@@ -44,6 +44,8 @@ for (const [way, leave] of Object.entries(ways)) test(`${way} asks before a type
   await expect(description(page)).toHaveValue("A new description");
   await expect(info(page).getByRole("heading").first()).toHaveText("one");
   expect(listing(page)).toBe(address);
+  // The control goes back to the version still listed.
+  if (way === "filtering") await expect(page.getByRole("combobox", { name: "Version", exact: true })).toHaveValue("all");
   await leave(page);
   await question(page).getByRole("button", { name: "Yes", exact: true }).click();
   await expect(question(page)).toHaveCount(0);

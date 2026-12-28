@@ -1882,12 +1882,12 @@ export class Workspace {
   changeFilters(filters: ListingFilters) {
     this.leaving(() => {
       this.remember(filterPreferences(filters));
-      this.show(filterQuery(filters));
+      void this.show(filterQuery(filters));
     });
   }
   /** Change what the address says of the listing. */
   private show(queryParams: Params) {
-    void this.router.navigate([], { relativeTo: this.route, queryParamsHandling: "merge", queryParams });
+    return this.router.navigate([], { relativeTo: this.route, queryParamsHandling: "merge", queryParams });
   }
   /** Sort by a column. Names begin at A and dates with the newest, and a second press turns the order round. */
   changeSort(field: string) {
@@ -1897,16 +1897,26 @@ export class Workspace {
   setFoldersFirst(first: boolean) {
     this.leaving(() => {
       this.remember({ foldersFirst: first });
-      this.show({ folders: first ? "first" : null, offset: null });
+      void this.show({ folders: first ? "first" : null, offset: null });
     });
   }
   get version() {
     return this.params.get("version") === "latest" ? "latest" : "all";
   }
+  /** The version chosen, from when the choice is taken until the address says it. */
+  private readonly choosing = signal<{ version: "latest" | "all" } | null>(null);
+  /** The version the controls show, which does not go back to the old one while the address changes. */
+  get shownVersion() {
+    return this.choosing()?.version ?? this.version;
+  }
   setVersion(version: string) {
+    const choice = { version: version === "latest" ? ("latest" as const) : ("all" as const) };
     this.leaving(() => {
-      this.remember({ version: version === "latest" ? "latest" : "all" });
-      this.show({ version: version === "latest" ? "latest" : null, offset: null });
+      this.remember(choice);
+      this.choosing.set(choice);
+      void this.show({ version: choice.version === "latest" ? "latest" : null, offset: null }).finally(() =>
+        this.choosing.update((latest) => (latest === choice ? null : latest)),
+      );
     });
   }
   descriptionSaved(change: DescriptionChange) {
@@ -1945,9 +1955,9 @@ export class Workspace {
   /** Sort the listing. The order chosen for a search is the search's own, and folders keep theirs. */
   setSort(sort: string) {
     this.leaving(() => {
-      if (this.searching) return this.show({ [SEARCH_SORT_PARAM]: sort === bestMatch ? null : sort, offset: null });
+      if (this.searching) return void this.show({ [SEARCH_SORT_PARAM]: sort === bestMatch ? null : sort, offset: null });
       this.remember(sortPreferences(sort));
-      this.show({ sort, offset: null });
+      void this.show({ sort, offset: null });
     });
   }
   page(delta: number) {
@@ -1956,7 +1966,7 @@ export class Workspace {
       // to the other one.
       this.refocus = () =>
         [...this.host.nativeElement.querySelectorAll<HTMLButtonElement>(".paging button")].find((button) => !button.disabled);
-      this.show({ offset: Math.max(0, this.offset() + delta * pageSize) });
+      void this.show({ offset: Math.max(0, this.offset() + delta * pageSize) });
     });
   }
   /** Which rows the page shows, as "Displaying 1–50 of 120". */

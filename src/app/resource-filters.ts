@@ -199,9 +199,12 @@ export class ResourceFilters {
     this.open.set(null);
     if (restore) this.trigger?.focus();
   }
-  selectVersion(version: string) {
+  selectVersion(select: HTMLSelectElement) {
     this.close(false);
-    this.versionChange.emit(version);
+    this.versionChange.emit(select.value);
+    // A choice taken shows in `version` by the next render. One refused, or still being asked about, does
+    // not, and the control goes back to the version listed.
+    afterNextRender(() => (select.value = this.version()), { injector: this.injector });
   }
   selectType(type: (typeof resourceTypes)[number]["value"]) {
     this.draft.update((v) => ({

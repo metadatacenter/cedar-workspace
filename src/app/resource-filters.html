@@ -29,7 +29,7 @@
         [attr.aria-label]="'Common.Version' | translate"
         [value]="version()"
         (pointerdown)="close(false)"
-        (change)="selectVersion(versionSelect.value); versionSelect.value = version()"
+        (change)="selectVersion(versionSelect)"
       >
         <option value="latest" [selected]="version() === 'latest'">{{'Common.LatestVersion' | translate}}</option>
         <option value="all" [selected]="version() === 'all'">{{'Common.AllVersions' | translate}}</option>
