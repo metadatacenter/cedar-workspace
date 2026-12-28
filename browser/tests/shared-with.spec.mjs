@@ -326,18 +326,17 @@ test("the pop-up says when it is reading, when it cannot and when nobody is left
   await expect(popup(page)).toContainText("This is no longer shared with anyone.");
 });
 
-test("the pop-up stays in the window beside its mark, and meets the accessibility rules", async ({ page, api }) => {
-  await open(page, "grid");
-  for (const [width, height, view] of [
-    [1280, 720, "grid"],
-    [1280, 420, "list"],
-    [390, 780, "grid"],
-    [390, 780, "list"],
-    [320, 560, "grid"],
-    [320, 560, "list"],
-  ]) {
+for (const [width, height, view] of [
+  [1280, 720, "grid"],
+  [1280, 420, "list"],
+  [390, 780, "grid"],
+  [390, 780, "list"],
+  [320, 560, "grid"],
+  [320, 560, "list"],
+])
+  test(`the ${view} pop-up stays beside its mark and meets the accessibility rules at ${width}×${height}`, async ({ page, api }) => {
     await page.setViewportSize({ width, height });
-    await page.goto(`/dashboard?folderId=home&view=${view}`);
+    await open(page, view);
     await mark(page, "Tide Log").click();
     await expect(popup(page).locator("li")).toHaveCount(3);
     const fits = () =>
@@ -352,8 +351,7 @@ test("the pop-up stays in the window beside its mark, and meets the accessibilit
     await expect.poll(fits, `${view} at ${width}`).toEqual({ inside: true, apart: true });
     const { violations } = await new AxeBuilder({ page }).include("cedar-shared-with").include('[data-resource-id="tide"]').analyze();
     expect(violations.map((each) => each.id), `${view} at ${width}`).toEqual([]);
-  }
-});
+  });
 
 for (const view of ["grid", "list"])
   test(`the ${view} view looks as it was agreed with a pop-up open`, async ({ page, api }) => {
