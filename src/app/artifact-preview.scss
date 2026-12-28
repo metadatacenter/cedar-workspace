@@ -58,21 +58,6 @@ section {
     width: calc(100vw - 2 * var(--cedar-space-2));
   }
 }
-@media (max-width: 480px) {
-  header {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  header .dialog-close {
-    grid-column: 2;
-    grid-row: 2;
-  }
-  header .try-out {
-    grid-column: 1 / -1;
-    grid-row: 3;
-    justify-self: start;
-    margin-top: var(--cedar-space-2);
-  }
-}
 
 .try-out-notice {
   text-align: center;

@@ -179,7 +179,7 @@ export interface DeletionOutcome {
       .outside-instance-group-title {
         display: flex;
         flex-wrap: wrap;
-        align-items: baseline;
+        align-items: center;
         gap: var(--cedar-space-2);
         font-weight: var(--cedar-font-weight-medium);
         margin: 0 0 var(--cedar-space-1) 0;
