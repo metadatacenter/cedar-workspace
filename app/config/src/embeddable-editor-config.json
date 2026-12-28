@@ -1,5 +1,5 @@
 {
   "terminologyBaseUrl": "terminologyBaseUrlValue",
   "bridgeBaseUrl": "bridgeBaseUrlValue",
-  "showDownloadMenu": false
+  "showDownloadMenu": true
 }

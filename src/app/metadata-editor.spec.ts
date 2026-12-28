@@ -1286,13 +1286,22 @@ describe("Modern metadata host", () => {
     expect(host.deleted()).toBe(true);
     expect(host.saveStatus).toBe("Metadata.DeletedStatus");
   });
-  it("pins showDownloadMenu to false in CEE config", async () => {
+  it.each([
+    ["an author", ["updateResource"], false],
+    ["a reader", [], true],
+  ])("offers %s the Download menu the configuration asks for", async (_who, capabilities, readOnlyMode) => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ showDownloadMenu: true }))),
     );
-    await host.ngAfterViewInit();
-    expect(cee.config?.showDownloadMenu).toBe(false);
+    const original = defined(api.request.getMockImplementation(), "server");
+    api.request.mockImplementation(async (path, ...rest) =>
+      path.endsWith("/report")
+        ? { data: { currentUserPermissions: { capabilities } }, etag: '"g1"' }
+        : original(path, ...rest),
+    );
+    await edit();
+    expect(cee.config).toMatchObject({ showDownloadMenu: true, readOnlyMode });
   });
   it.each([
     "https://evil.example/dashboard",

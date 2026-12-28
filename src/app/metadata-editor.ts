@@ -576,7 +576,6 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         : this.defaultName();
       this.cee.config = {
         ...config,
-        showDownloadMenu: false,
         readOnlyMode: !writable,
         trustTemplateRichText: false,
         defaultLanguage: this.i18n.language,
