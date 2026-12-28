@@ -22,6 +22,7 @@ import {
   Injector,
   OnInit,
   OnDestroy,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -46,6 +47,7 @@ import { ServerLanguage } from "./server-text";
 import { emailsForSharedNames } from "./shared-names";
 import { StatusRegion } from "./status-region";
 import { returnFocus } from "./focus-return";
+import { showRow } from "./show-row";
 import { ParamMap, Router } from "@angular/router";
 import { TabList } from "./tab-list";
 import { AppHeader } from "./app-header";
@@ -57,6 +59,7 @@ export interface Group {
 }
 export interface GroupUser {
   "@id": string;
+  "schema:name"?: string;
   firstName?: string;
   lastName?: string;
   /** Given in a member list, which only a group's administrators read. */
@@ -91,6 +94,7 @@ export const groupName = (g: Group, i18n: Pick<I18n, "t">) =>
   g.specialGroup ? i18n.t("Common.Everyone") : g["schema:name"];
 export const userName = (u: Named, i18n: Pick<I18n, "t">) =>
   [u.firstName, u.lastName].filter(Boolean).join(" ") ||
+  u["schema:name"]?.trim() ||
   i18n.t("Common.UnnamedUser");
 @Component({
   selector: "cedar-groups-page",
@@ -356,7 +360,13 @@ export class Groups implements OnInit, OnDestroy {
   /** Whether the name was emptied, which keeps Save disabled. */
   readonly nameMissing = computed(() => this.canAdminComputed() && !this.editName.trim());
   /** For a browser that cannot size the box to its text, which then counts only the lines typed. */
-  readonly descriptionRows = computed(() => Math.min(8, this.editDescription.split("\n").length));
+  readonly descriptionRows = computed(() => {
+    const text =
+      this.activeTab === "delete"
+        ? (this.selected()?.["schema:description"] ?? "")
+        : this.editDescription;
+    return Math.min(8, text.split("\n").length);
+  });
   /**
    * Whether the open group may be left, for the group `id` or, when that is null, for another page.
    * A write under way ends first. When its answer is overdue, the person may leave the page without it.
@@ -843,6 +853,7 @@ export class Groups implements OnInit, OnDestroy {
     if (this.busy() || this.selecting() || (needsRevision && this.stale()))
       return;
     const previousReload = this.stale();
+    const previousRecoveryGroup = this.recoveryGroup();
     const operation = this.coordinator.write(!needsRevision);
     if (!operation) return;
     const focused = document.activeElement;
@@ -873,7 +884,11 @@ export class Groups implements OnInit, OnDestroy {
         this.stale.set(previousReload);
       }
       const needsReload = needsRevision && this.stale();
-      this.fail(e, needsReload ? this.selected() : null, name.trim());
+      this.fail(
+        e,
+        needsReload ? this.selected() : !needsRevision ? previousRecoveryGroup : null,
+        name.trim(),
+      );
     } finally {
       clearTimeout(this.savingTimer);
       this.saving.set("");
@@ -894,7 +909,7 @@ export class Groups implements OnInit, OnDestroy {
     const name = this.newName.trim();
     if (!name || this.uncertainCreation()) return;
     // The group made takes the place of the one open.
-    if (!(await this.mayDiscardDetails())) return;
+    if (!(await this.mayDiscardDetails()) || !(await this.mayDiscardMember())) return;
     // The name stays selected while the group is made, so that the next one typed takes its place.
     const field = document.activeElement;
     if (field instanceof HTMLInputElement && field.id === "new-group-name") field.select();
@@ -1038,12 +1053,28 @@ export class Groups implements OnInit, OnDestroy {
     // A search of the members that would hide the new one ends.
     if (!nameMatches(this.userName(u), this.memberQuery(), this.i18n.language)) this.memberQuery.set("");
     this.memberPicker()?.readyForNext();
+    const addedId = u["@id"];
     await this.saveMembers(
       [
         ...(this.members() || []),
         { user: u, administrator: false, member: true },
       ],
       this.i18n.t("Groups.MemberAdded", { name: this.userSearch.label(u) }),
+    );
+    if (this.memberIds().has(addedId)) this.revealMember(addedId);
+  }
+  /** Bring the row of a member just added into view without losing the field for the next one. */
+  private revealMember(id: string) {
+    const host = this.host?.nativeElement;
+    if (!host) return;
+    afterNextRender(
+      () => {
+        const index = this.shownRows().findIndex((row) => row.member.user["@id"] === id);
+        if (index < 0) return;
+        const rows = host.querySelectorAll<HTMLElement>(".groups-member-rows > .groups-member-row");
+        showRow(rows[index], host);
+      },
+      { injector: this.injector },
     );
   }
   private isSelf(m: Member) {
@@ -1179,6 +1210,8 @@ export class Groups implements OnInit, OnDestroy {
         if (!this.canAdmin) {
           this.members.set(null);
           this.restricted.set(true);
+          this.editName = this.groupName(g);
+          this.editDescription = g["schema:description"] ?? "";
           // Someone who only gave up the role is still told who runs the group.
           if (this.callerMembership()?.member)
             this.administrators.set(

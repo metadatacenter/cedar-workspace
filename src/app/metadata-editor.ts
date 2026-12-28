@@ -16,8 +16,10 @@ import {
   CUSTOM_ELEMENTS_SCHEMA,
   ElementRef,
   HostListener,
+  Injector,
   OnDestroy,
   ViewChild,
+  afterNextRender,
   inject,
   signal,
 } from "@angular/core";
@@ -33,7 +35,7 @@ import type {
   CeeJsonObject,
   CeeValidationProblem,
 } from "cedar-embeddable-editor";
-import { Backend, HttpError, refusedRead } from "./backend.service";
+import { Backend, HttpError, failureText, refusedRead } from "./backend.service";
 import { uncertainWrite, writeRequiresRecovery } from "./write-failure";
 import {
   MetadataState,
@@ -326,6 +328,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly loader = inject(CeeLoader);
+  private readonly injector = inject(Injector);
   @ViewChild("editorHost", { static: true })
   editorHost!: ElementRef<HTMLElement>;
   editor!: ElementRef<CedarEmbeddableEditorElement>;
@@ -582,9 +585,20 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         fallbackLanguage,
       };
       let ceeRefused = false;
+      let ceeReadyResolve: (() => void) | null = null;
+      const ceeReady = new Promise<void>((resolve) => {
+        ceeReadyResolve = resolve;
+      });
       this.cee.eventHandler = {
         ready: () => {
-          if (operation.current() && !this.loading()) this.refreshQuality();
+          ceeReadyResolve?.();
+          ceeReadyResolve = null;
+          if (!operation.current() || this.loading()) return;
+          this.refreshQuality();
+          if (!this.dirty() && !this.savedHere && !this.saving()) {
+            this.baseline = metadataKey(this.cee.currentMetadata);
+            this.baselineDraft = this.draftProblemsKey();
+          }
         },
         error: () => {
           if (Object.keys(this.cee.currentMetadata ?? {}).length === 0) ceeRefused = true;
@@ -609,7 +623,10 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
           ),
         );
       }
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await Promise.race([
+        ceeReady,
+        new Promise<void>((resolve) => setTimeout(resolve, 0)),
+      ]);
       if (!operation.current()) return;
       this.attachEditorListeners(this.cee);
       this.refreshQuality();
@@ -630,7 +647,13 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       this.writable.set(false);
       this.openingAccessRefused ||=
         e instanceof HttpError && [401, 403].includes(e.status);
-      this.error.set(e instanceof Error ? e.message : String(e));
+      this.error.set(
+        e instanceof HttpError
+          ? failureText(e, this.i18n)
+          : e instanceof Error
+            ? e.message
+            : String(e),
+      );
     }
   }
   get canRecheckOpeningAccess() {
@@ -789,23 +812,27 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   }
   private scheduleRestoreFocus(held: HTMLElement | null) {
     if (!held || !this.hostEl) return;
-    queueMicrotask(() => {
-      if (!this.alive || !this.hostEl) return;
-      const current = this.focusedControl();
-      if (current && !(current as HTMLButtonElement).disabled && current.isConnected) return;
-      const candidates: Array<HTMLElement | null> = [
-        held,
-        this.hostEl.querySelector<HTMLElement>("#button-save-metadata"),
-        this.hostEl.querySelector<HTMLElement>(".alert button:not(:disabled)"),
-        this.hostEl.querySelector<HTMLElement>("#instance-name"),
-      ];
-      for (const candidate of candidates) {
-        if (candidate && candidate.isConnected && !(candidate as HTMLButtonElement).disabled) {
-          candidate.focus({ preventScroll: true });
-          return;
-        }
-      }
-    });
+    afterNextRender(
+      () =>
+        queueMicrotask(() => {
+          if (!this.alive || !this.hostEl) return;
+          const current = this.focusedControl();
+          if (current && !(current as HTMLButtonElement).disabled && current.isConnected) return;
+          const candidates: Array<HTMLElement | null> = [
+            held,
+            this.hostEl.querySelector<HTMLElement>("#button-save-metadata"),
+            this.hostEl.querySelector<HTMLElement>(".alert button:not(:disabled)"),
+            this.hostEl.querySelector<HTMLElement>("#instance-name"),
+          ];
+          for (const candidate of candidates) {
+            if (candidate && candidate.isConnected && !(candidate as HTMLButtonElement).disabled) {
+              candidate.focus({ preventScroll: true });
+              return;
+            }
+          }
+        }),
+      { injector: this.injector },
+    );
   }
 
   get canSignInAgain() {
@@ -1429,7 +1456,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         this.canRecheckAccess.set(false);
         this.state.reloadRequired.set(false);
         this.error.set("");
-        this.notices.show(this.i18n.t("Metadata.AccessRestored"));
+        this.notices.show(this.i18n.t("Metadata.AccessRestoredCreate"));
         operation.finish();
       } catch (error) {
         if (!operation.current()) return;

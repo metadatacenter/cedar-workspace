@@ -46,7 +46,7 @@ export const searchDelay = 200;
     <cedar-status
       [text]="
         open && query.trim() && !matches.length && lookup() === 'settled'
-          ? nothingOffered || ('GroupPicker.NoMatches' | translate)
+          ? nothingOffered || (noMatchKey | translate)
           : open && more
             ? ('GroupPicker.More' | translate: { limit })
             : ''
@@ -111,7 +111,7 @@ export const searchDelay = 200;
         }
       </div>
     } @else if (open && query.trim() && lookup() === 'settled') {
-      <p #popup class="options">{{ nothingOffered || ("GroupPicker.NoMatches" | translate) }}</p>
+      <p #popup class="options">{{ nothingOffered || (noMatchKey | translate) }}</p>
     }
   `,
   styleUrl: "./group-picker.scss",
@@ -227,6 +227,7 @@ export class GroupPicker implements OnChanges, OnDestroy {
   private chooseBest = false;
   private wait?: ReturnType<typeof setTimeout>;
   private running?: AbortController;
+  private lastChosenLabel = "";
   readonly limit = pickerOptionLimit;
   private matchCache?: {
     query: string;
@@ -247,8 +248,13 @@ export class GroupPicker implements OnChanges, OnDestroy {
     });
   }
   ngOnChanges(changes: SimpleChanges) {
-    if (changes["value"] && !this.value && !this.open) {
+    if (
+      changes["value"] &&
+      !this.value &&
+      (!this.open || (this.lastChosenLabel !== "" && this.query === this.lastChosenLabel))
+    ) {
       this.query = "";
+      this.lastChosenLabel = "";
       this.cancel();
       this.found.set([]);
       this.lookup.set("settled");
@@ -270,6 +276,11 @@ export class GroupPicker implements OnChanges, OnDestroy {
   }
   get nothingOffered() {
     return this.leftOut?.(this.query.trim()) ?? "";
+  }
+  get noMatchKey() {
+    return this.find && this.query.includes("@")
+      ? "GroupPicker.SearchByNameHint"
+      : "GroupPicker.NoMatches";
   }
   /** Whether the suggestions show, in place of matches. */
   get suggesting() {
@@ -317,13 +328,24 @@ export class GroupPicker implements OnChanges, OnDestroy {
    */
   private ranked(options: PickerOption[], text: string, language: string) {
     const order = new Intl.Collator(this.i18n.locale(undefined));
+    const everyone = folded(this.i18n.t("Common.Everyone"), language);
+    const alias =
+      text === "everybody" || (text === "everyone" && everyone !== "everyone")
+        ? everyone
+        : null;
+    const score = (own: string, full: string, name: string, queryText: string) => {
+      if (own === queryText) return 0;
+      if (own.startsWith(queryText)) return 1;
+      if (own.includes(queryText)) return 2;
+      if (nameMatches(name, queryText, language)) return 3;
+      return full.includes(queryText) ? 4 : -1;
+    };
     const rank = ({ label, name = label }: PickerOption) => {
       const own = folded(name, language);
-      if (own === text) return 0;
-      if (own.startsWith(text)) return 1;
-      if (own.includes(text)) return 2;
-      if (nameMatches(name, text, language)) return 3;
-      return folded(label, language).includes(text) ? 4 : -1;
+      const full = folded(label, language);
+      const primary = score(own, full, name, text);
+      if (primary >= 0 || !alias) return primary;
+      return own === alias ? 1 : -1;
     };
     return options
       .map((option) => ({ option, rank: rank(option) }))
@@ -414,11 +436,13 @@ export class GroupPicker implements OnChanges, OnDestroy {
   choose(option: PickerOption) {
     this.cancel();
     this.query = option.label;
+    this.lastChosenLabel = option.label;
     this.open = false;
     this.valueChange.emit(option.id);
     this.picked.emit(option.id);
     if (this.clearOnPick) {
       this.query = "";
+      this.lastChosenLabel = "";
       // Input and Enter can precede the same render. In that case the bound query is
       // still its previous empty value, so Angular has no binding change to paint.
       // Clear the form control too, without emitting a second selection or search.

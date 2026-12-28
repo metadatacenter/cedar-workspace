@@ -28,7 +28,7 @@ import type {
   CedarEmbeddableValueConstraintDesignerElement,
   CevcdJsonObject,
 } from "cedar-embeddable-value-constraint-designer";
-import { Backend, refusedRead } from "./backend.service";
+import { Backend, HttpError, refusedRead } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
 import { CevcdLoader } from "./cevcd-loader";
 import { JsonSourcePolicy } from "./json-policy";
@@ -709,6 +709,48 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
         ...(config.terminologyBaseUrl
           ? { terminologyBaseUrl: config.terminologyBaseUrl }
           : {}),
+        loadValueConstraint: async (id, version) => {
+          try {
+            const query = version
+              ? `?exact_version=${encodeURIComponent(version)}`
+              : "";
+            const reply = await this.api.request<CeeJsonObject>(
+              `/value-constraints/${encodeURIComponent(resourcePathId(id))}${query}`,
+              "GET",
+              undefined,
+              undefined,
+              operation.signal,
+            );
+            const data = reply.data;
+            const vc = data?.["_valueConstraints"] as
+              | Record<string, unknown>
+              | undefined;
+            return {
+              id: typeof data?.["@id"] === "string" ? data["@id"] : id,
+              version:
+                typeof data?.["pav:version"] === "string"
+                  ? data["pav:version"]
+                  : (version ?? ""),
+              name:
+                typeof data?.["schema:name"] === "string"
+                  ? data["schema:name"]
+                  : undefined,
+              description:
+                typeof data?.["schema:description"] === "string"
+                  ? data["schema:description"]
+                  : null,
+              status:
+                typeof data?.["bibo:status"] === "string"
+                  ? data["bibo:status"]
+                  : null,
+              datatype:
+                typeof vc?.["datatype"] === "string" ? vc["datatype"] : undefined,
+            };
+          } catch (e) {
+            if (e instanceof HttpError && e.status === 404) return null;
+            throw e;
+          }
+        },
       };
       viewer.language = this.i18n.language;
       viewer.readOnly = true;

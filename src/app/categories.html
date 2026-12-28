@@ -221,7 +221,7 @@
         @if(missing()){
         <p>{{'Categories.Missing' | translate}}</p>
         }
-        <p class="prompt">{{'Categories.SelectPrompt' | translate}}</p>
+        <p class="prompt">{{ (tree.children.length ? 'Categories.SelectPrompt' : 'Categories.Empty') | translate }}</p>
         }
       </section>
     </div>

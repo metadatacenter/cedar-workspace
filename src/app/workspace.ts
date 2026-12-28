@@ -1640,6 +1640,9 @@ export class Workspace {
         parts.push(this.i18n.t("Dashboard.RulePattern"));
       }
     } else if (rawDatatype === "xsd:date" || rawDatatype === "xsd:time" || rawDatatype === "xsd:dateTime") {
+      const subKey = `Dashboard.TemporalSubtype.${rawDatatype.slice(4)}`;
+      const subtype = this.i18n.t(subKey);
+      if (subtype !== subKey) parts.push(subtype);
       const gran =
         typeof rules["granularity"] === "string"
           ? rules["granularity"]
@@ -1653,12 +1656,40 @@ export class Workspace {
       }
       if (rules["timezoneEnabled"] === true) parts.push(this.i18n.t("Dashboard.RuleTimezone"));
     } else if (rawDatatype === "xsd:duration") {
+      const formatGran = (value: unknown) => {
+        if (typeof value !== "string" || !value) return "";
+        const granKey = `Dashboard.Granularity.${value}`;
+        const translated = this.i18n.t(granKey);
+        return translated !== granKey ? translated : value;
+      };
+      const coarsest = formatGran(rules["coarsestGranularity"]);
+      const finest = formatGran(rules["finestGranularity"]);
+      if (coarsest && finest) {
+        parts.push(coarsest === finest ? coarsest : `${coarsest}–${finest}`);
+      } else if (coarsest || finest) {
+        parts.push(coarsest || finest);
+      }
       if (rules["minValue"] != null || rules["maxValue"] != null) {
         parts.push(`${rules["minValue"] ?? "…"}–${rules["maxValue"] ?? "…"}`);
       }
     } else if (rawDatatype !== "xsd:boolean") {
+      const numericType = rawDatatype.startsWith("xsd:") ? rawDatatype.slice(4) : rawDatatype;
+      if (numericType) {
+        const numKey = `Dashboard.NumericSubtype.${numericType}`;
+        const translated = this.i18n.t(numKey);
+        parts.push(translated !== numKey ? translated : numericType);
+      }
       if (rules["minValue"] != null || rules["maxValue"] != null) {
         parts.push(`${rules["minValue"] ?? "−∞"}–${rules["maxValue"] ?? "∞"}`);
+      }
+      const decimals =
+        typeof rules["decimalPlaces"] === "number"
+          ? rules["decimalPlaces"]
+          : typeof rules["decimalPlace"] === "number"
+            ? rules["decimalPlace"]
+            : null;
+      if (decimals != null) {
+        parts.push(this.i18n.counted("Dashboard.RuleDecimalPlaces", decimals));
       }
       const unit =
         typeof rules["unit"] === "string" && rules["unit"]
@@ -1696,8 +1727,8 @@ export class Workspace {
     try {
       await navigator.clipboard.writeText(value);
       this.notify(this.i18n.t(notice));
-    } catch (e) {
-      this.fail(e);
+    } catch {
+      this.fail(new Error(this.i18n.t("Account.Profile.CopyFailed")));
     }
   }
   async toggleMenu(r: Resource, event: MouseEvent) {
@@ -1824,12 +1855,14 @@ export class Workspace {
     this.search = search;
     if (!search && this.folderListing) return;
     const sharing = this.params.get("sharing");
+    const viewMode = this.params.get("viewMode");
     const folder = this.folderListing ? this.folder : this.params.get(FROM_PARAM);
     void this.router.navigate(["/dashboard"], {
       queryParams: this.navigationQuery({
         ...(sharing ? { sharing } : {}),
+        ...(viewMode ? { viewMode } : {}),
         ...(search ? { search } : {}),
-        ...(sharing
+        ...(sharing || viewMode
           ? {}
           : search
             ? folder && folder !== this.api.profile.homeFolderId

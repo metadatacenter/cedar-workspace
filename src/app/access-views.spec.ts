@@ -460,11 +460,17 @@ describe("Permissions legacy view contracts", () => {
         "role menu",
       ).disabled,
     ).toBe(true);
+    const ownerControl = defined(
+      el.querySelector('[aria-label="Make Grace Hopper the owner"]'),
+      "ownership checkbox",
+    );
+    expect(ownerControl.getAttribute("role")).toBe("checkbox");
+    expect(ownerControl.getAttribute("aria-disabled")).toBe("true");
     expect(
       instance(
-        el.querySelector('[aria-label="Make Grace Hopper the owner"]'),
+        ownerControl.querySelector("input[type=checkbox]"),
         HTMLInputElement,
-        "ownership checkbox",
+        "inner ownership checkbox",
       ).disabled,
     ).toBe(true);
     expect(

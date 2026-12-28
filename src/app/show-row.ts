@@ -5,5 +5,12 @@
 export function showRow(row: HTMLElement | undefined, within: HTMLElement) {
   row?.scrollIntoView?.({ block: "nearest" });
   const field = document.activeElement;
-  if (field && within.contains(field)) field.scrollIntoView?.({ block: "nearest" });
+  if (!field || !within.contains(field)) return;
+  field.scrollIntoView?.({ block: "nearest" });
+  if (row) {
+    const box = row.getBoundingClientRect();
+    if (box.bottom <= 0 || box.top >= innerHeight) {
+      row.scrollIntoView?.({ block: "nearest" });
+    }
+  }
 }

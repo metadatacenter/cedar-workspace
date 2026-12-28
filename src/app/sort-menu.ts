@@ -139,6 +139,6 @@ export class SortMenu {
   }
   @HostListener("window:resize")
   resized() {
-    this.close(false);
+    if (this.open()) this.close(this.host.nativeElement.contains(document.activeElement));
   }
 }

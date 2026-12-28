@@ -332,10 +332,11 @@ describe("Groups", () => {
     host.groups.set([{ ...g, "schema:description": "  " }]);
     expect(defined(host.groupOptions[0], "first group option").label).toBe("Team");
   });
-  it("does not expose email addresses as member names", () => {
+  it("does not expose email addresses as member names, and falls back to schema:name", () => {
     // A user record from the server can carry an email address that a member's type does not name.
     const user = { "@id": "id", email: "private@example.org" };
     expect(host.userName(user)).toBe("Unnamed user");
+    expect(host.userName({ "@id": "id2", "schema:name": "  Ada Lovelace  " })).toBe("Ada Lovelace");
   });
   it("serializes creation, retains failed input, and requires reading back an uncertain outcome", async () => {
     const creation = deferredCall<unknown>("creation request");

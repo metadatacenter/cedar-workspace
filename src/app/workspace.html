@@ -53,7 +53,7 @@
 </div>
 }
 <!-- The toast and the status region stay in the page while empty, so that a screen reader announces each message that arrives in them. -->
-<cedar-toast [message]="notice()" [saidElsewhere]="notice() === saidNotice()" [warns]="notice() === unfinishedNotice()" />
+<cedar-toast [message]="notice()" [saidElsewhere]="notice() === saidNotice()" [warns]="notice() === unfinishedNotice()" clearsControls="bottom" />
 <cedar-status [text]="ready() ? '' : ('Dashboard.Connecting' | translate)" />
 @if(!ready()){
 <p class="loading">{{'Dashboard.Connecting' | translate}}</p>
@@ -116,7 +116,7 @@
       <a
         routerLink="/dashboard"
         [queryParams]="navigationQuery()"
-        [class.active]="!params.has('sharing')&&!params.has('search')&&!params.has('viewMode')"
+        [class.active]="!params.has('sharing')&&!params.has('search')&&!params.has('viewMode')&&folder===api.profile.homeFolderId"
         ><cedar-icon name="home" />{{'Common.Home' | translate}}</a
       >
       <a
@@ -216,7 +216,7 @@
         <button class="selection-move" type="button" [attr.aria-label]="'Explorer.MoveSelected' | translate: {count: selection().length}" [cedarTooltip]="'Explorer.MoveSelected' | translate: {count: selection().length}" (click)="openSelectionMove($event)" [disabled]="loading() || moving() || !canMoveSelection()">
           <cedar-icon name="move" />
         </button>
-        <button class="selection-delete" [class.explorer-drop-eligible]="dragging().length > 0 && !deleteDrop()" [class.explorer-delete-target]="deleteDrop()" [attr.aria-label]="'SelectionDeletion.Action' | translate: {count: selection().length}" type="button" (click)="openSelectionDeletion($event)" [disabled]="loading() || moving()">
+        <button class="selection-delete" [class.explorer-drop-eligible]="dragging().length > 0 && !deleteDrop()" [class.explorer-delete-target]="deleteDrop()" [attr.aria-label]="'SelectionDeletion.Action' | translate: {count: selection().length}" [cedarTooltip]="'SelectionDeletion.Action' | translate: {count: selection().length}" type="button" (click)="openSelectionDeletion($event)" [disabled]="loading() || moving()">
           <cedar-icon name="delete" />
         </button>
         }

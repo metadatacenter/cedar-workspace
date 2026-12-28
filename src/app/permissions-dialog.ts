@@ -142,6 +142,8 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     if (context === this.context || !this.coordinator.active) return;
     this.context = context;
     this.coordinator.reset();
+    this.stopWaiting();
+    this.changing.set(null);
     this.current.set(null);
     this.permissions.set(null);
     this.aboveRoles.set([]);
@@ -407,7 +409,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
         this.closedUnfinished.emit(this.i18n.t("Permissions.ClosedWhileSaving", { resource: this.title(this.resource) }));
       return;
     }
-    const person = this.canManage ? this.selectedPerson : undefined;
+    const person = this.canManage && !this.stale() ? this.selectedPerson : undefined;
     if (person) {
       const text = this.i18n.t("Permissions.ConfirmDiscard", {
         name: this.userSearch.label(person),
@@ -528,8 +530,8 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
    * Note focus that loading or a change takes, to return it when they end. Both disable the
    * dialog's controls, and a change can remove the row whose control had focus.
    */
-  private focusTaken() {
-    return focusTakenFrom(this.dialog?.nativeElement, this.injector);
+  private focusTaken(preferred?: () => HTMLElement | null | undefined) {
+    return focusTakenFrom(this.dialog?.nativeElement, this.injector, preferred);
   }
   private fail(e: unknown) {
     if (!this.coordinator.active) return;
@@ -593,14 +595,17 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     )
       return;
     this.changing.set({ id, role });
-    await this.save(
-      this.grants.map((g) => (g.node["@id"] === id ? { ...g, role } : g)),
-      this.i18n.t("Permissions.Changes.Set", {
-        name: this.fullName(grant.node),
-        role: this.roleName(role),
-      }),
-    );
-    this.changing.set(null);
+    try {
+      await this.save(
+        this.grants.map((g) => (g.node["@id"] === id ? { ...g, role } : g)),
+        this.i18n.t("Permissions.Changes.Set", {
+          name: this.fullName(grant.node),
+          role: this.roleName(role),
+        }),
+      );
+    } finally {
+      this.changing.set(null);
+    }
   }
   async remove(grant: Grant) {
     const current = this.grants.find(
@@ -622,12 +627,25 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     const name = this.fullName(current.node);
     if (!(await this.confirmed(this.i18n.t(question, { name, resource: this.title(this.resource) }), "delete")))
       return;
+    const index = this.shownGrantRows().findIndex((row) => row.grant.node["@id"] === grant.node["@id"]);
     await this.save(
       this.grants.filter((g) => g.node["@id"] !== grant.node["@id"]),
       this.i18n.t("Permissions.Changes.Remove", { name }),
+      () => {
+        const buttons = this.dialog?.nativeElement.querySelectorAll<HTMLElement>(
+          ".access-list .action-cell button:not(:disabled)",
+        );
+        return buttons?.length
+          ? buttons[Math.max(0, Math.min(index, buttons.length - 1))]
+          : null;
+      },
     );
   }
-  private async save(grants: Grant[], description: string) {
+  private async save(
+    grants: Grant[],
+    description: string,
+    preferredFocus?: () => HTMLElement | null | undefined,
+  ) {
     if (
       !this.coordinator.active ||
       this.busy() ||
@@ -663,6 +681,7 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
           this.revision(),
         ),
       (actual) => samePermissions(actual, expected),
+      preferredFocus,
     );
     // Someone who has just given up their own access has nothing more to do here.
     if (outcome === "access lost")
@@ -714,11 +733,12 @@ export class PermissionsDialog implements OnInit, AfterViewInit, OnDestroy {
     description: string,
     action: () => Promise<{ data: Permissions; etag: string | null }>,
     acknowledges: (actual: Permissions) => boolean,
+    preferredFocus?: () => HTMLElement | null | undefined,
   ): Promise<false | "saved" | "access lost"> {
     const operation = this.coordinator.write();
     if (!operation) return false;
     const resource = this.resource;
-    const refocus = this.focusTaken();
+    const refocus = this.focusTaken(preferredFocus);
     this.busy.set(true);
     this.error.set("");
     this.notices.cancel();

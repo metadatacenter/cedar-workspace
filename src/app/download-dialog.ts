@@ -169,7 +169,9 @@ export class DownloadDialog implements AfterViewInit, OnDestroy {
   readonly error = signal("");
 
   ngAfterViewInit() {
-    this.dialog().nativeElement.showModal();
+    const dialog = this.dialog().nativeElement;
+    dialog.showModal();
+    dialog.querySelector<HTMLButtonElement>(".download-formats button")?.focus();
   }
   ngOnDestroy() {
     this.controller.abort();
@@ -226,5 +228,5 @@ function save(filename: string, mediaType: string, content: string) {
   anchor.href = url;
   anchor.download = filename;
   anchor.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

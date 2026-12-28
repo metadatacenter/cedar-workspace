@@ -60,6 +60,7 @@ export function firstUsableControl(root: Element | null | undefined) {
 export function focusTakenFrom(
   root: HTMLElement | null | undefined,
   injector: Injector,
+  preferred?: () => HTMLElement | null | undefined,
 ): () => void {
   const focused = document.activeElement;
   if (
@@ -76,10 +77,12 @@ export function focusTakenFrom(
     returnFocus(
       focused,
       () =>
+        preferred?.() ??
         holders
           .filter((e) => e.isConnected && root.contains(e))
           .map(firstUsableControl)
-          .find((control) => control) ?? firstUsableControl(root),
+          .find((control) => control) ??
+        firstUsableControl(root),
       injector,
     );
 }

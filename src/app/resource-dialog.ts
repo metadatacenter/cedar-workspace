@@ -643,9 +643,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           const folder = {
             folderId: resourceSelector(this.folder),
             "schema:name": this.name.trim(),
-            // The folder API requires a nonempty description even though it is
-            // optional in the dialog. Use the folder name as the initial value.
-            "schema:description": this.description.trim() || this.name.trim(),
+            "schema:description": this.description.trim(),
           };
           created = (
             await (this.identity

@@ -68,7 +68,7 @@ describe("Conditional action dialogs", () => {
       "@id": minted("folders"),
       folderId: "parent",
       "schema:name": "New folder",
-      "schema:description": "New folder",
+      "schema:description": "",
     });
     expect([path, method]).toEqual([
       "/folders/" + text(jsonObject(body, "new folder")["@id"], "folder identity").split("/").at(-1),
@@ -581,7 +581,7 @@ describe("a dialog action while the deployment's base is unknown", () => {
     expect(request).toHaveBeenCalledWith("/folders", "POST", {
       folderId: "home",
       "schema:name": "Results",
-      "schema:description": "Results",
+      "schema:description": "",
     });
     const page = host(fixture);
     expect(fixture.componentInstance.inspectionRequired()).toBe(true);

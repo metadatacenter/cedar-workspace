@@ -8,7 +8,12 @@ function shownIn(element: Element | null, known: Map<Element, Box>): Box {
   if (!element || element === document.body) return { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const before = known.get(element);
   if (before) return before;
-  let area = shownIn(element.parentElement, known);
+  const parent =
+    element.parentElement ??
+    (element.getRootNode() instanceof ShadowRoot
+      ? (element.getRootNode() as ShadowRoot).host
+      : null);
+  let area = shownIn(parent, known);
   if (/auto|scroll|hidden|clip/.test(getComputedStyle(element).overflowY))
     area = common(area, element.getBoundingClientRect());
   known.set(element, area);

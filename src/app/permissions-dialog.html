@@ -211,7 +211,11 @@
                 tabindex="-1"
                 aria-hidden="true"
             /></span></span>
-          <span class="action-cell" role="cell"
+          <span
+            class="action-cell"
+            role="cell"
+            [cedarTooltip]="'Permissions.OwnerCannotBeRemoved' | translate"
+            [cedarTooltipClearsControls]="true"
             ><button
               disabled
               [attr.aria-label]="'Permissions.OwnerCannotBeRemoved' | translate"
@@ -261,8 +265,8 @@
             [cedarTooltip]="ownerHelp(row.isGroup) | translate"
             [cedarTooltipClearsControls]="true"
           >
-            @if(row.isGroup) {
-            <!-- A group's checkbox refuses rather than being disabled, so focus reaches its help. -->
+            @if(row.isGroup || !canTransfer) {
+            <!-- A refused owner checkbox takes focus so keyboard users can reach its help. -->
             <span
               class="owner-refused"
               role="checkbox"
@@ -270,7 +274,7 @@
               aria-checked="false"
               aria-disabled="true"
               [attr.aria-label]="row.ownerAria"
-              aria-describedby="permissions-group-owner-help"
+              [attr.aria-describedby]="row.isGroup ? 'permissions-group-owner-help' : 'permissions-only-owner-help'"
               (keydown.space)="$event.preventDefault()"
               ><input
                 spellcheck="false"
@@ -286,7 +290,7 @@
                 type="checkbox"
                 [checked]="false"
                 (click)="$event.preventDefault(); transfer(row.grant)"
-                [disabled]="!canTransfer || busy() || stale()"
+                [disabled]="busy() || stale()"
                 [attr.aria-label]="row.ownerAria"
             /></label>
             }
@@ -334,7 +338,8 @@
         }
       </div>
       <span hidden id="permissions-owner-help">{{'Permissions.OwnerHelp' | translate}}</span
-      ><span hidden id="permissions-group-owner-help">{{'Permissions.GroupCannotOwn' | translate}}</span>
+      ><span hidden id="permissions-group-owner-help">{{'Permissions.GroupCannotOwn' | translate}}</span
+      ><span hidden id="permissions-only-owner-help">{{'Permissions.OnlyOwnerTransfers' | translate}}</span>
     </section>
     }
   </div>

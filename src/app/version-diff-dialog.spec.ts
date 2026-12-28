@@ -286,6 +286,7 @@ describe("Compare versions dialog", () => {
     expect(relabelled.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe("→");
     expect(facts(relabelled)).toEqual([
       ["Code", "0000030"],
+      ["System", "http://purl.obolibrary.org/obo/cl.owl"],
       ["IRI", "http://purl.obolibrary.org/obo/CL_0000030"],
     ]);
 

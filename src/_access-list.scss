@@ -115,6 +115,9 @@ $action-slot: 28px;
     text-align: center;
     color: var(--cedar-text-muted);
     font-size: var(--cedar-font-size);
+    &:lang(hu) {
+      flex: 0 0 88px;
+    }
   }
   .role-cell {
     flex: 0 0 132px;
@@ -125,6 +128,9 @@ $action-slot: 28px;
     flex: 0 0 58px;
     align-items: center;
     justify-content: center;
+    &:lang(hu) {
+      flex: 0 0 84px;
+    }
   }
   // An owner checkbox is small, so its whole cell takes the press. The label adds nothing to the
   // layout, and the checkbox stays on top of the area it spreads over the cell.

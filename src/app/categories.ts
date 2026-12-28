@@ -151,8 +151,8 @@ export class Categories implements OnInit, OnDestroy {
     const node = this.selected();
     return (
       !!node &&
-      (this.name().trim() !== node["schema:name"] ||
-        this.description().trim() !== (node["schema:description"] ?? ""))
+      (this.name().trim() !== node["schema:name"].trim() ||
+        this.description().trim() !== (node["schema:description"] ?? "").trim())
     );
   });
   /** Whether the name was emptied, which keeps Save disabled. */

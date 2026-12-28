@@ -183,6 +183,7 @@
   },
   "GroupPicker": {
     "NoMatches": "No matches found.",
+    "SearchByNameHint": "No matches found. Search by name rather than email address.",
     "More": "Only the first {{limit}} matches are shown. Type more to narrow them."
   },
   "FriendlyDate": {
@@ -338,6 +339,21 @@
     "ControlledTermExclusionsOne": "{{count}} exclusion",
     "RulePattern": "pattern",
     "RuleTimezone": "timezone",
+    "RuleDecimalPlaces": "{{count}} decimal places",
+    "RuleDecimalPlacesOne": "{{count}} decimal place",
+    "TemporalSubtype": {
+      "date": "Date",
+      "time": "Time",
+      "dateTime": "Date and time"
+    },
+    "NumericSubtype": {
+      "decimal": "Decimal",
+      "integer": "Integer",
+      "int": "32-bit integer",
+      "long": "64-bit integer",
+      "float": "Float",
+      "double": "Double"
+    },
     "Granularity": {
       "year": "year",
       "month": "month",
@@ -700,6 +716,7 @@
     "RecheckAccess": "Recheck access",
     "CheckingAccess": "Checking access…",
     "AccessRestored": "Access is restored and the stored version is unchanged. Your edits have been kept; you can save again.",
+    "AccessRestoredCreate": "Access is restored. Your edits have been kept; you can save again.",
     "AccessUnavailable": "Access could not be checked. Your edits have been kept. Sign in or check your connection, then try again.",
     "CreateNotSaved": "The record was not created. Your edits remain in the editor. Save to create it.",
     "SignInAgain": "Sign in again",

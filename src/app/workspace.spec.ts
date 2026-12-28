@@ -1081,5 +1081,20 @@ describe("Angular Workspace", () => {
       expect(commands).toEqual(["/dashboard"]);
       expect(extras?.queryParams?.["search"]).toBe("foo");
     });
+
+    it("preserves Community Folders viewMode when submitting or clearing a search", async () => {
+      const f = await render();
+      const workspace = f.componentInstance;
+      const navigate = vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true);
+      workspace.params = new URLSearchParams({ sort: "name", viewMode: "view-special-folders" });
+      workspace.submitSearch("   ");
+      expect(navigate).toHaveBeenLastCalledWith(["/dashboard"], {
+        queryParams: { sort: "name", viewMode: "view-special-folders" },
+      });
+      workspace.submitSearch("cancer");
+      expect(navigate).toHaveBeenLastCalledWith(["/dashboard"], {
+        queryParams: { sort: "name", viewMode: "view-special-folders", search: "cancer" },
+      });
+    });
   });
 });

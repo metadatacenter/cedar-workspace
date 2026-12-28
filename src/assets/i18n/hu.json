@@ -32,7 +32,7 @@
     "Owner": "Tulajdonos",
     "User": "Felhasználó",
     "Group": "Csoport",
-    "LastModified": "Utolsó módosítás",
+    "LastModified": "Módosítva",
     "LatestVersion": "Legújabb verzió",
     "AllVersions": "Összes verzió",
     "IdCopied": "Azonosító másolva.",
@@ -177,12 +177,13 @@
     "CanAttachBody": "Csatolhatja és eltávolíthatja bármely szerkeszthető artefaktumáról.",
     "HeldAsOwner": "Ön ennek a kategóriának a tulajdonosa.",
     "HeldByRole": "Itt a(z) {{role}} szerepkörrel rendelkezik (közvetlenül vagy egy szülőkategórián keresztül).",
-    "CannotAttachTitle": "Nem csatolhatja ezt a kategóriát artefaktumokhoz",
+    "CannotAttachTitle": "Nem csatolhatja ezt a kategóriát elemekhez",
     "CannotAttachBody": "Ezt a kategóriát böngészheti, de nincs Osztályozó szerepköre sem rajta, sem szülőkategóriáján. Lépjen kapcsolatba a kategória tulajdonosával, ha engedélyt szeretne kérni a kategória elemekhez való csatolásához.",
     "NoDescription": "Nincs megadva leírás."
   },
   "GroupPicker": {
     "NoMatches": "Nincs találat.",
+    "SearchByNameHint": "Nincs találat. E-mail-cím helyett név alapján keressen.",
     "More": "Csak az első {{limit}} találat látható. Írjon be többet a szűkítéshez."
   },
   "FriendlyDate": {
@@ -233,7 +234,7 @@
     "Fields": {
       "BestMatch": "Legjobb egyezés",
       "Name": "Név",
-      "LastModified": "Utolsó módosítás",
+      "LastModified": "Módosítva",
       "Created": "Létrehozás dátuma"
     },
     "Directions": {
@@ -338,6 +339,21 @@
     "ControlledTermExclusionsOne": "{{count}} kizárás",
     "RulePattern": "minta",
     "RuleTimezone": "időzóna",
+    "RuleDecimalPlaces": "{{count}} tizedesjegy",
+    "RuleDecimalPlacesOne": "{{count}} tizedesjegy",
+    "TemporalSubtype": {
+      "date": "Dátum",
+      "time": "Idő",
+      "dateTime": "Dátum és idő"
+    },
+    "NumericSubtype": {
+      "decimal": "Tizedes",
+      "integer": "Egész",
+      "int": "32 bites egész",
+      "long": "64 bites egész",
+      "float": "Lebegőpontos",
+      "double": "Dupla pontosságú"
+    },
     "Granularity": {
       "year": "év",
       "month": "hónap",
@@ -700,6 +716,7 @@
     "RecheckAccess": "Hozzáférés újraellenőrzése",
     "CheckingAccess": "Hozzáférés ellenőrzése…",
     "AccessRestored": "A hozzáférés helyreállt, és a tárolt változat nem változott. A szerkesztések megmaradtak; újra menthet.",
+    "AccessRestoredCreate": "A hozzáférés helyreállt. A szerkesztések megmaradtak; újra menthet.",
     "AccessUnavailable": "Nem sikerült ellenőrizni a hozzáférést. A szerkesztések megmaradtak. Jelentkezzen be, vagy ellenőrizze a kapcsolatot, majd próbálja újra.",
     "CreateNotSaved": "A rekord nem jött létre. A módosításai megmaradtak a szerkesztőben. Mentéssel hozza létre.",
     "SignInAgain": "Újbóli bejelentkezés",

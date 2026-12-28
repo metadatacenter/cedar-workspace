@@ -484,30 +484,40 @@ test("the next member typed while the last one is saved keeps every letter", asy
   await expect(on.options).toHaveText(["Zoe Annand"]);
 });
 
-// The last five are short windows, or a page zoomed in, with room for the notice at neither end.
+// The last eight are short windows, or a page zoomed in (including 400% zoom), with room for the notice at neither end.
 for (const size of [
   { width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 1280, height: 400 }, { width: 1280, height: 300 },
   { width: 720, height: 450 }, { width: 640, height: 360 }, { width: 390, height: 500 },
+  { width: 320, height: 256 }, { width: 320, height: 200 }, { width: 360, height: 180 },
 ])
   test(`the notice of a change covers no control at ${size.width} by ${size.height}`, async ({ page, api }) => {
     await page.setViewportSize(size);
     await serve(page, [g("one", "First team")]);
     await page.goto("/groups?groupId=one");
     const on = parts(page);
+    const checkNoticeClear = async () => {
+      const notice = page.locator(".toast");
+      await expect(notice).toContainText("Group members saved.");
+      await expect(notice).toBeInViewport({ ratio: 1 });
+      expect(await notice.evaluate((toast) => {
+        const box = toast.getBoundingClientRect();
+        return [...document.querySelectorAll("main button, main input, main textarea, main [tabindex='0']")]
+          .filter((control) => !toast.contains(control))
+          .filter((control) => {
+            const { left, right, top, bottom, width } = control.getBoundingClientRect();
+            return width && left < box.right && right > box.left && top < box.bottom && bottom > box.top;
+          }).length;
+      })).toBe(0);
+    };
     await on.row("Sam Curator").getByRole("checkbox").click();
     await on.answer("Yes");
-    const notice = page.locator(".toast");
-    await expect(notice).toContainText("Group members saved.");
-    await expect(notice).toBeInViewport({ ratio: 1 });
-    expect(await notice.evaluate((toast) => {
-      const box = toast.getBoundingClientRect();
-      return [...document.querySelectorAll("main button, main input, main textarea")]
-        .filter((control) => !toast.contains(control))
-        .filter((control) => {
-          const { left, right, top, bottom, width } = control.getBoundingClientRect();
-          return width && left < box.right && right > box.left && top < box.bottom && bottom > box.top;
-        }).length;
-    })).toBe(0);
+    await checkNoticeClear();
+    // Removing a member must also leave every remaining control uncovered.
+    if (size.width <= 360 && size.height <= 256) {
+      await on.row("Sam Curator").getByRole("button").click();
+      await on.answer("Yes");
+      await checkNoticeClear();
+    }
   });
 
 test("a notice moves when the window changes size under it", async ({ page, api }) => {

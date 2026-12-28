@@ -45,7 +45,7 @@ import { StatusRegion } from "./status-region";
     <cedar-status [text]="visible() && !saidElsewhere() ? message() : ''" />
   }`,
   styleUrl: "./toast.scss",
-  host: { "(window:resize)": "resized()" },
+  host: { "(window:resize)": "resized()", "(window:scroll)": "resized()" },
 })
 export class Toast {
   readonly message = input("");
@@ -107,7 +107,7 @@ export class Toast {
       return;
     }
     let least = covered(first, controls);
-    let best: { left: number; top: number } | undefined;
+    let best: { left: number; top: number; maxWidth?: number } | undefined;
     // From the one end to the other, first along the end of the line and then along its start.
     const distance = Math.abs(other.top - first.top);
     for (const left of [first.left, innerWidth - first.right])
@@ -122,7 +122,58 @@ export class Toast {
           best = { left, top: y };
         }
       }
+    if (least > 0) {
+      const scan = (w: number, h: number, maxWidth?: number) => {
+        if (w > innerWidth - 8 || h > innerHeight - 8) return;
+        const maxTop = Math.max(4, innerHeight - h - 4);
+        const maxLeft = Math.max(4, innerWidth - w - 4);
+        const xs = [
+          ...new Set(
+            [first.left, innerWidth - first.right, 4, maxLeft].map((x) =>
+              Math.max(4, Math.min(maxLeft, x)),
+            ),
+          ),
+        ];
+        for (const left of xs) {
+          for (let y = 4; y <= maxTop && least > 0; y += 4) {
+            const area = covered(
+              { left, right: left + w, top: y, bottom: y + h },
+              controls,
+            );
+            if (area < least) {
+              least = area;
+              best = { left, top: y, maxWidth };
+            }
+          }
+          if (least > 0) {
+            const area = covered(
+              { left, right: left + w, top: maxTop, bottom: maxTop + h },
+              controls,
+            );
+            if (area < least) {
+              least = area;
+              best = { left, top: maxTop, maxWidth };
+            }
+          }
+        }
+      };
+      // In a short or zoomed window, scan the whole viewport first at the natural width.
+      scan(first.width, first.height);
+      // If controls still leave no free spot (such as narrow 400% zoom), wrap narrower so the
+      // notice fits beside right-aligned controls without covering any of them.
+      if (least > 0) {
+        for (const candidate of [220, 196, 176, 156, 136, 120]) {
+          if (candidate >= first.width - 8 || candidate > innerWidth - 8) continue;
+          toast.style.maxWidth = `${candidate}px`;
+          const box = toast.getBoundingClientRect();
+          scan(box.width, box.height, candidate);
+          if (least === 0) break;
+        }
+        toast.style.maxWidth = "";
+      }
+    }
     if (!best) return;
+    if (best.maxWidth !== undefined) toast.style.maxWidth = `${best.maxWidth}px`;
     toast.style.left = `${best.left}px`;
     toast.style.right = "auto";
     toast.style.top = `${best.top}px`;

@@ -136,7 +136,7 @@
       [cedarTooltip]="ownerHelp(row.isGroup) | translate"
       [cedarTooltipClearsControls]="true"
     >
-      @if(row.isGroup){
+      @if(row.isGroup || !canTransfer()){
       <span
         class="owner-refused"
         role="checkbox"
@@ -144,7 +144,7 @@
         aria-checked="false"
         aria-disabled="true"
         [attr.aria-label]="row.ownerAria"
-        aria-describedby="category-group-owner-help"
+        [attr.aria-describedby]="row.isGroup ? 'category-group-owner-help' : 'category-only-owner-help'"
         (keydown.space)="$event.preventDefault()"
         ><input spellcheck="false" type="checkbox" disabled tabindex="-1" aria-hidden="true"
       /></span>
@@ -155,7 +155,7 @@
           type="checkbox"
           [checked]="false"
           (click)="$event.preventDefault(); transfer(row.grant)"
-          [disabled]="!canTransfer() || busy() || stale()"
+          [disabled]="busy() || stale()"
           [attr.aria-label]="row.ownerAria"
       /></label>
       }
@@ -206,5 +206,6 @@
 <p>{{'Categories.Access.Everyone' | translate}}</p>
 }
 <span hidden id="category-owner-help">{{'Categories.Access.OwnerHelp' | translate}}</span
-><span hidden id="category-group-owner-help">{{'Categories.Access.GroupCannotOwn' | translate}}</span>
+><span hidden id="category-group-owner-help">{{'Categories.Access.GroupCannotOwn' | translate}}</span
+><span hidden id="category-only-owner-help">{{'Permissions.OnlyOwnerTransfers' | translate}}</span>
 }

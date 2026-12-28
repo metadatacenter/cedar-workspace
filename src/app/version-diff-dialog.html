@@ -131,6 +131,11 @@
                 <dt>{{ 'VersionDiff.Code' | translate }}</dt>
                 <dd>{{ change.code }}</dd>
               </div>
+              } @if (change.system) {
+              <div>
+                <dt>{{ 'VersionDiff.System' | translate }}</dt>
+                <dd>{{ change.system }}</dd>
+              </div>
               }
               <div>
                 <dt>{{ 'VersionDiff.Iri' | translate }}</dt>

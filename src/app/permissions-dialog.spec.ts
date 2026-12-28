@@ -1084,6 +1084,14 @@ describe("Permissions dialog", () => {
     expect(host.personId).toBe("everyone");
     expect(host.selectedPerson?.kind).toBe("group");
   });
+  it("does not ask to discard a picked principal when permissions are stale", async () => {
+    host.selectPerson("user");
+    host.stale.set(true);
+    const closed = vi.spyOn(host.closed, "emit");
+    await host.close();
+    expect(confirmation()).not.toHaveBeenCalled();
+    expect(closed).toHaveBeenCalledOnce();
+  });
   it("does not let a reload overlap a pending grant write", async () => {
     host.selectPerson("user");
     const addition = deferredCall<Reply>("addition request");
