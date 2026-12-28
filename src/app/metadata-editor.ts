@@ -347,6 +347,9 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   readonly checkRefused = signal(false);
   private pendingUpdate?: PendingMetadataUpdate;
   private creation?: PendingMetadataCreation;
+  private allowingDirtyDownload = false;
+  private lastAutoRecheck = 0;
+  private downloadListenerTarget?: EventTarget;
   readonly dirty = signal(false);
   readonly writable = signal(false);
   readonly error = signal("");
@@ -733,6 +736,9 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     element.addEventListener("metadataChange", this.metadataChanged);
     element.addEventListener("change", this.changed);
     element.addEventListener("validationChange", this.validated);
+    const target: EventTarget = element.shadowRoot ?? element;
+    this.downloadListenerTarget = target;
+    target.addEventListener("click", this.interceptDirtyDownload, true);
   }
   private detachEditorListeners(
     element: CedarEmbeddableEditorElement | undefined,
@@ -740,7 +746,63 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     element?.removeEventListener("metadataChange", this.metadataChanged);
     element?.removeEventListener("change", this.changed);
     element?.removeEventListener("validationChange", this.validated);
+    this.downloadListenerTarget?.removeEventListener(
+      "click",
+      this.interceptDirtyDownload,
+      true,
+    );
+    this.downloadListenerTarget = undefined;
     if (element) element.eventHandler = null;
+  }
+  private static readonly INSTANCE_DOWNLOAD_IDS = new Set([
+    "instance",
+    "instanceYaml",
+    "instanceYamlCompact",
+    "instanceTurtle",
+    "instanceNQuads",
+    "dataQuality",
+  ]);
+  private readonly interceptDirtyDownload = (event: Event) => {
+    if (this.allowingDirtyDownload || !this.dirty() || !this.alive) return;
+    const path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
+    const button = path.find(
+      (node): node is HTMLButtonElement =>
+        node instanceof Element && node.matches("button[data-download]"),
+    );
+    if (!button) return;
+    const downloadId = button.getAttribute("data-download") || "";
+    if (!MetadataEditor.INSTANCE_DOWNLOAD_IDS.has(downloadId)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void this.confirmDirtyDownload(button, downloadId);
+  };
+  private async confirmDirtyDownload(button: HTMLButtonElement, downloadId: string) {
+    const decision = this.state.checkpoint();
+    const accepted = await this.confirmation.confirm(
+      this.i18n.t("Metadata.DownloadUnsaved"),
+    );
+    if (!accepted || !this.alive || !decision()) return;
+    const root = this.editor?.nativeElement.shadowRoot ?? this.editor?.nativeElement;
+    let target: HTMLButtonElement | null =
+      button.isConnected || root?.contains(button) ? button : null;
+    if (!target) {
+      const trigger = root?.querySelector<HTMLButtonElement>(".download-trigger");
+      if (trigger) {
+        trigger.click();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        if (!this.alive || !decision()) return;
+        target = root?.querySelector<HTMLButtonElement>(
+          `button[data-download="${downloadId}"]`,
+        ) ?? null;
+      }
+    }
+    if (!target) return;
+    this.allowingDirtyDownload = true;
+    try {
+      target.click();
+    } finally {
+      this.allowingDirtyDownload = false;
+    }
   }
   private readonly metadataChanged = (event?: Event) => {
     // Once a CEE build emits `metadataChange`, detach the deprecated `change` alias so edits handle once.
@@ -1619,6 +1681,27 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   }
   back() {
     if (!this.saving()) void this.router.navigateByUrl(this.returnTo);
+  }
+  @HostListener("window:focus")
+  @HostListener("document:visibilitychange")
+  onTabReturn() {
+    if (
+      !this.alive ||
+      this.loading() ||
+      this.saving() ||
+      this.checkingSave() ||
+      (typeof document !== "undefined" && document.visibilityState === "hidden")
+    )
+      return;
+    const now = Date.now();
+    if (now - this.lastAutoRecheck < 2000) return;
+    if (this.openingAccessRefused && this.canRecheckOpeningAccess) {
+      this.lastAutoRecheck = now;
+      void this.recheckOpeningAccess();
+    } else if (this.canRecheckAccess() || this.checkRefused()) {
+      this.lastAutoRecheck = now;
+      void this.checkSaveStatus();
+    }
   }
   @HostListener("window:beforeunload", ["$event"]) beforeUnload(
     event: BeforeUnloadEvent,

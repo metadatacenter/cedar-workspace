@@ -116,3 +116,67 @@ test('confirmed metadata update without a revision recovers in place and keeps n
   await save.click();await expect(page.locator('.metadata-save-status')).toHaveText('Saved');
   expect(writes).toBe(2);expect(lastTag).toBe('"confirmed"');
 });
+
+test('dirty instance download asks for confirmation before downloading',async({page,api})=>{
+  await page.goto('/instances/edit/instance');
+  const name=page.getByLabel('Instance name',{exact:true});
+  await expect(name).toBeEditable();
+  await page.evaluate(()=>{
+    const cee=document.querySelector('cedar-embeddable-editor');
+    const host=cee.shadowRoot??cee;
+    window.__downloads=[];
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.setAttribute('data-download','instance');
+    btn.textContent='Instance JSON-LD';
+    btn.addEventListener('click',()=>window.__downloads.push('instance'));
+    host.append(btn);
+  });
+  // Clean form downloads without confirmation.
+  await page.locator('cedar-embeddable-editor button[data-download="instance"]').click();
+  expect(await page.evaluate(()=>window.__downloads)).toEqual(['instance']);
+  await expect(page.locator('dialog.confirmation-dialog')).toHaveCount(0);
+
+  // Dirty form asks first; Cancel blocks, Yes proceeds.
+  await name.fill('Unsaved title');
+  await page.locator('cedar-embeddable-editor button[data-download="instance"]').click();
+  const dialog=page.locator('dialog.confirmation-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Download without saving first?');
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>window.__downloads)).toEqual(['instance']);
+
+  await page.locator('cedar-embeddable-editor button[data-download="instance"]').click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button',{name:'Yes',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>window.__downloads)).toEqual(['instance','instance']);
+});
+
+test('returning focus to the tab after a 401 save refusal automatically rechecks access and keeps edits',async({page,api})=>{
+  let refused=true,writes=0;
+  await page.route('**/api/resource/template-instances/instance',route=>{
+    if(route.request().method()==='GET')return route.fallback();
+    writes++;
+    return route.fulfill(refused?{status:401,json:{message:'Session expired'}}:{json:{'@id':'instance'},headers:{ETag:'"saved"'}});
+  });
+  await page.goto('/instances/edit/instance');
+  const name=page.getByLabel('Instance name',{exact:true}),save=page.getByRole('button',{name:'Save',exact:true});
+  await name.fill('Retained across sign-in');
+  await save.click();
+  const recheck=page.getByRole('button',{name:'Recheck access',exact:true});
+  await expect(recheck).toBeVisible();
+  await expect(save).toBeDisabled();
+  // First save retried once after forced token refresh before failing with 401.
+  expect(writes).toBe(2);
+
+  refused=false;
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await expect(recheck).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  await expect(name).toHaveValue('Retained across sign-in');
+  await save.click();
+  await expect(page.locator('.metadata-save-status')).toHaveText('Saved');
+  expect(writes).toBe(3);
+});

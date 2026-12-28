@@ -684,6 +684,7 @@
     "FieldHidden": "A mező ebben az űrlapban rejtett.",
     "RevealUnavailable": "Ez a mező nem jelenik meg az űrlapon.",
     "DiscardChanges": "Elveti a metaadatok nem mentett módosításait?",
+    "DownloadUnsaved": "Nem mentett metaadat-módosításai vannak. Letölti mentés nélkül?",
     "SavedWithChanges": "Mentve. További, nem mentett módosításai vannak.",
     "SavedIdentityUnavailable": "Mentve, de a tárolt elemazonosítók nem ellenőrizhetők. A jelenlegi módosításai a szerkesztőben maradtak. Újabb mentés előtt töltse újra a metaadatokat.",
     "SavedVerificationUnavailable": "Mentve, de az ellenőrzés nem fejeződött be. A jelenlegi módosításai a szerkesztőben maradtak. Újabb mentés előtt ellenőrizze a mentés állapotát.",

@@ -11,6 +11,7 @@ import { useDeploymentApi } from "./resource-address";
 interface Auth {
   initUserHandler(ok: (authenticated: boolean) => void, fail: (error?: unknown) => void): void;
   refreshToken(seconds: number, ok: () => void, fail: () => void): void;
+  checkSso?(ok: () => void, fail: () => void): void;
   getToken(): string;
   getParsedToken(): {
     sub: string;
@@ -198,11 +199,17 @@ export class Backend {
     const pending = this.refresh;
     if (pending && (pending.forced || !forced)) return pending.done;
     const start = () =>
-      new Promise<void>((resolve, reject) =>
-        this.auth.refreshToken(seconds, resolve, () =>
-          reject(new HttpError(401, this.i18n.t("Errors.SessionExpired"))),
-        ),
-      );
+      new Promise<void>((resolve, reject) => {
+        const expired = () =>
+          reject(new HttpError(401, this.i18n.t("Errors.SessionExpired")));
+        this.auth.refreshToken(seconds, resolve, () => {
+          if (typeof this.auth.checkSso === "function") {
+            this.auth.checkSso(resolve, expired);
+          } else {
+            expired();
+          }
+        });
+      });
     const entry = {
       forced,
       done: (pending ? pending.done.catch(() => undefined).then(start) : start()).finally(() => {

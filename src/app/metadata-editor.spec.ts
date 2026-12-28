@@ -1303,6 +1303,67 @@ describe("Modern metadata host", () => {
     await edit();
     expect(cee.config).toMatchObject({ showDownloadMenu: true, readOnlyMode });
   });
+  it("confirms before downloading an instance while dirty, and allows template downloads without asking", async () => {
+    await edit();
+    const confirmSpy = vi.spyOn(TestBed.inject(Confirmation), "confirm");
+    const instanceButton = document.createElement("button");
+    instanceButton.setAttribute("data-download", "instance");
+    const templateButton = document.createElement("button");
+    templateButton.setAttribute("data-download", "templateSource");
+    let instanceDownloads = 0;
+    let templateDownloads = 0;
+    instanceButton.addEventListener("click", () => instanceDownloads++);
+    templateButton.addEventListener("click", () => templateDownloads++);
+    cee.append(instanceButton, templateButton);
+
+    // Clean form: downloads immediately without confirmation.
+    instanceButton.click();
+    expect(instanceDownloads).toBe(1);
+    expect(confirmSpy).not.toHaveBeenCalled();
+
+    // Dirty form: cancelling blocks instance download, template download proceeds unprompted.
+    host.name = "Edited Name";
+    host.changed();
+    expect(host.dirty()).toBe(true);
+
+    templateButton.click();
+    expect(templateDownloads).toBe(1);
+    expect(confirmSpy).not.toHaveBeenCalled();
+
+    confirmSpy.mockResolvedValueOnce(false);
+    instanceButton.click();
+    await Promise.resolve();
+    expect(confirmSpy).toHaveBeenCalledWith(
+      "You have unsaved metadata changes. Download without saving first?",
+    );
+    expect(instanceDownloads).toBe(1);
+
+    // Confirming replays the click and lets the instance download proceed.
+    confirmSpy.mockResolvedValueOnce(true);
+    instanceButton.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(instanceDownloads).toBe(2);
+  });
+  it("automatically rechecks access on window focus after a 401 save refusal without losing edits", async () => {
+    await edit();
+    host.name = "Unsaved title";
+    host.changed();
+    api.request.mockRejectedValueOnce(new HttpError(401, "Session expired"));
+    await host.save();
+    expect(host.canRecheckAccess()).toBe(true);
+    expect(host.dirty()).toBe(true);
+
+    // Returning to the tab triggers automatic access recheck (throttled against bursts).
+    const beforeCalls = api.request.mock.calls.length;
+    host.onTabReturn();
+    host.onTabReturn();
+    await vi.waitFor(() => expect(host.canRecheckAccess()).toBe(false));
+    expect(api.request.mock.calls.length).toBeGreaterThan(beforeCalls);
+    expect(host.name).toBe("Unsaved title");
+    expect(host.dirty()).toBe(true);
+    expect(host.error()).toBe("");
+  });
   it.each([
     "https://evil.example/dashboard",
     "//evil.example/dashboard",

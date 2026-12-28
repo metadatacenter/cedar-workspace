@@ -39,11 +39,15 @@ function withoutHistoryStep(keycloak) {
 
 function KeycloakUserHandler() {
 
-  const keycloak = withoutHistoryStep(new Keycloak({
-    "realm"   : "CEDAR",
-    "url"     : getCedarAuthUrl(),
-    "clientId": window.cedarKeycloakClientId || "cedar-angular-app"
-  }));
+  function createKeycloak() {
+    return new Keycloak({
+      "realm"   : "CEDAR",
+      "url"     : getCedarAuthUrl(),
+      "clientId": window.cedarKeycloakClientId || "cedar-angular-app"
+    });
+  }
+
+  let keycloak = withoutHistoryStep(createKeycloak());
 
   this.doLogin = function () {
     keycloak.login();
@@ -64,6 +68,32 @@ function KeycloakUserHandler() {
   this.refreshToken = function (minValidity, successCallback, errorCallback) {
     return keycloak.updateToken(minValidity).then(function (refreshed) {
       return successCallback(refreshed);
+    }).catch(function () {
+      return errorCallback();
+    });
+  };
+
+  /**
+   * Re-check the SSO cookie silently in a hidden frame after another tab signed in.
+   * Never redirects this tab, so unsaved edits remain intact if the session is still ended.
+   */
+  this.checkSso = function (successCallback, errorCallback) {
+    const fresh = createKeycloak();
+    fresh.login = function () {
+      return Promise.reject(new Error('Interactive sign-in required'));
+    };
+    return fresh.init({
+          onLoad: 'check-sso',
+          silentCheckSsoRedirectUri: window.location.origin + '/silent-check-sso.html',
+          checkLoginIframe: false,
+          pkceMethod: 'S256'
+        }).then(function (authenticated) {
+      if (authenticated && fresh.token) {
+        fresh.login = Keycloak.prototype.login;
+        keycloak = withoutHistoryStep(fresh);
+        return successCallback(true);
+      }
+      return errorCallback();
     }).catch(function () {
       return errorCallback();
     });
