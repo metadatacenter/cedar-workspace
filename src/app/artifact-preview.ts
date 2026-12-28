@@ -636,7 +636,8 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
           snapshot = {
             values: refValues,
             ...(refExclude.length > 0 ? { exclude: refExclude } : {}),
-            ...(refRules["includeInactive"] === true ? { includeInactive: true } : {}),
+            // A snapshot states this either way, so that it never depends on what a reader assumes.
+            includeInactive: refRules["includeInactive"] === true,
           };
           cache.set(key, snapshot);
         }
