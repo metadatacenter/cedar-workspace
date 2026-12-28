@@ -174,6 +174,8 @@ test("a dialog opened from the keyboard shows no help until focus moves, and one
     await page.locator(".resource-menu").getByRole("button", { name: "Permissions", exact: true }).focus();
     await page.keyboard.press("Enter");
     await expect(dialog.getByRole("button", { name: "Close permissions", exact: true })).toBeFocused();
+    // Until the roles load, Tab goes from Close to Done, and Shift+Tab then returns to a role that has since loaded.
+    await expect(dialog.getByRole("combobox", { name: "User or group" })).toBeEnabled();
   };
   const tip = page.getByRole("tooltip");
   await open();
