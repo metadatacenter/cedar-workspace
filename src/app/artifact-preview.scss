@@ -91,12 +91,6 @@ section {
 
 // A window too short for a fixed header and a useful preview body beneath it scrolls both together
 // (such as 400% zoom).
-@media (max-height: 360px) {
-  .artifact-preview[open] {
-    display: block;
-    overflow-y: auto;
-  }
-  section {
-    overflow: visible;
-  }
+.artifact-preview[open] {
+  @include patterns.dialog-short-viewport("section");
 }

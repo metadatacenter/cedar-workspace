@@ -154,12 +154,6 @@ footer button {
 }
 // A window too short for a header, a footer and a useful part of the body between them scrolls all
 // three together. A page zoomed to 400% is one.
-@media (max-height: 360px) {
-  dialog[open] {
-    display: block;
-  }
-  .permissions-body,
-  .access-list {
-    max-height: none;
-  }
+dialog[open] {
+  @include patterns.dialog-short-viewport(".permissions-body, .access-list");
 }
