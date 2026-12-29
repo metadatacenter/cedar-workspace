@@ -1,42 +1,6 @@
 {
   "schema": 1,
-  "findings": {
-    "2b84a49f998e00abd6d5": {
-      "file": "src/styles.scss",
-      "rule": "geometry",
-      "property": "min-height",
-      "value": "44px",
-      "count": 1
-    },
-    "9a92494e68bf377e5fee": {
-      "file": "src/app/groups.scss",
-      "rule": "geometry",
-      "property": "height",
-      "value": "13px",
-      "count": 1
-    },
-    "a79611315819abf5d622": {
-      "file": "src/styles.scss",
-      "rule": "geometry",
-      "property": "min-height",
-      "value": "5rem",
-      "count": 1
-    },
-    "e6c206f7d36065ee011a": {
-      "file": "src/styles.scss",
-      "rule": "geometry",
-      "property": "min-height",
-      "value": "80px",
-      "count": 1
-    },
-    "f9d9ecfe198b0c28ba20": {
-      "file": "src/app/groups.scss",
-      "rule": "geometry",
-      "property": "height",
-      "value": "34px",
-      "count": 1
-    }
-  },
+  "findings": {},
   "exceptions": {},
   "policy": 4
 }

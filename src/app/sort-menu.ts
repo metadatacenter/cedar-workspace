@@ -103,6 +103,11 @@ export class SortMenu {
     this.foldersFirstChange.emit(first);
     this.close();
   }
+  @HostListener("keydown", ["$event"])
+  onKeydown(event: KeyboardEvent) {
+    if (this.open() && this.panel()?.nativeElement.contains(event.target as Node))
+      this.key(event);
+  }
   key(event: KeyboardEvent) {
     if (event.key === "Escape") {
       event.preventDefault();

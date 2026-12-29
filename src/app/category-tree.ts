@@ -46,12 +46,9 @@ interface Row {
   imports: [Icon, TranslatePipe],
   template: `
     @if (rows().length) {
-      <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- One of the rows takes focus, and the tree handles the keys and clicks they receive. -->
       <div
         role="tree"
         [attr.aria-label]="'Categories.Title' | translate"
-        (keydown)="key($event)"
-        (click)="click($event)"
       >
         @for (row of rows(); track row.id) {
           <div
@@ -82,6 +79,10 @@ interface Row {
     }
   `,
   styleUrl: "./category-tree.scss",
+  host: {
+    "(keydown)": "key($event)",
+    "(click)": "click($event)",
+  },
 })
 export class CategoryTree {
   readonly root = input.required<CategoryNode>();

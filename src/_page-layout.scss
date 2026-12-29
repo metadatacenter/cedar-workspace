@@ -1,4 +1,4 @@
 // Workspace page layout measurements, shared by the global styles and the page components.
 
 // The top bar above every page. A page below it fills the rest of the window.
-$topbar-height: 80px;
+$topbar-height: calc(2 * var(--cedar-control-height-default) + var(--cedar-space-2));

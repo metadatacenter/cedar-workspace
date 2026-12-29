@@ -767,7 +767,7 @@ label {
   // Stacked, the panels have nothing beside them to be ruled off from.
   .navigation {
     width: 100%;
-    min-height: 44px;
+    min-height: spacing.$table-row-height;
     border-right: 0;
     padding: var(--cedar-space-4);
   }
@@ -1274,7 +1274,7 @@ cedar-metadata-page {
 }
 .account-card textarea {
   width: 100%;
-  min-height: 5rem;
+  min-height: calc(2 * var(--cedar-control-height-default) + var(--cedar-space-2));
 }
 .account-policy {
   line-height: var(--cedar-control-line-height-default);
