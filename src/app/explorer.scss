@@ -10,18 +10,48 @@
   flex-wrap: wrap;
   border-bottom: 1px solid var(--cedar-border-rule);
 }
-// The filters take their natural width, so the delete and view controls stay beside them until the
-// row is genuinely too narrow for all three.
+// The filters take their natural width, so Move, Delete and the view controls stay beside them until
+// the row is genuinely too narrow for them all.
 .explorer-toolbar > cedar-resource-filters {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
 }
-// Delete's place is kept while nothing is selected. Were it not, selecting an item could wrap the
-// toolbar and move the listing under the pointer, and a second click would reach another item.
-.selection-delete-space {
+// Move and Delete keep their place while nothing is selected. Were it not, selecting an item could
+// wrap the toolbar and move the listing under the pointer, and a second click would reach another item.
+.selection-actions {
+  display: flex;
   flex: none;
-  width: calc(var(--cedar-icon-size-default) + 2 * var(--cedar-space-3));
+  gap: var(--cedar-space-1);
+  width: calc(2 * (var(--cedar-icon-size-default) + 2 * var(--cedar-space-2)) + var(--cedar-space-1));
+}
+.selection-actions button {
+  padding-inline: var(--cedar-space-2);
+}
+// In a narrower window the controls draw together, the filters among them, so that the toolbar stays
+// on one row where it can. It never fits one row on a phone.
+@media (min-width: 550px) and (max-width: 1160px) {
+  .explorer-toolbar {
+    --explorer-toolbar-gap: var(--cedar-space-1);
+  }
+  .explorer-toolbar,
+  .explorer-toolbar .explorer-view-controls {
+    column-gap: var(--explorer-toolbar-gap);
+  }
+}
+// Near the two widths where the listing is narrowest, each filter also draws in around its text, which
+// makes room for the grid view's extra control, the sort menu.
+@media (min-width: 550px) and (max-width: 840px) {
+  .explorer-toolbar {
+    --explorer-filter-inset: var(--cedar-space-2);
+  }
+}
+// In the smallest of these windows the text also draws closer to its chevron, which makes room for the
+// longer of the version filter's two choices.
+@media (min-width: 550px) and (max-width: 600px) {
+  .explorer-toolbar {
+    --explorer-filter-gap: var(--cedar-space-1);
+  }
 }
 .explorer-view-controls {
   display: flex;
@@ -128,8 +158,39 @@ body.explorer-dragging.explorer-can-drop * {
   gap: var(--cedar-space-1);
   max-width: none;
 }
+// A name and, on a shared item, the mark that opens who it is shared with. The mark takes no height of
+// its own, and stands beside the last line of a name that has two.
+.explorer-title {
+  --explorer-name-line: var(--cedar-control-line-height-default);
+  column-gap: var(--cedar-space-2);
+}
+.explorer-grid .explorer-title {
+  display: flex;
+  align-items: flex-end;
+}
 .explorer-grid .explorer-name {
   @include patterns.resource-card-name;
+  min-width: 0;
+}
+// Without a mark, the name's box is as wide as the card.
+.explorer-grid .explorer-name:only-child {
+  flex: 1;
+}
+// As large as the icon, with the button's inset around it, so the row is as tall as without a mark and
+// the icon lines up with a name it stands beneath.
+.explorer-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--cedar-icon-size-small);
+  height: var(--explorer-name-line);
+}
+.explorer-item .explorer-shared {
+  @include patterns.icon-button;
+}
+.explorer-shared[aria-expanded="true"] {
+  background: var(--cedar-surface-selected);
 }
 .explorer-grid td:nth-child(2) {
   @include patterns.resource-card-meta;
@@ -171,6 +232,9 @@ body.explorer-dragging.explorer-can-drop * {
 }
 .explorer-grid .explorer-schema td:first-child {
   @include spacing.apply(gap, compact);
+}
+.explorer-grid .explorer-schema .explorer-title {
+  --explorer-name-line: var(--cedar-control-line-height-authoring);
 }
 .explorer-grid .explorer-schema .explorer-name {
   line-height: var(--cedar-control-line-height-authoring);

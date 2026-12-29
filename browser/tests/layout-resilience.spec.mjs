@@ -24,6 +24,11 @@ const screens = {
     await expect(page.locator(".table-scroll")).toHaveAttribute("aria-busy", "false");
     await select(page);
   },
+  "search results": async (page) => {
+    await page.goto("/dashboard?search=study");
+    await expect(page.locator(".table-scroll")).toHaveAttribute("aria-busy", "false");
+    await expect(page.locator("a.answer-search")).toBeVisible();
+  },
   "filter popover": async (page) => {
     await dashboard(page);
     await page.locator("cedar-filter-chip").first().getByRole("button").first().click();
@@ -111,7 +116,7 @@ const screens = {
   },
   "OpenView confirmation": async (page) => {
     await dashboard(page);
-    await action(page, "Enable Openview");
+    await action(page, "Enable OpenView");
   },
   // The preview shows the artifact in CEE, which its own suite checks.
   preview: async (page) => {

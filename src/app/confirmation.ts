@@ -79,7 +79,7 @@ export class Confirmation {
           confirmation.message()
         }}</span>
       </p>
-      <footer>
+      <footer role="none">
         <button autofocus (click)="decide(false)">
           {{ "Common.Cancel" | translate }}</button
         ><button class="primary" (click)="decide(true)">
@@ -110,9 +110,11 @@ export class ConfirmationOutlet {
   readonly confirmation = inject(Confirmation);
   readonly dialog = viewChild<ElementRef<HTMLDialogElement>>("dialog");
   constructor() {
+    // A question asked before the page has drawn the end of the last one takes over its dialog,
+    // which that answer closed. The message is read here so that the dialog opens again.
     effect(() => {
       const dialog = this.dialog()?.nativeElement;
-      if (dialog && !dialog.open) dialog.showModal();
+      if (this.confirmation.message() && dialog && !dialog.open) dialog.showModal();
     });
   }
   decide(accepted: boolean) {

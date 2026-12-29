@@ -5,7 +5,7 @@
   aria-labelledby="version-diff-title"
   (cancel)="$event.preventDefault(); close()"
 >
-  <header class="dialog-heading">
+  <header class="dialog-heading" role="none">
     <h2 id="version-diff-title" class="resource-dialog-title">
       <cedar-icon name="diverge" />{{ 'VersionDiff.Title' | translate }}
     </h2>
@@ -100,7 +100,7 @@
           aria-controls="version-diff-panel"
           [attr.aria-selected]="tab() === section.id"
           [attr.tabindex]="tab() === section.id ? 0 : -1"
-          (click)="tab.set(section.id)"
+          (click)="selectTab(section.id, panel)"
         >
           {{ section.key | translate }}
           <span class="version-diff-tab-count">{{ number(count(d, section.id)) }}</span>
@@ -108,6 +108,7 @@
         }
       </div>
       <div
+        #panel
         class="version-diff-panel"
         role="tabpanel"
         id="version-diff-panel"
@@ -129,6 +130,11 @@
               <div>
                 <dt>{{ 'VersionDiff.Code' | translate }}</dt>
                 <dd>{{ change.code }}</dd>
+              </div>
+              } @if (change.system) {
+              <div>
+                <dt>{{ 'VersionDiff.System' | translate }}</dt>
+                <dd>{{ change.system }}</dd>
               </div>
               }
               <div>

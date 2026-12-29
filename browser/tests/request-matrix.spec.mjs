@@ -149,6 +149,7 @@ const SITES = {
       await page.getByRole("button", { name: t("Dashboard.ActionsFor", { name: "Study metadata" }) }).first().click();
       await page.locator(".resource-menu").getByRole("button", { name: t("ResourceActions.Permissions"), exact: true }).click();
     },
+    text: { "an unexplained 500": (t) => t("Permissions.ServerProblem", { status: 500 }) },
   },
   "loading groups": {
     request: (method, path) => method === "GET" && path.endsWith("/api/group/groups"),

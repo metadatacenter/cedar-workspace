@@ -100,9 +100,8 @@ for (const width of [1440, 768, 375]) for (const view of ['list', 'grid']) {
     await expect(previous).toBeDisabled();
     const action = page.getByRole('button', { name: 'Actions for Record 1', exact: true });
     if (view === 'list') {
-      await region.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
-      // A phone listing still scrolls sideways to reach the row actions; a tablet one holds them.
-      if (width < 768) expect(await region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      // The listing holds each row's actions at every width, without scrolling sideways to them.
+      expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     }
     await action.scrollIntoViewIfNeeded();
     await expect(action).toBeInViewport();
@@ -114,6 +113,18 @@ for (const width of [1440, 768, 375]) for (const view of ['list', 'grid']) {
     await page.screenshot({ path: info.outputPath(`settled-actions-${view}-${width}.png`) });
   });
 }
+
+test('panels are ruled off beside the listing, and not where a phone stacks them', async ({ page, api }) => {
+  await listing(page, 'list');
+  const rules = () => page.evaluate(() => ['.navigation', '.information'].map((panel) => {
+    const { borderLeftWidth, borderRightWidth } = getComputedStyle(document.querySelector(`.workspace > ${panel}`));
+    return `${borderLeftWidth} ${borderRightWidth}`;
+  }));
+  for (const [width, ruled] of [[1280, ['0px 1px', '1px 0px']], [761, ['0px 1px', '1px 0px']], [760, ['0px 0px', '0px 0px']], [375, ['0px 0px', '0px 0px']]]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(rules, `${width}`).toEqual(ruled);
+  }
+});
 
 test('phone explicitly opened information receives focus and closing returns to the selected row', async ({ page, api }) => {
   await page.setViewportSize({ width: 375, height: 667 });
@@ -152,18 +163,68 @@ test('short breadcrumb links are at least 24 px square at 375 with the New menu 
   await listing(page, 'grid');
   const links = page.locator('.table-toolbar .breadcrumb-segment > a');
   await expect(links).toHaveText(names);
+  // What a tap reaches, which spreads over the separators beside a name shorter than that.
+  const target = (link) => link.evaluate((el) => {
+    const area = getComputedStyle(el, '::after'), box = el.getBoundingClientRect();
+    const [width, height] = [parseFloat(area.width), parseFloat(area.height)];
+    const [x, y] = [box.x + box.width / 2 - width / 2, box.y + box.height / 2 - height / 2];
+    const reached = [[x + 1, y + height / 2], [x + width - 1, y + height / 2], [x + width / 2, y + 1], [x + width / 2, y + height - 1]]
+      .every(([left, top]) => document.elementFromPoint(left, top) === el);
+    return { x, y, width, height, reached };
+  });
   await page.locator('#button-create').click();
   const menu = page.locator('.new-menu nav');
   await expect(menu).toBeVisible();
-  const menuBox = await menu.boundingBox();
   for (const link of await links.all()) {
-    const box = await link.boundingBox();
+    await link.scrollIntoViewIfNeeded();
+    // Scrolling to a link moves the menu too, so both are measured where they then stand.
+    const menuBox = await menu.boundingBox();
+    const box = await target(link);
+    expect(box.reached, `${await link.textContent()} answers a tap over its whole area`).toBe(true);
     expect(box.width).toBeGreaterThanOrEqual(24);
     expect(box.height).toBeGreaterThanOrEqual(24);
     const overlaps = box.x < menuBox.x + menuBox.width && menuBox.x < box.x + box.width
       && box.y < menuBox.y + menuBox.height && menuBox.y < box.y + box.height;
     expect(overlaps, `${await link.textContent()} overlaps the open New menu`).toBe(false);
   }
+});
+
+test('a short folder name leaves no gap before the next separator on a phone', async ({ page, api }) => {
+  const short = ['All', 'A', 'B2', 'Reports'];
+  await page.setViewportSize({ width: 375, height: 667 });
+  await listing(page, 'list');
+  await page.route('**/api/resource/folders/home/contents?**', (route) => route.fulfill({ json: { resources, totalCount: 54,
+    pathInfo: short.map((name, i) => ({ ...resource, '@id': `folder-${i}`, resourceType: 'folder', 'schema:name': name })) } }));
+  await page.reload();
+  await expect(page.locator('.table-toolbar .breadcrumbs a')).toHaveText(short);
+  const gaps = await page.locator('.breadcrumbs').first().evaluate((trail) => {
+    const names = [...trail.querySelectorAll('.breadcrumb-segment > a')], separators = [...trail.querySelectorAll('.breadcrumb-separator')];
+    const text = (el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); };
+    return separators.map((separator, i) => [separator.getBoundingClientRect().left - text(names[i]).right, text(names[i + 1]).left - separator.getBoundingClientRect().right]);
+  });
+  for (const gap of gaps.flat()) expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+});
+
+// The panels stack below 761 px, so the listing is narrowest at 761 px and again on a small window.
+for (const language of ['English', 'Hungarian']) for (const view of ['list', 'grid']) for (const width of [550, 562, 578, 586, 600, 760, 761, 778, 786, 840, 841]) test(`the ${view} view's toolbar stays on one row at ${width} in ${language}`, async ({ page, api }) => {
+  if (language === 'Hungarian') await page.addInitScript(() => Object.defineProperty(navigator, 'languages', { get: () => ['hu-HU'] }));
+  await page.setViewportSize({ width, height: 800 });
+  await listing(page, view);
+  const information = page.locator('[aria-controls="workspace-information"]');
+  if (await information.getAttribute('aria-expanded') === 'true') await information.click();
+  await expect(information).toHaveAttribute('aria-expanded', 'false');
+  const oneRow = async () => {
+    const middles = await page.locator('.explorer-toolbar').evaluate((bar) =>
+      [...bar.querySelectorAll('cedar-filter-chip, .version-filter, .selection-actions, .explorer-view-controls')].map((el) => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; }));
+    expect(middles).toHaveLength(5);
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
+  };
+  await oneRow();
+  // The version filter grows with its choice, and the latest version is the longer one.
+  const choice = page.locator('.version-choice-label'), all = await choice.textContent();
+  await page.locator('.version-filter select').selectOption('latest');
+  await expect(choice).not.toHaveText(all.trim());
+  await oneRow();
 });
 
 test('tablet central scrolling keeps filter actions reachable with both panels open', async ({ page, api }) => {
@@ -287,18 +348,19 @@ for (const width of [1440, 1280, 1180]) test(`selecting an item leaves the listi
   const toolbar = page.locator('.explorer-toolbar');
   const remove = toolbar.locator('.selection-delete');
   await expect(remove).toHaveCount(0);
-  const place = await toolbar.locator('.selection-delete-space').evaluate((el) => el.getBoundingClientRect().width);
+  const place = await toolbar.locator('.selection-actions').evaluate((el) => el.getBoundingClientRect().width);
   const second = page.locator('[data-resource-id="record-2"]');
   const before = await second.boundingBox();
   await page.mouse.click(before.x + before.width / 3, before.y + before.height / 2);
   await expect(second).toHaveAttribute('aria-selected', 'true');
   await expect(remove).toBeVisible();
   expect(await second.boundingBox()).toEqual(before);
-  expect(await remove.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(place, 0);
+  const [left, right] = [await toolbar.locator('.selection-move').boundingBox(), await remove.boundingBox()];
+  expect(right.x + right.width - left.x).toBeCloseTo(place, 0);
 });
 
-// Selecting a row adds Delete beside the filters. The view switch stays on that row while the
-// filters, Delete and the switch fit, and moves below the filters only when they do not.
+// Selecting a row adds Move and Delete beside the filters. The view switch stays on that row while the
+// filters, both buttons and the switch fit, and moves below the filters only when they do not.
 for (const width of [900, 768, 375]) test(`the view switch stays beside the filters and Delete at ${width} unless they do not fit`, async ({ page, api }) => {
   await page.setViewportSize({ width, height: 667 });
   await listing(page, 'list');

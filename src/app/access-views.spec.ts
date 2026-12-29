@@ -99,8 +99,8 @@ describe("Groups legacy view contracts", () => {
     expect(
       el
         .querySelector('[aria-label="Back to Workspace"]')
-        ?.getAttribute("href"),
-    ).toBe("/dashboard");
+        ?.tagName,
+    ).toBe("BUTTON");
     expect(
       el.querySelector("#manage-groups-tab")?.getAttribute("aria-selected"),
     ).toBe("true");
@@ -223,7 +223,7 @@ describe("Groups legacy view contracts", () => {
     const { fixture, host, el } = await render();
     await host.select(group);
     await fixture.whenStable();
-    const roster = defined(el.querySelector(".groups-member-list"), "member list");
+    const roster = defined(el.querySelector(".groups-member-rows"), "member list");
     expect(roster.getAttribute("role")).toBe("list");
     expect(roster.getAttribute("aria-label")).toBeTruthy();
     expect(roster.querySelectorAll('[role="listitem"]').length).toBe(members.length);
@@ -305,6 +305,7 @@ describe("Permissions legacy view contracts", () => {
           useValue: {
             request,
             report: async () => ({ data: resource }),
+            profile: { "@id": "me" },
             path: () => "/templates/artifact",
             config: { groupRestAPI: "https://groups.example", resourceRestAPI: "https://resource.example" },
           },
@@ -348,7 +349,7 @@ describe("Permissions legacy view contracts", () => {
     expect(el.querySelector(".resource-name")?.textContent).toBe("Study");
     expect(el.querySelectorAll("cedar-group-picker")).toHaveLength(1);
     expect(el.textContent).toContain("Add users or groups");
-    expect(el.textContent).toContain("Owner and direct role assignments");
+    expect(el.textContent).toContain("Owner and roles");
     expect(
       el.querySelector('[role="columnheader"].type-cell')?.textContent,
     ).toBe("Type");
@@ -459,11 +460,17 @@ describe("Permissions legacy view contracts", () => {
         "role menu",
       ).disabled,
     ).toBe(true);
+    const ownerControl = defined(
+      el.querySelector('[aria-label="Make Grace Hopper the owner"]'),
+      "ownership checkbox",
+    );
+    expect(ownerControl.getAttribute("role")).toBe("checkbox");
+    expect(ownerControl.getAttribute("aria-disabled")).toBe("true");
     expect(
       instance(
-        el.querySelector('[aria-label="Make Grace Hopper the owner"]'),
+        ownerControl.querySelector("input[type=checkbox]"),
         HTMLInputElement,
-        "ownership checkbox",
+        "inner ownership checkbox",
       ).disabled,
     ).toBe(true);
     expect(
@@ -478,7 +485,28 @@ describe("Permissions legacy view contracts", () => {
     expect(summary).toContain(`Your role: ${defined(role[0], "role initial").toUpperCase() + role.slice(1)}.`);
     expect(summary).toContain(manages ? "You can change roles" : "You cannot change roles");
     expect(el.querySelector(".role-help")?.textContent).toContain("can view, edit and delete.");
-    expect(el.textContent).toContain("Removing a direct role may leave access");
+    expect(el.textContent).toContain("Access can also come through groups, including Everyone.");
+  });
+  it("shows roles from folders without a way to change them, and says so only when there are some", async () => {
+    const { fixture, host: dialog, el } = await render();
+    expect(el.querySelectorAll(".access-row.inherited")).toHaveLength(0);
+    expect(el.textContent).not.toContain("changed on that folder");
+    expect(el.textContent).not.toContain("a folder you cannot open");
+    (dialog as unknown as { aboveRoles: { set(roles: unknown[]): void } }).aboveRoles.set([
+      { from: "Trials", permissions: { owner, userPermissions: [{ user, role: "manager" }], groupPermissions: [] } },
+    ]);
+    dialog.rolesHidden.set(true);
+    fixture.changeDetectorRef.markForCheck();
+    await fixture.whenStable();
+    const rows = [...el.querySelectorAll(".access-row.inherited")];
+    expect(
+      rows.map((row) =>
+        [".principal-name", ".inherited-from", ".type-cell", ".role-cell"].map((cell) => row.querySelector(cell)?.textContent?.trim()),
+      ),
+    ).toEqual([["Grace Hopper", "From Trials", "User", "Manager"]]);
+    expect(rows[0]?.querySelectorAll("button, select, input")).toHaveLength(0);
+    expect(el.textContent).toContain("A role from a folder is changed on that folder.");
+    expect(el.textContent).toContain("This resource is in a folder you cannot open. Roles from that folder are not shown.");
   });
   it("describes ownership without promising grant management on a protected folder", async () => {
     const { el } = await render(["readResource"], "folder", { owner: true, role: "manager" });
@@ -498,13 +526,13 @@ describe("Permissions legacy view contracts", () => {
   });
   it("keeps the mounted native dialog open on Escape during a pending save", async () => {
     const { host, el } = await render();
-    host.busy.set(true);
+    const saving = defined(host.coordinator.write(), "a save under way");
     const closed = vi.spyOn(host.closed, "emit");
     const dialog = instance(el.querySelector("dialog"), HTMLDialogElement, "Permissions dialog");
     dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
     expect(closed).not.toHaveBeenCalled();
     expect(dialog.open).toBe(true);
-    host.busy.set(false);
+    saving.finish();
     dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
     expect(closed).toHaveBeenCalledOnce();
   });

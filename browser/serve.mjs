@@ -11,6 +11,8 @@ const types = {
   ".woff2": "font/woff2",
 };
 export function createWorkspaceServer(root = defaultRoot) {
+  // Cache immutable build assets for this server instance's lifetime.
+  const cache = new Map();
   return createServer(async (request, response) => {
     const path = new URL(request.url, "http://localhost").pathname;
     const file = path.startsWith("/workspace-build/")
@@ -23,13 +25,16 @@ export function createWorkspaceServer(root = defaultRoot) {
       response.writeHead(403).end();
       return;
     }
-    let body;
-    try {
-      // Read before committing a 200: a missing asset must return 404, not crash the server.
-      body = await readFile(full);
-    } catch {
-      response.writeHead(404).end();
-      return;
+    let body = cache.get(full);
+    if (body === undefined) {
+      try {
+        // Read before committing a 200: a missing asset must return 404, not crash the server.
+        body = await readFile(full);
+        cache.set(full, body);
+      } catch {
+        response.writeHead(404).end();
+        return;
+      }
     }
     response
       .writeHead(200, {

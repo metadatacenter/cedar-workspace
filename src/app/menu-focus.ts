@@ -1,5 +1,8 @@
 import { Directive, ElementRef, HostListener, inject } from "@angular/core";
 
+/** What an item of the listing can have open, which takes Escape before the listing does. */
+export const rowPopups = ".resource-menu,cedar-shared-with";
+
 /**
  * Whether `event` moves focus from a node inside one of `within` to a node outside all of them.
  *

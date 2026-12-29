@@ -129,6 +129,58 @@ describe("the caller's group membership", () => {
     },
   );
 
+  it("leaves a group once, and only when the person may and says so", async () => {
+    const { host, request, fixture, el } = await render({ member: true, administrator: false });
+    const confirm = vi.spyOn(TestBed.inject(Confirmation), "confirm").mockResolvedValue(false);
+    await host.select(group);
+    await fixture.whenStable();
+    const left = () => request.mock.calls.filter((call: unknown[]) => call[1] === "DELETE").map(([path]) => path);
+    expect(host.canLeave()).toBe(true);
+    await host.leave();
+    expect(left()).toEqual([]);
+
+    // The membership can change while the question is open.
+    confirm.mockImplementationOnce(async () => {
+      host.callerMembership.set({ member: true, administrator: true });
+      return true;
+    });
+    await host.leave();
+    expect(left()).toEqual([]);
+
+    host.callerMembership.set({ member: true, administrator: false });
+    confirm.mockResolvedValue(true);
+    await host.leave();
+    expect(left()).toEqual(["https://groups.example/groups/team/membership/me"]);
+    expect(host.callerMembership()).toEqual({ member: false, administrator: false });
+    expect(host.canLeave()).toBe(false);
+    await host.leave();
+    expect(left()).toHaveLength(1);
+    await fixture.whenStable();
+    expect(el.textContent).toContain("You are not a member of this group.");
+  });
+
+  it.each([
+    ["names", { administrators: [{ firstName: "Sam", lastName: "Curator" }, { firstName: "Ana" }, {}] }, ["Ana", "Sam Curator", "Unnamed user"]],
+    ["no list", {}, []],
+    ["a name that is no text", { administrators: [{ firstName: 7 }] }, []],
+    ["an entry that is no person", { administrators: ["Sam"] }, []],
+  ] as const)("shows a member who runs the group, given %s", async (_, answer, names) => {
+    const { host, request } = await render({ member: true, administrator: false });
+    const others = request.getMockImplementation()!;
+    request.mockImplementation(async (path) =>
+      path.endsWith("/administrators") ? { data: answer } : others(path),
+    );
+    await host.select(group);
+    expect(host.administratorNames()).toEqual(names);
+    expect(host.error()).toBe("");
+  });
+
+  it("asks who runs a group only for its members", async () => {
+    const { host, request } = await render({ member: false, administrator: false });
+    await host.select(group);
+    expect(request.mock.calls.some(([path]) => path.endsWith("/administrators"))).toBe(false);
+  });
+
   it("does not carry membership into another group or accept a late reply", async () => {
     const { host, readMembership } = await render();
     await host.select(group);
@@ -167,7 +219,7 @@ describe("the caller's group membership", () => {
   it.each(["demote", "remove"])(
     "updates own status after self-%s without retaining the roster",
     async (action) => {
-      const { host, request, readMembership } = await render();
+      const { host, request } = await render();
       host.selected.set(group);
       host.members.set([me, admin]);
       host.memberEtag = '"1"';
@@ -187,7 +239,10 @@ describe("the caller's group membership", () => {
       expect(host.members()).toBeNull();
       expect(host.restricted()).toBe(true);
       expect(host.canAdmin).toBe(false);
-      expect(readMembership).not.toHaveBeenCalled();
+      // The page reads the person's own groups when it opens, and asks about none of them again.
+      expect(request.mock.calls.map(([path]) => path).filter((path) => path.endsWith("/membership/me"))).toEqual([
+        "https://groups.example/groups/membership/me",
+      ]);
     },
   );
 });

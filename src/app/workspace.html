@@ -5,6 +5,7 @@
   [brandQuery]="navigationQuery()"
   [(search)]="search"
   (searched)="submitSearch($event)"
+  (cleared)="clearSearch()"
 >
   <button
     cedarHeaderStart
@@ -52,7 +53,7 @@
 </div>
 }
 <!-- The toast and the status region stay in the page while empty, so that a screen reader announces each message that arrives in them. -->
-<cedar-toast [message]="notice()" [saidElsewhere]="notice() === saidNotice()" />
+<cedar-toast [message]="notice()" [saidElsewhere]="notice() === saidNotice()" [warns]="notice() === unfinishedNotice()" clearsControls="bottom" />
 <cedar-status [text]="ready() ? '' : ('Dashboard.Connecting' | translate)" />
 @if(!ready()){
 <p class="loading">{{'Dashboard.Connecting' | translate}}</p>
@@ -77,7 +78,7 @@
       >
         {{'Dashboard.New' | translate}} <cedar-icon name="add" />
       </summary>
-      <nav>
+      <nav [attr.aria-label]="'Dashboard.New' | translate">
         <button
           (click)="openNew('new-folder')"
           [disabled]="!can(currentFolder(),'createInFolder')"
@@ -106,13 +107,16 @@
         ><button disabled>
           <cedar-icon name="field-multi-list" />{{'ResourceTypes.value-constraint' | translate}}</button
         >}
+        @if(currentFolder() && !can(currentFolder(),'createInFolder')){
+        <p class="new-menu-note">{{'Dashboard.CannotAddHere' | translate}}</p>
+        }
       </nav>
     </details>
     <nav class="destinations">
       <a
         routerLink="/dashboard"
         [queryParams]="navigationQuery()"
-        [class.active]="!params.has('sharing')&&!params.has('search')&&!params.has('viewMode')"
+        [class.active]="!params.has('sharing')&&!params.has('search')&&!params.has('viewMode')&&folder===api.profile.homeFolderId"
         ><cedar-icon name="home" />{{'Common.Home' | translate}}</a
       >
       <a
@@ -138,7 +142,7 @@
     </nav>
     }
   </aside>
-  <main tabindex="-1" (keydown)="explorerKeys($event)">
+  <main tabindex="-1">
     <!-- The page's one main heading, in each view. The Information panel's title is a section heading. -->
     <h1 class="sr-only">{{'Common.Workspace' | translate}}</h1>
     <!-- The toolbars and the listing, which scroll together above paging when the central
@@ -150,7 +154,7 @@
         class="breadcrumbs"
       >
         @if(params.has('search')){<span
-          >{{'Dashboard.SearchResults' | translate: {query:
+          >{{searchHeading | translate: {query:
           params.get('search')} }}</span
         >} @else if(params.has('sharing')){<span
           >{{(params.get('sharing')==='shared-with-me'?'Dashboard.SharedWithMe':'Dashboard.SharedWithEveryone')
@@ -158,7 +162,7 @@
         >} @else if(params.has('viewMode')){<span
           >{{'Dashboard.CommunityFolders' | translate}}</span
         >} @else { @for(p of path();track p['@id'];let first=$first;let last=$last){<span class="breadcrumb-segment"
-          >@if(!first){<span class="breadcrumb-separator" aria-hidden="true">/</span>}<a
+          >@if(!first){<span class="breadcrumb-separator" aria-hidden="true">/</span>}@if(opens(p)){<a
           routerLink="/dashboard"
           [queryParams]="navigationQuery({folderId:p['@id']})"
           [attr.aria-current]="last?'page':null"
@@ -167,31 +171,56 @@
           [class.explorer-drop-eligible]="validDropIds().has(p['@id'])"
           [class.explorer-move-complete]="movedTarget()===p['@id']"
           >{{title(p)==='/'?('Common.All' | translate):title(p)}}</a
-        ></span>} }
+        >} @else {<span class="closed-folder">{{title(p)==='/'?('Common.All' | translate):title(p)}}</span>}</span>} }
       </nav>
-      <button
-        (click)="load(true)"
-        [attr.aria-label]="'Dashboard.Refresh' | translate"
-        [cedarTooltip]="'Dashboard.Refresh' | translate"
-        [disabled]="loading()"
-      >
-        <cedar-icon name="refresh" />
-      </button>
+      <div class="listing-actions">
+        @if(sharedFolder; as folder){
+        <button
+          type="button"
+          class="folder-permissions"
+          (click)="openPermissions(folder, 'folder')"
+          [attr.aria-label]="'Dashboard.FolderPermissions' | translate"
+          [cedarTooltip]="'Dashboard.FolderPermissions' | translate"
+          [disabled]="loading()"
+        >
+          <cedar-icon name="permissions" />
+        </button>
+        }
+        <button
+          class="refresh-listing"
+          (click)="refresh()"
+          [attr.aria-label]="'Dashboard.Refresh' | translate"
+          [cedarTooltip]="'Dashboard.Refresh' | translate"
+          [disabled]="loading()"
+        >
+          <cedar-icon name="refresh" />
+        </button>
+      </div>
     </div>
+    @if(answerQuery(); as query){<a
+      class="answer-search"
+      routerLink="/dashboard"
+      [queryParams]="query"
+      (click)="followAnswerLink()"
+      >{{'Dashboard.SearchAnswers' | translate}}</a
+    >}
     <div class="explorer-toolbar">
       <cedar-resource-filters
         [value]="filters"
-        [version]="version"
+        [version]="shownVersion"
         (versionChange)="setVersion($event)"
         (filtersChange)="changeFilters($event)"
       />
-      @if(selection().length) {
-      <button class="selection-delete" [class.explorer-drop-eligible]="dragging().length > 0 && !deleteDrop()" [class.explorer-delete-target]="deleteDrop()" [attr.aria-label]="'SelectionDeletion.Action' | translate: {count: selection().length}" type="button" (click)="openSelectionDeletion($event)" [disabled]="loading() || moving()">
-        <cedar-icon name="delete" />
-      </button>
-      } @else {
-      <span class="selection-delete-space" aria-hidden="true"></span>
-      }
+      <div class="selection-actions">
+        @if(selection().length) {
+        <button class="selection-move" type="button" [attr.aria-label]="'Explorer.MoveSelected' | translate: {count: selection().length}" [cedarTooltip]="'Explorer.MoveSelected' | translate: {count: selection().length}" (click)="openSelectionMove($event)" [disabled]="loading() || moving() || !canMoveSelection()">
+          <cedar-icon name="move" />
+        </button>
+        <button class="selection-delete" [class.explorer-drop-eligible]="dragging().length > 0 && !deleteDrop()" [class.explorer-delete-target]="deleteDrop()" [attr.aria-label]="'SelectionDeletion.Action' | translate: {count: selection().length}" [cedarTooltip]="'SelectionDeletion.Action' | translate: {count: selection().length}" type="button" (click)="openSelectionDeletion($event)" [disabled]="loading() || moving()">
+          <cedar-icon name="delete" />
+        </button>
+        }
+      </div>
       <div class="explorer-view-controls">
         <div
           class="explorer-view-switch"
@@ -217,9 +246,10 @@
         </div>
         @if(grid()){<cedar-sort-menu
           [sort]="sort"
-          [version]="version"
+          [version]="shownVersion"
           (versionChange)="setVersion($event)"
           [foldersFirst]="params.get('folders') === 'first'"
+          [searching]="searching"
           (sortChange)="setSort($event)"
           (foldersFirstChange)="setFoldersFirst($event)"
         />}
@@ -238,6 +268,7 @@
       [selectionDisabled]="loading() || moving()"
       (selectionChange)="setSelection($event)"
       (openItem)="openItem($event)"
+      (chosen)="showDetails($event)"
     >
       <!-- A grid, so that its rows take aria-selected. It is one Tab stop: the arrow keys move
            between rows, and Tab reaches one row and the controls inside it. -->
@@ -285,9 +316,10 @@
               @if(!grid()){
               <cedar-sort-menu
                 [sort]="sort"
-                [version]="version"
+                [version]="shownVersion"
                 (versionChange)="setVersion($event)"
                 [foldersFirst]="params.get('folders') === 'first'"
+                [searching]="searching"
                 (sortChange)="setSort($event)"
                 (foldersFirstChange)="setFoldersFirst($event)"
               />
@@ -304,6 +336,7 @@
           [grid]="grid()"
           [selectedIds]="selectedIdSet()"
           [canDragSelection]="canDragSelection()"
+          [canMoveSelection]="canMoveSelection()"
           [dropTarget]="dropTarget()"
           [validDropIds]="validDropIds()"
           [movedTarget]="movedTarget()"
@@ -312,6 +345,7 @@
           [menuId]="menu()"
           [menuLeft]="menuLeft()"
           [menuTop]="menuTop()"
+          [sharedId]="shared()?.resource?.['@id'] ?? null"
           [loadingOrMoving]="loadingOrMoving()"
           [folder]="folder"
           [config]="api.config"
@@ -330,12 +364,13 @@
           (toggleRowMenu)="toggleMenu($event.resource, $event.event)"
           (menuKeyDown)="menuKey($event)"
           (menuAction)="act($event.action, $event.resource)"
+          (toggleShared)="toggleShared($event.resource, $event.event)"
         ></tbody>
       </table>
       @if(loading()&&!refreshing()){
       <p class="empty">{{'Common.Loading' | translate}}</p>
       } @else if(!rows().length && !listingFailed()){
-      <p class="empty">{{'Dashboard.NoItems' | translate}}</p>
+      <p class="empty">{{emptyText | translate}}</p>
       }
       </div>
     </div>
@@ -412,27 +447,28 @@
       <dt class="location-label">{{'Dashboard.Location' | translate}}</dt>
       <dd class="detail-with-copy">
         <span
-          >@for(p of location(r);track p['@id'];let last=$last){<a
+          >@for(p of location(r);track p['@id'];let last=$last){@if(opens(p)){<a
             routerLink="/dashboard"
             [queryParams]="navigationQuery({folderId:p['@id']})"
             >{{title(p)==='/'?('Common.All' | translate):title(p)}}</a
-          >@if(!last){<span class="breadcrumb-separator" aria-hidden="true"
+          >} @else {<span class="closed-folder">{{title(p)==='/'?('Common.All' | translate):title(p)}}</span>}@if(!last){<span class="breadcrumb-separator" aria-hidden="true"
             >/</span
           >}}</span
         >
-        @if(parentId(r); as id){
+        @if(parent(r); as folder){ @if(opens(folder)){
         <a
           class="detail-action"
           routerLink="/dashboard"
-          [queryParams]="navigationQuery({folderId:id})"
+          [queryParams]="navigationQuery({folderId:folder['@id']})"
           [attr.aria-label]="'Dashboard.OpenLocation' | translate"
           aria-describedby="information-name"
           [cedarTooltip]="'Dashboard.OpenLocation' | translate"
           ><cedar-icon name="go-to"
         /></a>
+        }
         <cedar-copy-button
           [label]="'Dashboard.CopyLocation' | translate"
-          (copied)="copyId(id)"
+          (copied)="copyLocation(r)"
         />
         }
       </dd>
@@ -457,11 +493,25 @@
         >
       </dd>
       <dt>{{'Dashboard.Access' | translate}}</dt>
-      <dd>
-        <span [attr.lang]="r.currentUserPermissions?.owner ? null : roleLanguage(r)"
-          >{{r.currentUserPermissions?.owner?('Common.Owner' | translate):role(r)}}</span
+      <dd class="detail-with-copy">
+        <div>
+          <span [attr.lang]="r.currentUserPermissions?.owner ? null : roleLanguage(r)"
+            >{{r.currentUserPermissions?.owner?('Common.Owner' | translate):role(r)}}</span
+          >
+          @if(everyoneAccess(r); as everyone){<small>{{everyone | translate}}</small>}
+        </div>
+        @if(can(r, 'readResource')){
+        <button
+          type="button"
+          class="detail-action panel-permissions"
+          (click)="openPermissions(r, 'panel')"
+          [attr.aria-label]="'ResourceActions.Permissions' | translate"
+          aria-describedby="information-name"
+          [cedarTooltip]="'ResourceActions.Permissions' | translate"
         >
-        @if(everyoneAccess(r); as everyone){<small>{{everyone | translate}}</small>}
+          <cedar-icon name="permissions" />
+        </button>
+        }
       </dd>
       @if(r.resourceType==='value-constraint' && vcDetails(); as vc){
       <dt>{{'Dashboard.Datatype' | translate}}</dt>
@@ -852,10 +902,20 @@
   </aside>
 </div>
 @if(dialog();as d){ @if(d.action === 'permissions' && d.resource) {
+@defer (on immediate) {
 <cedar-permissions-dialog
   [resource]="d.resource"
   (closed)="permissionsClosed($event)"
+  (closedUnfinished)="unfinishedNotice.set($event); permissionsClosed($event)"
 />
+}
+} @else if(d.action === 'download' && d.resource) {
+@defer (on immediate) {
+<cedar-download-dialog
+  [resource]="d.resource"
+  (closed)="dialog.set(null)"
+/>
+}
 } @else if(d.action === 'compare-versions' && d.resource) {
 <cedar-version-diff-dialog
   [resource]="d.resource"
@@ -865,28 +925,47 @@
 d.resource) {
 <cedar-folder-deletion-dialog
   [resource]="d.resource"
-  (closed)="dialog.set(null)"
+  (closed)="closeDeletion([d.resource])"
   (changed)="forgetCut($event); load(true)"
   (saved)="forgetCut($event); saved()"
 />
 } @else {<cedar-resource-dialog
   [action]="d.action"
   [resource]="d.resource"
+  [resources]="d.resources ?? []"
   [folder]="d.folder"
+  [holder]="folderListing ? d.folder : undefined"
+  [place]="d.into && !folderListing ? folderName(d.into) : ''"
   (closed)="dialog.set(null)"
-  (saved)="saved()"
-/>} } } @if(preview();as item){<cedar-artifact-preview
+  (saved)="saved($event)"
+  (chosen)="moveChosen($event)"
+/>} } } @if(preview();as item){
+@defer (on immediate) {
+<cedar-artifact-preview
   [resource]="item"
   (closed)="preview.set(null)"
-/>}
+/>
+}
+}
 
 @if(deletionSelection(); as items) {
 <cedar-folder-deletion-dialog
   [resources]="items"
-  (closed)="deletionSelection.set(null)"
+  (closed)="closeDeletion(items)"
   (changed)="forgetCut($event); load(true)"
-  (saved)="forgetCut($event); deletionSelection.set(null); selectionIds.set([]); saved(items)"
+  (saved)="forgetCut($event); deleted(items)"
 />
+}
+<!-- Another item's mark opens another pop-up, which reads that item's roles. -->
+@for(open of shared() ? [shared()!] : []; track open){
+@defer (on immediate) {
+<cedar-shared-with
+  [resource]="open.resource"
+  [mark]="open.mark"
+  (closed)="shared.set(null)"
+  (permissions)="sharedPermissions(open)"
+/>
+}
 }
 <!-- An artifact's version and status after its name, the status marked with its language where that is not the page's. -->
 <ng-template #release let-v

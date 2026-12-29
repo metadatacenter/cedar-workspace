@@ -347,6 +347,11 @@ describe("Backend failure classification", () => {
     expect(failureText(new HttpError(409, "Conflict"), i18n, true)).toBe("Conflict");
     expect(failureText(Object.assign(new Error("Plain"), { status: 412 }), i18n, true)).toBe("Plain");
     expect(failureText("text", i18n, true)).toBe("text");
+    const refused = (code?: string) => new HttpError(403, "You do not have the required capability on the artifact", code);
+    for (const code of ["noReadAccessToArtifact", "noReadAccessToResource"])
+      expect(failureText(refused(code), i18n)).toBe(i18n.t("Errors.ItemAccessDenied"));
+    expect(failureText(refused("noReadAccessToFolder"), i18n)).toBe(i18n.t("Errors.FolderAccessDenied"));
+    expect(failureText(refused("noWriteAccessToArtifact"), i18n)).toBe(refused().message);
   });
 });
 
@@ -416,6 +421,37 @@ describe("Backend identities and requests", () => {
     await expect(api.request("/folders/f")).rejects.toMatchObject({ status: 401 });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(refresh.mock.calls.map(([seconds]) => seconds)).toEqual([30, -1]);
+  });
+  it("falls back to silent cross-tab SSO check when token refresh fails", async () => {
+    let token = "expired-token";
+    const checkSso = vi.fn((ok: () => void) => {
+      token = "sso-restored-token";
+      ok();
+    });
+    Object.assign(api, {
+      auth: {
+        refreshToken: vi.fn((_s: number, _ok: () => void, fail: () => void) => fail()),
+        checkSso,
+        getToken: () => token,
+      },
+    });
+    fetcher.mockResolvedValue(new Response(JSON.stringify({ ok: true })));
+    await expect(api.request("/folders/f")).resolves.toMatchObject({ data: { ok: true } });
+    expect(checkSso).toHaveBeenCalledOnce();
+    expect(headers(fetcher, 0)["Authorization"]).toBe("Bearer sso-restored-token");
+  });
+  it("reports session expired when both refresh and silent SSO check fail", async () => {
+    const checkSso = vi.fn((_ok: () => void, fail: () => void) => fail());
+    Object.assign(api, {
+      auth: {
+        refreshToken: vi.fn((_s: number, _ok: () => void, fail: () => void) => fail()),
+        checkSso,
+        getToken: () => "expired-token",
+      },
+    });
+    await expect(api.request("/folders/f")).rejects.toMatchObject({ status: 401 });
+    expect(checkSso).toHaveBeenCalledOnce();
+    expect(fetcher).not.toHaveBeenCalled();
   });
   it("reads a refusal's message from its error field and keeps only a text error key", async () => {
     const serverText = TestBed.inject(ServerText);

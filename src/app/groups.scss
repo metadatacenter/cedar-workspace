@@ -6,353 +6,6 @@
 // administrator column is as wide under its heading as in each row.
 $member-slot: 34px;
 $admin-column: 160px;
-#groups-page {
-  background: var(--cedar-surface-raised);
-
-  .groups-content {
-    width: calc(100% - 2 * var(--cedar-space-4));
-    max-width: 900px;
-    margin: 0 auto;
-    padding: var(--cedar-space-4) 0 var(--cedar-space-6);
-  }
-
-  .groups-page-header {
-    margin-bottom: var(--cedar-space-3);
-
-    h1 {
-      @include patterns.artifact-title;
-      margin: 0 0 var(--cedar-space-2);
-    }
-
-    p {
-      margin: 0;
-      color: var(--cedar-text-muted);
-      line-height: var(--cedar-control-line-height-default);
-    }
-  }
-
-  // A notice's text lines up with the cards' content edge.
-  .notice {
-    @include patterns.notice(info, $inset: var(--cedar-space-3));
-  }
-
-  .alert {
-    @include patterns.notice(error, $inset: var(--cedar-space-3));
-  }
-
-  .groups-tabs {
-    @include patterns.tabs;
-  }
-
-  .groups-tab {
-    @include patterns.tab;
-  }
-
-  .groups-card {
-    // Card padding owns the space beside each divider; margins must not double it.
-    margin-bottom: 0;
-    padding: var(--cedar-space-2) var(--cedar-space-3);
-    border-bottom: 1px solid var(--cedar-border-rule);
-    background: var(--cedar-surface-raised);
-
-    // Each tab's heading, and Members within it, are section headings, as the Permissions dialog's are.
-    h2,
-    h3 {
-      @include patterns.section-heading;
-      margin-top: 0;
-    }
-
-    p {
-      color: var(--cedar-text-muted);
-    }
-
-    label {
-      @include patterns.field-label($size: body);
-    }
-
-    .form-control {
-      color: var(--cedar-text-primary);
-
-      &[disabled] {
-        color: var(--cedar-text-muted);
-      }
-    }
-  }
-
-  .groups-create-card,
-  .groups-inline-controls,
-  .groups-members-heading,
-  .groups-add-member,
-  .groups-member-row {
-    display: flex;
-    align-items: center;
-  }
-
-  .groups-create-card {
-    // Top alignment keeps each tab's heading where the Manage tab's heading sits.
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--cedar-space-4);
-  }
-
-  .groups-create-card > div,
-  .groups-create-form {
-    flex: 1 1 50%;
-  }
-
-  .groups-inline-controls {
-    gap: var(--cedar-space-2);
-  }
-
-  .groups-inline-controls input {
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  .groups-primary-action {
-    width: 140px;
-    min-width: 140px;
-  }
-
-  .groups-created-group .groups-selected {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .groups-selector {
-    width: 100%;
-  }
-
-  .groups-empty-state {
-    margin-top: var(--cedar-space-6);
-    padding: var(--cedar-space-4);
-    border: 1px dashed var(--cedar-border-rule);
-    color: var(--cedar-text-muted);
-    text-align: center;
-  }
-
-  .groups-selected {
-    display: grid;
-    gap: var(--cedar-space-2);
-    position: relative;
-    margin-top: var(--cedar-space-2);
-    padding-top: var(--cedar-space-2);
-    border-top: 1px solid var(--cedar-border-rule);
-  }
-
-  .groups-members-heading {
-    justify-content: space-between;
-
-    h3 {
-      margin-bottom: var(--cedar-space-1);
-    }
-
-    p {
-      margin: 0;
-    }
-  }
-
-  .groups-selected-message {
-    margin: 0;
-
-    p {
-      margin: 0;
-    }
-  }
-
-  .groups-delete-button,
-  .groups-remove-member {
-    color: var(--cedar-text-primary);
-  }
-
-  .groups-delete-button {
-    height: var(--cedar-control-height-default);
-    width: var(--cedar-control-height-default);
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-  }
-
-  .groups-details-form {
-    display: grid;
-    grid-template-columns: 1fr 1fr auto;
-    gap: var(--cedar-space-2);
-    align-items: start;
-    margin: 0;
-
-    textarea.form-control {
-      height: var(--cedar-control-height-default);
-      min-height: var(--cedar-control-height-default);
-      resize: none;
-    }
-  }
-
-  .groups-details-actions {
-    display: flex;
-    align-self: end;
-    gap: var(--cedar-space-1);
-    align-items: flex-end;
-    flex-direction: row;
-  }
-
-  .groups-members-section {
-    padding-top: var(--cedar-space-2);
-    border-top: 1px solid var(--cedar-border-rule);
-  }
-
-  .groups-member-count {
-    min-width: 32px;
-    padding: var(--cedar-space-1) var(--cedar-space-2);
-    border-radius: 0;
-    background: var(--cedar-surface-subtle);
-    text-align: center;
-  }
-
-  .groups-add-member {
-    align-items: flex-end;
-    gap: var(--cedar-space-2);
-    width: 100%;
-    margin: var(--cedar-space-2) 0;
-  }
-
-  .groups-add-member > div {
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  .groups-member-list {
-    border: 1px solid var(--cedar-border-rule);
-  }
-
-  .groups-member-list-header {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--cedar-space-2);
-    // The heading ends where the administrator column ends, before the column's margin, the remove
-    // button's slot and the row's padding.
-    padding: var(--cedar-space-2) var(--cedar-space-3);
-    border-bottom: 1px solid var(--cedar-border-rule);
-    color: var(--cedar-text-muted);
-    font-size: var(--cedar-font-size);
-    font-weight: var(--cedar-font-weight-medium);
-
-    &::after {
-      content: "";
-      flex: 0 0 $member-slot;
-    }
-
-    span {
-      width: $admin-column;
-      text-align: center;
-    }
-  }
-
-  .groups-member-row {
-    min-height: spacing.$table-row-height;
-    padding: var(--cedar-space-1)
-      var(--cedar-space-3);
-  }
-  .groups-member-row:nth-child(n + 25) {
-    content-visibility: auto;
-    contain-intrinsic-block-size: auto 45px;
-  }
-
-  .groups-member-row + .groups-member-row {
-    border-top: 1px solid var(--cedar-border-rule);
-  }
-
-  .groups-member-avatar {
-    display: flex;
-    flex: 0 0 $member-slot;
-    align-items: center;
-    justify-content: center;
-    width: $member-slot;
-    height: $member-slot;
-    margin-right: var(--cedar-space-3);
-    border-radius: 50%;
-    background: transparent;
-    color: var(--cedar-color-primary);
-  }
-
-  .groups-member-summary {
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  .groups-member-name {
-    font-weight: var(--cedar-font-weight-regular);
-  }
-
-  .groups-member-row .groups-admin-control {
-    display: flex;
-    flex: 0 0 $admin-column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--cedar-space-2);
-    margin: 0 var(--cedar-space-2) 0 var(--cedar-space-4);
-    color: var(--cedar-text-primary);
-    font-weight: var(--cedar-font-weight-regular);
-  }
-
-  // The stand-in for a refused checkbox takes the size of the checkbox it holds, so the checkbox
-  // stays where it was and the focus ring fits it.
-  .groups-admin-refused {
-    display: flex;
-  }
-
-  .groups-remove-member-wrapper {
-    display: flex;
-    width: $member-slot;
-    flex: 0 0 $member-slot;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .groups-remove-member {
-    padding: var(--cedar-space-1) var(--cedar-space-2);
-    font-size: var(--cedar-font-size);
-  }
-
-  .groups-empty-members {
-    padding: var(--cedar-space-4);
-    color: var(--cedar-text-muted);
-    text-align: center;
-  }
-
-  @media (max-width: 768px) {
-    .groups-create-card,
-    .groups-details-form,
-    .groups-add-member {
-      display: flex;
-      align-items: stretch;
-      flex-direction: column;
-    }
-
-    .groups-create-card > div,
-    .groups-create-form {
-      width: 100%;
-      flex-basis: auto;
-    }
-
-    .groups-details-actions {
-      width: 100%;
-      height: auto;
-      align-items: center;
-      flex-direction: row-reverse;
-    }
-
-    .groups-delete-button {
-      transform: none;
-    }
-
-    .groups-member-row {
-      align-items: flex-start;
-      flex-wrap: wrap;
-    }
-  }
-}
 
 :host {
   display: block;
@@ -360,97 +13,522 @@ $admin-column: 160px;
   font: var(--cedar-font-size)/var(--cedar-control-line-height-default)
     var(--cedar-font-family);
 }
+
 #groups-page {
+  background: var(--cedar-surface-raised);
   min-height: calc(100vh - var(--workspace-topbar-height));
+}
+
+p {
+  margin: 0 0 var(--cedar-space-1);
+}
+
+button {
+  min-height: 0;
+  border-radius: 0;
+}
+
+#groups-page .form-control {
+  display: block;
+  width: 100%;
+  height: var(--cedar-control-height-default);
+  min-height: var(--cedar-control-height-default);
+  padding: var(--cedar-space-1) var(--cedar-space-3);
+  font: inherit;
+  background: var(--cedar-surface-raised);
+  border: 1px solid var(--cedar-control-border-default);
+  border-radius: var(--cedar-radius);
+  box-shadow: none;
+  // A detail only an administrator can change stays read-only rather than disabled, so a long
+  // value can still be focused, scrolled and selected. It keeps the disabled field's surface.
+  &:disabled,
+  &.is-read-only {
+    background: var(--cedar-surface-subtle);
+    opacity: 1;
+  }
+  &::placeholder {
+    color: var(--cedar-text-muted);
+  }
+}
+
+.btn {
+  @include controls.action-states;
+  min-height: var(--cedar-control-height-default);
+  padding: var(--cedar-space-1) var(--cedar-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--cedar-radius);
+  line-height: var(--cedar-control-line-height-default);
+}
+
+.btn-primary {
+  @include controls.primary-action;
+  border-color: var(--cedar-color-primary-strong);
+}
+
+.groups-content {
+  width: calc(100% - 2 * var(--cedar-space-4));
+  max-width: 900px;
+  margin: 0 auto;
+  padding: var(--cedar-space-4) 0 var(--cedar-space-6);
+}
+
+.groups-page-header {
+  margin-bottom: var(--cedar-space-3);
+
+  h1 {
+    @include patterns.artifact-title;
+    margin: 0 0 var(--cedar-space-2);
+  }
+
   p {
-    margin: 0 0 var(--cedar-space-1);
+    margin: 0;
+    color: var(--cedar-text-muted);
+    line-height: var(--cedar-control-line-height-default);
   }
-  button {
-    min-height: 0;
-    border-radius: 0;
+}
+
+// An alert's text lines up with the cards' content edge.
+.alert {
+  @include patterns.notice(error, $inset: var(--cedar-space-3));
+}
+
+.groups-tabs {
+  @include patterns.tabs;
+}
+
+.groups-tab {
+  @include patterns.tab;
+}
+
+.groups-card {
+  // Card padding owns the space beside each divider; margins must not double it.
+  margin-bottom: 0;
+  padding: var(--cedar-space-2) var(--cedar-space-3);
+  border-bottom: 1px solid var(--cedar-border-rule);
+  background: var(--cedar-surface-raised);
+
+  // Each tab's heading, and Members within it, are section headings, as the Permissions dialog's are.
+  h2,
+  h3 {
+    @include patterns.section-heading;
+    margin-top: 0;
   }
+
+  h2 {
+    margin-bottom: var(--cedar-space-1);
+  }
+
+  p {
+    color: var(--cedar-text-muted);
+  }
+
+  label {
+    @include patterns.field-label($size: body);
+  }
+
   .form-control {
-    display: block;
-    width: 100%;
-    height: var(--cedar-control-height-default);
-    min-height: var(--cedar-control-height-default);
-    padding: var(--cedar-space-1) var(--cedar-space-3);
-    font: inherit;
-    background: var(--cedar-surface-raised);
-    border: 1px solid var(--cedar-control-border-default);
-    border-radius: var(--cedar-radius);
-    box-shadow: none;
-    // A detail only an administrator can change stays read-only rather than disabled, so a long
-    // value can still be focused, scrolled and selected. It keeps the disabled field's surface.
-    &:disabled,
-    &.is-read-only {
-      background: var(--cedar-surface-subtle);
-      opacity: 1;
-    }
-    &::placeholder {
+    color: var(--cedar-text-primary);
+
+    &[disabled] {
       color: var(--cedar-text-muted);
     }
   }
-  .btn {
+}
+
+.groups-create-card,
+.groups-inline-controls,
+.groups-members-heading,
+.groups-add-member,
+.groups-member-row {
+  display: flex;
+  align-items: center;
+}
+
+.groups-create-card {
+  // Top alignment keeps each tab's heading where the Manage tab's heading sits.
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--cedar-space-4);
+}
+
+.groups-create-card > div,
+.groups-create-form {
+  flex: 1 1 50%;
+}
+
+.groups-inline-controls {
+  gap: var(--cedar-space-2);
+
+  &:lang(hu) {
+    flex-wrap: wrap;
+  }
+}
+
+.groups-inline-controls input {
+  min-width: 0;
+  flex: 1 1 auto;
+
+  &:lang(hu) {
+    flex: 1 1 140px;
+  }
+}
+
+.groups-primary-action {
+  width: 140px;
+  min-width: 140px;
+
+  &:lang(hu) {
+    width: auto;
+    white-space: nowrap;
+  }
+}
+
+.groups-created-group .groups-selected {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.groups-selector {
+  width: 100%;
+}
+
+.groups-empty-state {
+  margin-top: var(--cedar-space-6);
+  padding: var(--cedar-space-4);
+  border: 1px dashed var(--cedar-border-rule);
+  color: var(--cedar-text-muted);
+  text-align: center;
+}
+
+.groups-selected {
+  display: grid;
+  gap: var(--cedar-space-2);
+  position: relative;
+  margin-top: var(--cedar-space-2);
+  padding-top: var(--cedar-space-2);
+  border-top: 1px solid var(--cedar-border-rule);
+}
+
+.groups-members-heading {
+  justify-content: space-between;
+  gap: var(--cedar-space-2);
+
+  h3 {
+    margin-bottom: var(--cedar-space-1);
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.groups-selected-message {
+  margin: 0;
+
+  p {
+    margin: 0;
+  }
+
+  // The button goes under the sentence only where the sentence's longest word leaves it no room.
+  &:has(.groups-leave) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cedar-space-3);
+
+    p {
+      flex: 1 1 0;
+      min-width: min-content;
+    }
+  }
+}
+
+// The button's box reaches past its text, so that the text lines up with the sentence beside it and
+// with the edge of the boxes below, and the line stays as tall as the sentence.
+.groups-leave {
+  @include spacing.apply(margin, field-action-outdent);
+  flex: none;
+  min-height: spacing.$target-size-minimum;
+  padding: 0 var(--cedar-space-1);
+  font-weight: var(--cedar-font-weight-medium);
+}
+
+.groups-delete-button,
+.groups-remove-member {
+  color: var(--cedar-text-primary);
+}
+
+.groups-delete-button {
+  height: var(--cedar-control-height-default);
+  min-height: var(--cedar-control-height-default);
+  width: var(--cedar-control-height-default);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.groups-details-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: var(--cedar-space-2);
+  align-items: start;
+  margin: 0;
+
+  // It grows with its text to eight lines, as the description in Workspace's Details does.
+  #groups-page & textarea.form-control {
+    height: auto;
     min-height: var(--cedar-control-height-default);
-    padding: var(--cedar-space-1) var(--cedar-space-3);
-    border: 1px solid transparent;
-    border-radius: var(--cedar-radius);
-    line-height: var(--cedar-control-line-height-default);
+    max-height: 8lh;
+    field-sizing: content;
+    // One line stands level with the name beside it.
+    align-content: safe center;
+    resize: none;
   }
-  .btn {
-    @include controls.action-states;
+}
+
+.groups-saving {
+  margin-left: auto;
+  color: var(--cedar-text-muted);
+}
+
+.groups-details-actions {
+  display: flex;
+  align-self: end;
+  gap: var(--cedar-space-1);
+  align-items: flex-end;
+  flex-direction: row;
+}
+
+.groups-members-section {
+  padding-top: var(--cedar-space-2);
+  border-top: 1px solid var(--cedar-border-rule);
+}
+
+.groups-member-count {
+  min-width: 32px;
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  border-radius: 0;
+  background: var(--cedar-surface-subtle);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.groups-add-member {
+  align-items: flex-end;
+  gap: var(--cedar-space-2);
+  width: 100%;
+  margin: var(--cedar-space-2) 0;
+}
+
+.groups-add-member > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.groups-member-list {
+  border: 1px solid var(--cedar-border-rule);
+}
+
+.groups-administrators {
+  border-bottom: 1px solid var(--cedar-border-rule);
+}
+
+.groups-member-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--cedar-space-2);
+  // The heading ends where the administrator column ends, before the column's margin, the remove
+  // button's slot and the row's padding.
+  padding: var(--cedar-space-2) var(--cedar-space-3);
+  border-bottom: 1px solid var(--cedar-border-rule);
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size);
+
+  &::after {
+    content: "";
+    flex: 0 0 $member-slot;
   }
-  .btn-primary {
-    @include controls.primary-action;
-    border-color: var(--cedar-color-primary-strong);
+
+  span {
+    width: $admin-column;
+    font-weight: var(--cedar-font-weight-medium);
+    text-align: center;
   }
-  .groups-delete-button {
-    min-height: var(--cedar-control-height-default);
-    padding: 0;
-  }
-  .groups-remove-member {
-    padding: var(--cedar-space-1) var(--cedar-space-2);
-  }
-  .groups-admin-control input {
+}
+
+.groups-member-search {
+  flex: 0 1 260px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.groups-member-row {
+  min-height: spacing.$table-row-height;
+  padding: var(--cedar-space-1) var(--cedar-space-3);
+}
+.groups-member-row:nth-child(n + 25) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 45px;
+}
+
+.groups-member-row + .groups-member-row {
+  border-top: 1px solid var(--cedar-border-rule);
+}
+
+.groups-member-avatar {
+  display: flex;
+  flex: 0 0 $member-slot;
+  align-items: center;
+  justify-content: center;
+  width: $member-slot;
+  height: $member-slot;
+  margin-right: var(--cedar-space-3);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cedar-color-primary);
+}
+
+.groups-member-summary {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.groups-member-name {
+  font-weight: var(--cedar-font-weight-regular);
+  overflow-wrap: anywhere;
+}
+
+.groups-member-email {
+  color: var(--cedar-text-muted);
+}
+
+.groups-member-row .groups-admin-control {
+  display: flex;
+  flex: 0 0 $admin-column;
+  // The checkbox is small, so the whole height of the row takes the press.
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cedar-space-2);
+  margin: 0 var(--cedar-space-2) 0 var(--cedar-space-4);
+  color: var(--cedar-text-primary);
+  font-weight: var(--cedar-font-weight-regular);
+
+  input {
     min-height: 0;
     width: 13px;
     height: 13px;
     padding: 0;
     margin: 0;
-  }
-  .groups-page-header p,
-  .groups-members-heading p {
-    margin: 0;
-  }
-  .groups-card h2 {
-    margin-bottom: var(--cedar-space-1);
+    // A browser draws a disabled checkbox so pale that a ticked one looks empty.
+    &:disabled:checked {
+      position: relative;
+      appearance: none;
+      border-radius: var(--cedar-radius);
+      background: var(--cedar-text-muted);
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 1px 4px 3px;
+        border: solid var(--cedar-surface-raised);
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+    }
   }
 }
+
+// The stand-in for a refused checkbox takes the size of the checkbox it holds, so the checkbox
+// stays where it was and the focus ring fits it.
+.groups-admin-refused {
+  display: flex;
+}
+
+.groups-remove-member-wrapper {
+  display: flex;
+  width: $member-slot;
+  flex: 0 0 $member-slot;
+  align-items: center;
+  justify-content: center;
+}
+
+.groups-remove-member {
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  font-size: var(--cedar-font-size);
+}
+
+.groups-empty-members {
+  padding: var(--cedar-space-4);
+  color: var(--cedar-text-muted);
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .groups-create-card,
+  .groups-details-form,
+  .groups-add-member {
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .groups-create-card > div,
+  .groups-create-form {
+    width: 100%;
+    flex-basis: auto;
+  }
+
+  .groups-details-actions {
+    width: 100%;
+    height: auto;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .groups-delete-button {
+    transform: none;
+  }
+}
+
 @media (max-width: 600px) {
-  #groups-page {
-    .groups-member-row {
-      display: grid;
-      grid-template-columns: $member-slot minmax(0, 1fr) 40px $member-slot;
-      align-items: center;
-      gap: var(--cedar-space-1);
-    }
-    .groups-member-avatar {
-      margin-right: 0;
-    }
-    .groups-member-row .groups-admin-control {
+  // The tabs stay in one row, and a label too long for its tab wraps inside it.
+  .groups-tabs {
+    flex-wrap: nowrap;
+    gap: var(--cedar-space-3);
+  }
+  .groups-tab {
+    min-width: 0;
+    align-self: end;
+  }
+  .groups-member-row {
+    display: grid;
+    grid-template-columns: $member-slot minmax(0, 1fr) 40px $member-slot;
+    align-items: center;
+    gap: var(--cedar-space-1);
+  }
+  .groups-member-avatar {
+    margin-right: 0;
+  }
+  // An administrator's name has no box or button beside it.
+  .groups-administrators .groups-member-summary {
+    grid-column: 2 / -1;
+  }
+  .groups-member-row .groups-admin-control {
+    width: auto;
+    margin: 0;
+  }
+  // The administrator column is narrower here than its heading, which in Hungarian is one long
+  // word. Centred over the column, the heading would run past the list's edge, so it ends where the
+  // column ends, before the gap, the remove button's slot and the row's padding.
+  .groups-member-list-header {
+    gap: var(--cedar-space-1);
+    span {
       width: auto;
-      margin: 0;
-    }
-    // The administrator column is narrower here than its heading, which in Hungarian is one long
-    // word. Centred over the column, the heading would run past the list's edge, so it ends where the
-    // column ends, before the gap, the remove button's slot and the row's padding.
-    .groups-member-list-header {
-      gap: var(--cedar-space-1);
-      span {
-        width: auto;
-        text-align: right;
-      }
+      text-align: right;
     }
   }
 }

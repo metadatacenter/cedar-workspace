@@ -15,6 +15,16 @@
   border: 1px solid var(--cedar-border-rule);
   border-radius: var(--cedar-radius);
   box-shadow: var(--cedar-shadow-overlay);
+  &.warns {
+    --cedar-icon-color: var(--cedar-status-warning-text);
+    color: var(--cedar-status-warning-text);
+    background: var(--cedar-status-warning-surface);
+  }
+  // The end of the bar that leads back to Workspace is blank.
+  &.at-top {
+    top: calc(var(--workspace-topbar-height) + var(--cedar-space-1));
+    bottom: auto;
+  }
 }
 button {
   color: inherit;

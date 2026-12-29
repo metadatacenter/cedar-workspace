@@ -1,3 +1,4 @@
+import { coversControl } from "./covered-control";
 import { DOCUMENT, DestroyRef, Injectable, NgZone, effect, inject, signal } from "@angular/core";
 
 /**
@@ -11,6 +12,8 @@ export class TooltipController {
   private readonly suspended = signal(false);
   readonly suppressed = this.suspended.asReadonly();
   private pointer = false;
+  private tabbed = false;
+  private acted = false;
 
   private nextId = 0;
   private showTimer?: ReturnType<typeof setTimeout>;
@@ -31,8 +34,10 @@ export class TooltipController {
       this.pointer = true;
       if (this.pendingHost || this.activeHost) this.hide();
     };
-    const onKeyDown = () => {
+    const onKeyDown = (event: KeyboardEvent) => {
       this.pointer = false;
+      this.tabbed = event.key === "Tab";
+      this.acted = ["Enter", " ", "Escape"].includes(event.key);
     };
     const onPointerOver = (event: PointerEvent) => {
       if (event.pointerType === "touch" || this.suspended()) return;
@@ -80,12 +85,19 @@ export class TooltipController {
         this.scheduleHide();
       }
     };
-    const onFocusIn = () => {
-      if (!this.keyboardLast() || this.suspended()) return;
+    const onFocusIn = (event: FocusEvent) => {
+      // Enter, Space and Escape act on a control rather than move to one. Focus that moves after them was
+      // moved by the page, as when a dialog closes, and help there would cover what the person does next.
+      if (!this.keyboardLast() || this.acted || this.suspended()) return;
       const focused = this.document.activeElement;
       if (!(focused instanceof Element)) return;
       const host = focused.closest<HTMLElement>("[data-cedar-help]");
       if (!host) return;
+      // A dialog gives a control focus as it opens. Help there would take the Escape meant for the dialog,
+      // so it waits until the person moves to the control.
+      const dialog = focused.closest("dialog");
+      const from = event.relatedTarget;
+      if (dialog && !this.tabbed && !(from instanceof Node && dialog.contains(from))) return;
       if (
         host.matches(":focus-visible") ||
         (focused !== host && focused.matches(':focus-visible[aria-disabled="true"]'))
@@ -244,6 +256,7 @@ export class TooltipController {
     tip.style.left = `${Math.max(gutter, Math.min(anchor.left, innerWidth - bounds.width - gutter))}px`;
     const below = anchor.bottom + 4;
     tip.style.top = `${Math.max(gutter, below + bounds.height <= innerHeight - gutter ? below : anchor.top - bounds.height - 4)}px`;
+    if (host.hasAttribute("data-cedar-help-clears")) this.clearControls(host, tip, gutter);
     tip.style.visibility = "visible";
 
     this.attachDismissListeners();
@@ -260,6 +273,43 @@ export class TooltipController {
         this.document.removeEventListener("pointermove", away, true);
       };
     }
+  }
+
+  /**
+   * Move help that covers another control above its own control, beside it, or off to its left, when
+   * it covers none there. A control that refuses a press can be covered, since a press on it does
+   * nothing. Help that covers a control wherever it goes lets a press through to it.
+   */
+  private clearControls(host: HTMLElement, tip: HTMLElement, gutter: number) {
+    const ignored = (control: HTMLElement) =>
+      host.contains(control) ||
+      tip.contains(control) ||
+      control.matches(':disabled, [aria-disabled="true"]') ||
+      !!control.closest('[aria-disabled="true"], [aria-hidden="true"]');
+    const box = tip.getBoundingClientRect();
+    if (!coversControl(box, ignored)) return;
+    const anchor = host.getBoundingClientRect();
+    const middle = anchor.top + (anchor.height - box.height) / 2;
+    const places = [
+      { left: box.left, top: anchor.top - box.height - 4 },
+      { left: anchor.left - box.width - 4, top: middle },
+      { left: anchor.right + 4, top: middle },
+      { left: anchor.left - box.width - 4, top: anchor.bottom + 4 },
+      { left: anchor.left - box.width - 4, top: anchor.top - box.height - 4 },
+    ];
+    const clear = places.find(({ left, top }) => {
+      const right = left + box.width;
+      const bottom = top + box.height;
+      const shown =
+        left >= gutter && top >= gutter && right <= innerWidth - gutter && bottom <= innerHeight - gutter;
+      return shown && !coversControl({ left, right, top, bottom }, ignored);
+    });
+    if (!clear) {
+      tip.style.pointerEvents = "none";
+      return;
+    }
+    tip.style.left = `${clear.left}px`;
+    tip.style.top = `${clear.top}px`;
   }
 
   /** Whether `text` says what the control's name says, whether its label or its own text gives it. */

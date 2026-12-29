@@ -183,17 +183,19 @@ for (const destination of ['Shared with Me', 'Shared with Everyone', 'Search']) 
   });
 }
 
-test('an empty page after the collection shrinks reports no displayed rows and can go back',async({page, api})=>{
+test('an empty page after the collection shrinks gives way to the last page that has items',async({page, api})=>{
   await page.route('**/api/resource/search?**',route=>{
     const offset=Number(new URL(route.request().url()).searchParams.get('offset'));
-    return route.fulfill({json:{resources:offset?[]:[resource],totalCount:20,pathInfo:null}});
+    const resources=Array.from({length:20},(_,i)=>({...resource,'@id':'item-'+i,'schema:name':'Item '+i}));
+    return route.fulfill({json:{resources:offset?[]:resources,totalCount:20,pathInfo:null}});
   });
+  await page.route('**/api/resource/templates/item-*/report',route=>route.fulfill({json:{...resource,'@id':'item-0','schema:name':'Item 0'}}));
   await page.goto('/dashboard?sharing=shared-with-me&offset=50');
-  await expect(page.locator('.paging')).toContainText('Displaying 0–0 of 20');
+  await expect(page.locator('tbody tr')).toHaveCount(20);
+  await expect(page).not.toHaveURL(/offset=/);
   await expect(page.getByRole('button',{name:'Next',exact:true})).toBeDisabled();
-  await page.getByRole('button',{name:'Previous',exact:true}).click();
-  await expect(page.locator('tbody tr')).toHaveCount(1);
-  await expect(page.locator('.paging')).toContainText('Displaying 1–1 of 20');
+  await expect(page.getByRole('button',{name:'Previous',exact:true})).toBeDisabled();
+  await expect(page.locator('.paging')).toContainText('Displaying 1–20 of 20');
 });
 
 for (const outcome of ['lost connection', 'malformed success', 'server error']) {

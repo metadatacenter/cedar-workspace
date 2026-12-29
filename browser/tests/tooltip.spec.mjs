@@ -1,4 +1,4 @@
-import { test, expect, dashboard, action } from "./fixtures.mjs";
+import { test, expect, dashboard, action, afterHelpDelay, resource } from "./fixtures.mjs";
 import { tabSequence } from "./focus.mjs";
 import { tokenStyles, feedbackSpacing } from './overlay-spacing.mjs';
 
@@ -160,6 +160,70 @@ for (const input of ["click", "tap"])
       await expect(close).toBeFocused();
       await expect(tip).toHaveText("Close dialog");
     });
+  });
+
+test("a dialog opened from the keyboard shows no help until focus moves, and one Escape closes it", async ({ page, api }) => {
+  await dashboard(page);
+  await action(page, "Permissions");
+  const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  const open = async () => {
+    await page.getByRole("button", { name: "Actions for Study metadata" }).focus();
+    await page.keyboard.press("Enter");
+    await page.locator(".resource-menu").getByRole("button", { name: "Permissions", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("button", { name: "Close permissions", exact: true })).toBeFocused();
+    // Until the roles load, Tab goes from Close to Done, and Shift+Tab then returns to a role that has since loaded.
+    await expect(dialog.getByRole("combobox", { name: "User or group" })).toBeEnabled();
+  };
+  const tip = page.getByRole("tooltip");
+  await open();
+  await expect(tip).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  // Help that the person moved to still takes the first Escape.
+  await open();
+  await tabSequence(page, 1);
+  await tabSequence(page, 1, "Shift+Tab");
+  await expect(tip).toHaveText("Close permissions");
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+});
+
+// Focus that a closing dialog hands back to a row's menu button is not a person moving there. Help on
+// it would cover the next row's button and take the first press on it.
+for (const key of ["Escape", "Enter"])
+  test(`a dialog closed with ${key} leaves no help over the next row's menu button`, async ({ page, api }) => {
+    const second = { ...resource, "@id": "second", "schema:name": "Tide log" };
+    await page.route("**/api/resource/**/contents*", (route) =>
+      route.fulfill({ json: { resources: [resource, second], totalCount: 2, pathInfo: [] } }));
+    await page.route("**/api/resource/templates/second{,/*}", (route) => route.fulfill({ json: second }));
+    await dashboard(page);
+    const menus = page.getByRole("button", { name: /^Actions for / });
+    const menu = page.locator(".resource-menu");
+    await menus.nth(0).click();
+    await menu.getByRole("button", { name: "Permissions", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Permissions", exact: true });
+    const close = dialog.getByRole("button", { name: "Close permissions", exact: true });
+    await expect(close).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(dialog).toHaveCount(0);
+    await expect(menus.nth(0)).toBeFocused();
+    await afterHelpDelay(page);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    const next = await menus.nth(1).boundingBox();
+    await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2);
+    await expect(menu).toBeVisible();
+    // The keyboard still brings the help up on a button it moves to.
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(menus.nth(1)).toBeFocused();
+    await tabSequence(page, 1, "Shift+Tab");
+    await tabSequence(page, 1);
+    await expect(menus.nth(1)).toBeFocused();
+    await expect(page.getByRole("tooltip")).toHaveText("Actions");
   });
 
 // A copy button's help waits and stays as every other help does, and Escape closes only the help.

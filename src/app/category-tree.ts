@@ -8,14 +8,19 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
 } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
-import { CategoryNode, findCategory } from "./category";
+import { CategoryNode, findCategory, searchCategories } from "./category";
+import { folded } from "./folded";
 import { I18n } from "./i18n";
 import { Icon } from "./icon";
+
+/** The pause, in milliseconds, after which typing starts another name, as in Chrome's own lists. */
+export const typingPause = 1000;
 
 interface Row {
   id: string;
@@ -31,8 +36,9 @@ interface Row {
 /**
  * The independent category hierarchies beneath the internal root. It is one Tab stop, and the
  * arrow keys move through it as WAI-ARIA describes: Up and Down between the rows, Right to open
- * a category or enter it, and Left to close it or go to its parent. While a search is typed it
- * holds the categories that match and the ones above them.
+ * a category or enter it, and Left to close it or go to its parent. Typing the start of a name
+ * moves to the next row that begins so. While a search is typed it holds the categories that match
+ * and the ones above them, and a category that matches can be opened to show everything within it.
  */
 @Component({
   selector: "cedar-category-tree",
@@ -81,47 +87,82 @@ export class CategoryTree {
   readonly root = input.required<CategoryNode>();
   readonly query = input("");
   readonly selected = input("");
+  /** A category just added, which is brought into the tree although it is not selected. */
+  readonly added = input("");
   readonly picked = output<string>();
   private readonly i18n = inject(I18n);
   private readonly injector = inject(Injector);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly open = signal<ReadonlySet<string>>(new Set());
   private readonly active = signal("");
+  /** The start of a name being typed in the tree, and when its last letter was. */
+  private typed = "";
+  private typedAt = 0;
+  private readonly search = computed(() => {
+    this.i18n.version();
+    return searchCategories(this.root(), this.query(), this.i18n.language);
+  });
+  /** What the person opened or closed in the search now typed. Another search starts afresh. */
+  private readonly openInSearch = linkedSignal<string, ReadonlyMap<string, boolean>>({
+    source: () => this.query().trim(),
+    computation: () => new Map(),
+  });
 
   constructor() {
-    // The categories above the selected one are opened, so that it is always in the tree.
+    // The categories above the selected one and one just added are opened, so that both are in the tree.
     effect(() => {
-      const above = findCategory(this.root(), this.selected())?.path.slice(1, -1) ?? [];
-      untracked(() => this.open.update((open) => new Set([...open, ...above.map((c) => c["@id"])])));
+      const wanted = [this.selected(), this.added()].flatMap((id) => findCategory(this.root(), id) ?? []);
+      const above = wanted.flatMap(({ path }) => path.slice(1, -1).map((c) => c["@id"]));
+      untracked(() => {
+        this.open.update((open) => new Set([...open, ...above]));
+        this.openInSearch.update((open) => new Map([...open, ...above.map((id) => [id, true] as const)]));
+      });
+      const last = wanted.at(-1)?.node["@id"];
+      if (last) afterNextRender(() => this.scrollTo(last), { injector: this.injector });
     });
+    // Tab reaches the selected category, however it came to be selected.
+    effect(() => {
+      const id = this.selected();
+      if (id) untracked(() => this.active.set(id));
+    });
+  }
+  private item(id: string) {
+    return [...this.host.nativeElement.querySelectorAll<HTMLElement>("[role=treeitem]")].find(
+      (item) => item.dataset["category"] === id,
+    );
+  }
+  /** Bring a category into view where the tree scrolls by itself, leaving the page where it is. */
+  private scrollTo(id: string) {
+    const item = this.item(id)?.getBoundingClientRect();
+    if (!item) return;
+    const list = this.host.nativeElement;
+    const { top, bottom } = list.getBoundingClientRect();
+    if (item.top < top) list.scrollTop -= top - item.top;
+    else if (item.bottom > bottom) list.scrollTop += item.bottom - bottom;
+  }
+  /** The row Tab reaches, once drawn. */
+  stopItem() {
+    return this.item(this.stop());
   }
 
   readonly rows = computed((): Row[] => {
     this.i18n.version();
     const root = this.root();
-    const query = this.query().trim().toLocaleLowerCase(this.i18n.language);
+    const search = this.search();
     const order = new Intl.Collator(this.i18n.language, { numeric: true, sensitivity: "base" });
-    const shown = new Set<string>();
-    if (query) {
-      const holds = (node: CategoryNode): boolean => {
-        let found = node["schema:name"].toLocaleLowerCase(this.i18n.language).includes(query);
-        for (const child of node.children) if (holds(child)) found = true;
-        if (found) shown.add(node["@id"]);
-        return found;
-      };
-      let any = false;
-      for (const top of root.children) if (holds(top)) any = true;
-      if (!any) return [];
-    }
     const rows: Row[] = [];
-    const add = (siblings: CategoryNode[], level: number, parent: string) => {
+    // `within` is whether the categories lie in one the search finds, which holds all of them.
+    const add = (siblings: CategoryNode[], level: number, parent: string, within: boolean) => {
       const visible = siblings
-        .filter((node) => !query || shown.has(node["@id"]))
+        .filter((node) => within || search?.shown.has(node["@id"]))
         .sort((a, b) => order.compare(a["schema:name"], b["schema:name"]));
       visible.forEach((node, index) => {
         const id = node["@id"];
-        const expandable = query ? node.children.some((c) => shown.has(c["@id"])) : node.children.length > 0;
-        const expanded = expandable && (!!query || this.open().has(id));
+        const all = within || !!search?.matches.has(id);
+        const holdsMatch = node.children.some((c) => search?.shown.has(c["@id"]));
+        const expandable = all ? node.children.length > 0 : holdsMatch;
+        const expanded =
+          expandable && (search ? (this.openInSearch().get(id) ?? holdsMatch) : this.open().has(id));
         rows.push({
           id,
           level,
@@ -132,10 +173,10 @@ export class CategoryTree {
           siblings: visible.length,
           expandable,
         });
-        if (expanded) add(node.children, level + 1, id);
+        if (expanded) add(node.children, level + 1, id, all);
       });
     };
-    add(root.children, 1, "");
+    add(root.children, 1, "", !search);
     return rows;
   });
   /** The row Tab reaches: the one last moved to, or else the selected one, or else the first. */
@@ -160,11 +201,31 @@ export class CategoryTree {
     else this.choose(row);
   }
   private toggle(row: Row) {
+    if (this.search()) {
+      this.openInSearch.update((open) => new Map(open).set(row.id, !row.expanded));
+      return;
+    }
     this.open.update((open) => {
       const next = new Set(open);
       if (!next.delete(row.id)) next.add(row.id);
       return next;
     });
+  }
+  /**
+   * The row to move to for the name being typed. More letters keep a row that still fits, and one
+   * letter typed again goes on to the next row that begins with it.
+   */
+  private typedRow(rows: Row[], index: number) {
+    const language = this.i18n.language;
+    const text = folded(this.typed, language);
+    const next = (start: string, from: number) =>
+      [...rows.slice(from), ...rows.slice(0, from)].find((row) => folded(row.name, language).startsWith(start));
+    const letter = text.charAt(0);
+    if (text.length > 1) {
+      const row = next(text, index);
+      if (row || text !== letter.repeat(text.length)) return row;
+    }
+    return next(letter, index + 1);
   }
   key(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -176,13 +237,20 @@ export class CategoryTree {
       if (!target) return;
       this.active.set(target.id);
       afterNextRender(
-        () =>
-          [...this.host.nativeElement.querySelectorAll<HTMLElement>("[role=treeitem]")]
-            .find((item) => item.dataset["category"] === target.id)
-            ?.focus(),
+        () => this.item(target.id)?.focus(),
         { injector: this.injector },
       );
     };
+    if (event.timeStamp - this.typedAt > typingPause) this.typed = "";
+    // A space belongs to a name being typed, and otherwise picks the category.
+    if (event.key.length === 1 && !event.isComposing && (event.key !== " " || this.typed)) {
+      this.typed += event.key;
+      this.typedAt = event.timeStamp;
+      const found = this.typedRow(rows, index);
+      focus(found);
+      if (found || event.key === " ") event.preventDefault();
+      return;
+    }
     switch (event.key) {
       case "ArrowDown": focus(rows[index + 1]); break;
       case "ArrowUp": focus(rows[index - 1]); break;
@@ -193,13 +261,14 @@ export class CategoryTree {
         else if (row.expanded) focus(rows[index + 1]);
         break;
       case "ArrowLeft":
-        if (row.expandable && row.expanded && !this.query().trim()) this.toggle(row);
+        if (row.expandable && row.expanded) this.toggle(row);
         else if (row.parent) focus(rows.find((other) => other.id === row.parent));
         break;
       case "Enter":
       case " ": this.choose(row); break;
       default: return;
     }
+    this.typed = "";
     event.preventDefault();
   }
 }

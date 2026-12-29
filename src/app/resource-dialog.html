@@ -11,10 +11,21 @@
     [text]="(preparing() ? 'Common.Loading' : reloadRequired() ? (inspectionRequired() ? (settles ? 'ResourceDialog.InspectOutcome' : 'ResourceDialog.LegacyInspectOutcome') : 'ResourceDialog.RecoverRevision') : '') | translate"
   />
   @if(preparing()) {
-  <p class="dialog-preparing-status">{{'Common.Loading' | translate}}</p>
+  <div class="dialog-preparing-status">
+    <span>{{'Common.Loading' | translate}}</span>
+    <button
+      class="dialog-close"
+      autofocus
+      type="button"
+      [attr.aria-label]="'ResourceDialog.Close' | translate"
+      (click)="close()"
+    >
+      <cedar-icon name="close" />
+    </button>
+  </div>
   }
   <form class="dialog-stack" [attr.aria-busy]="preparing()" (ngSubmit)="submit()">
-    <header class="dialog-heading">
+    <header class="dialog-heading" role="none">
       <h2 id="dialog-title" class="resource-dialog-title">
         <cedar-icon [name]="headingIcon" /> {{heading}}
       </h2>
@@ -35,6 +46,14 @@
         >{{title(resource)}}</span
       >
     </p>
+    } @if(resources.length){
+    <ul class="dialog-resources" [attr.aria-label]="'SelectionDeletion.Selected' | translate">
+      @for(r of resources; track r['@id']){
+      <li class="resource-dialog-resource">
+        <cedar-icon [name]="resourceIcon(r.resourceType)" /><span>{{title(r)}}</span>
+      </li>
+      }
+    </ul>
     } @if(error()){
     <p class="alert" role="alert" [attr.lang]="error() | serverLanguage">{{error()}}</p>
     } @if(journalStorageError()){
@@ -45,12 +64,13 @@
     @if(!inspectionRequired() || settles) {<button type="button" (click)="inspectionRequired() ? settle() : load()" [disabled]="busy()">{{'Common.Retry' | translate}}</button>}
     }
     <fieldset class="dialog-stack" [disabled]="busy()">
+      @if(place){<p id="new-folder-place">{{'ResourceDialog.NewFolderPlace' | translate: {folder: place} }}</p>}
       @if(['new-folder','rename','copy'].includes(action)){<label
         ><span class="field-label">{{(action === 'copy' ? 'ResourceDialog.NameOfCopy' : 'Common.Name') | translate}}</span><input
           spellcheck="false"
           autocomplete="off"
           [attr.aria-invalid]="submitted && nameError ? true : null"
-          [attr.aria-describedby]="submitted && nameError ? 'name-error' : null"
+          [attr.aria-describedby]="submitted && nameError ? 'name-error' : place ? 'new-folder-place' : null"
           name="name"
           [(ngModel)]="name"
           required
@@ -68,7 +88,7 @@
           rows="3"
         ></textarea></label
       >} @if(action==='publish'){
-      <p>{{'ResourceDialog.ChoosePublicationVersion' | translate}}</p>
+      <p>{{'ResourceDialog.ChoosePublicationVersion' | translate}} {{'ResourceDialog.PublicationIsFinal' | translate}}</p>
       @if(currentSources.length){
         <div role="status">
           @for (source of currentSources; track source) {
@@ -115,7 +135,7 @@
           [sort]="folderSort"
           [busy]="busy()"
           [disabled]="reloadRequired()"
-          [disabledId]="resource?.['@id']"
+          [disabledIds]="movingIds"
           (openFolder)="browse($event)"
           (sortChange)="sortFolders($event)"
         />
@@ -142,19 +162,21 @@
       </section>
       } @if(action==='delete'){
       <p>
-        {{'ResourceDialog.ConfirmDelete.' + resource?.resourceType | translate}}
+        {{instances() ? i18n.counted('ResourceDialog.TemplateInUse', instances()) :
+        ('ResourceDialog.ConfirmDelete.' + resource?.resourceType | translate)}}
       </p>
       } @if(action==='make-open' || action==='make-not-open'){
       <p>{{openViewMessage()}}</p>
       }
     </fieldset>
-    <footer>
+    <footer role="none">
       <button type="button" (click)="close()" [disabled]="busy()">
         {{ 'Common.Cancel' | translate }}</button
       ><button
         class="primary"
+        [class.destructive-action]="action === 'delete'"
         type="submit"
-        [disabled]="busy()||reloadRequired()||!destinationAllowed"
+        [disabled]="busy()||!sendable"
       >
         {{submitLabel | translate}}
       </button>

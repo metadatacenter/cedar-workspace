@@ -1,24 +1,33 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
   Input,
   Output,
   EventEmitter,
   OnChanges,
   SimpleChanges,
   OnDestroy,
+  afterNextRender,
+  effect,
   inject,
   signal,
   viewChild,
 } from "@angular/core";
 import { FormsModule, NgModel } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
+import { folded, nameMatches } from "./folded";
 import { I18n } from "./i18n";
 import { StatusRegion } from "./status-region";
 
 export interface PickerOption {
   id: string;
   label: string;
+  /** The part of the label that is a name. A match in it comes before one in the rest of the label. */
+  name?: string;
+  /** What is shown at the end of the option's row, such as a role. A search does not read it. */
+  note?: string;
 }
 /** Finds the options whose label contains the text. The signal aborts once the answer is not needed. */
 export type FindOptions = (text: string, signal: AbortSignal) => Promise<PickerOption[]>;
@@ -37,14 +46,17 @@ export const searchDelay = 200;
     <cedar-status
       [text]="
         open && query.trim() && !matches.length && lookup() === 'settled'
-          ? ('GroupPicker.NoMatches' | translate)
-          : ''
+          ? nothingOffered || (noMatchKey | translate)
+          : open && more
+            ? ('GroupPicker.More' | translate: { limit })
+            : ''
       "
     />
     @if (!labelledBy) {
       <label [for]="id + '-input'">{{ label }}</label>
     }
     <input
+      #field
       spellcheck="false"
       autocorrect="off"
       autocapitalize="off"
@@ -66,34 +78,40 @@ export const searchDelay = 200;
       (ngModelChange)="search($event)"
       (keydown)="key($event)"
       (focus)="focused()"
+      (click)="opened()"
       (blur)="blurred()"
     />
     @if (open && matches.length) {
-      <div
-        class="options"
-        role="listbox"
-        [attr.aria-label]="label"
-        [id]="id + '-options'"
-        (mousedown)="$event.preventDefault()"
-      >
-        @for (option of matches; track option.id; let i = $index) {
-          <button
-            type="button"
-            tabindex="-1"
-            role="option"
-            [id]="id + '-option-' + i"
-            [attr.aria-selected]="i === active"
-            [class.active]="i === active"
-            (pointermove)="point(i)"
-            (mousedown)="$event.preventDefault()"
-            (click)="choose(option)"
-          >
-            {{ option.label }}
-          </button>
+      <div #popup class="options" (mousedown)="$event.preventDefault()">
+        @if (suggesting) {
+          <p class="aside" aria-hidden="true">{{ suggestionsLabel }}</p>
+        }
+        <div role="listbox" [attr.aria-label]="suggesting ? suggestionsLabel : label" [id]="id + '-options'">
+          @for (option of matches; track option.id; let i = $index) {
+            <button
+              type="button"
+              tabindex="-1"
+              role="option"
+              [id]="id + '-option-' + i"
+              [attr.aria-selected]="i === active"
+              [class.active]="i === active"
+              (pointermove)="point(i)"
+              (mousedown)="$event.preventDefault()"
+              (click)="choose(option)"
+            >
+              <span>{{ option.label }}</span>
+              @if (suggesting && option.note) {
+                <span class="note">{{ option.note }}</span>
+              }
+            </button>
+          }
+        </div>
+        @if (more) {
+          <p class="aside">{{ "GroupPicker.More" | translate: { limit } }}</p>
         }
       </div>
     } @else if (open && query.trim() && lookup() === 'settled') {
-      <p>{{ "GroupPicker.NoMatches" | translate }}</p>
+      <p #popup class="options">{{ nothingOffered || (noMatchKey | translate) }}</p>
     }
   `,
   styleUrl: "./group-picker.scss",
@@ -127,9 +145,31 @@ export const searchDelay = 200;
         border: 1px solid var(--cedar-border-rule);
         border-radius: var(--cedar-radius);
         box-shadow: var(--cedar-shadow-overlay);
+        scroll-margin-block-end: var(--cedar-space-2);
+      }
+      [role="listbox"] {
+        max-height: 50vh;
+        overflow-y: auto;
+      }
+      p {
+        margin: 0;
+        padding: var(--cedar-space-1) var(--cedar-space-3);
+        color: var(--cedar-text-muted);
+      }
+      p.options {
+        padding: var(--cedar-space-2) var(--cedar-space-3);
+      }
+      .aside:first-child {
+        font-weight: var(--cedar-font-weight-medium);
+      }
+      .note {
+        flex: none;
+        color: var(--cedar-text-muted);
       }
       button {
-        display: block;
+        display: flex;
+        justify-content: space-between;
+        gap: var(--cedar-space-3);
         width: 100%;
         min-height: var(--cedar-control-height-default);
         padding: var(--cedar-space-2) var(--cedar-space-3);
@@ -157,6 +197,11 @@ export class GroupPicker implements OnChanges, OnDestroy {
   @Input() options: PickerOption[] = [];
   /** Finds more options as the person types, for a list too long to be given whole in `options`. */
   @Input() find?: FindOptions;
+  /** What is offered before anything is typed, once the box is clicked or the Down arrow pressed. */
+  @Input() suggestions: PickerOption[] = [];
+  @Input() suggestionsLabel = "";
+  /** Says why someone the text matches is not offered, or nothing when nobody is left out. */
+  @Input() leftOut?: (text: string) => string;
   @Input() value = "";
   @Input() clearOnPick = false;
   @Input() disabled = false;
@@ -166,6 +211,9 @@ export class GroupPicker implements OnChanges, OnDestroy {
   @Output() failed = new EventEmitter<string>();
   query = "";
   private readonly inputModel = viewChild(NgModel);
+  private readonly field = viewChild.required<ElementRef<HTMLInputElement>>("field");
+  /** The options, or what is said in their place. */
+  private readonly popup = viewChild<ElementRef<HTMLElement>>("popup");
   open = false;
   active = 0;
   private readonly i18n = inject(I18n);
@@ -179,15 +227,34 @@ export class GroupPicker implements OnChanges, OnDestroy {
   private chooseBest = false;
   private wait?: ReturnType<typeof setTimeout>;
   private running?: AbortController;
+  private lastChosenLabel = "";
+  readonly limit = pickerOptionLimit;
   private matchCache?: {
     query: string;
     options: PickerOption[];
+    suggestions: PickerOption[];
     found: PickerOption[];
+    language: string;
     result: PickerOption[];
+    more: boolean;
   };
+  constructor() {
+    // A field near the bottom of the window would otherwise open its options below it.
+    const injector = inject(Injector);
+    effect(() => {
+      const popup = this.popup()?.nativeElement;
+      this.found();
+      if (popup) afterNextRender(() => popup.scrollIntoView({ block: "nearest" }), { injector });
+    });
+  }
   ngOnChanges(changes: SimpleChanges) {
-    if (changes["value"] && !this.value && !this.open) {
+    if (
+      changes["value"] &&
+      !this.value &&
+      (!this.open || (this.lastChosenLabel !== "" && this.query === this.lastChosenLabel))
+    ) {
       this.query = "";
+      this.lastChosenLabel = "";
       this.cancel();
       this.found.set([]);
       this.lookup.set("settled");
@@ -207,35 +274,84 @@ export class GroupPicker implements OnChanges, OnDestroy {
   ngOnDestroy() {
     this.cancel();
   }
+  get nothingOffered() {
+    return this.leftOut?.(this.query.trim()) ?? "";
+  }
+  get noMatchKey() {
+    return this.find && this.query.includes("@")
+      ? "GroupPicker.SearchByNameHint"
+      : "GroupPicker.NoMatches";
+  }
+  /** Whether the suggestions show, in place of matches. */
+  get suggesting() {
+    return !this.query.trim();
+  }
   get matches() {
+    return this.matched().result;
+  }
+  /** Whether more options match than the picker lists. */
+  get more() {
+    return this.matched().more;
+  }
+  private matched() {
+    const { query, options, suggestions } = this;
     const found = this.found();
+    const language = this.i18n.language;
+    const cache = this.matchCache;
     if (
-      this.matchCache &&
-      this.matchCache.query === this.query &&
-      this.matchCache.options === this.options &&
-      this.matchCache.found === found
+      cache &&
+      cache.query === query &&
+      cache.options === options &&
+      cache.suggestions === suggestions &&
+      cache.found === found &&
+      cache.language === language
     )
-      return this.matchCache.result;
-    const trimmed = this.query.trim();
-    const lowered = this.query.toLowerCase();
-    let result: PickerOption[] = [];
-    if (trimmed) {
-      for (const option of this.options) {
-        if (!option.label.toLowerCase().includes(lowered)) continue;
-        result.push(option);
-        if (result.length === pickerOptionLimit) break;
-      }
-      // While a longer query is searched for, what a shorter one found is narrowed to it.
-      const people = found.filter((option) => option.label.toLowerCase().includes(lowered));
-      if (people.length) {
-        const order = new Intl.Collator(this.i18n.locale(undefined));
-        result = [...result, ...people]
-          .sort((a, b) => order.compare(a.label, b.label))
-          .slice(0, pickerOptionLimit);
-      }
-    }
-    this.matchCache = { query: this.query, options: this.options, found, result };
-    return result;
+      return cache;
+    const text = folded(query.trim(), language);
+    // While a longer query is searched for, what a shorter one found is narrowed to it.
+    const all = text ? this.ranked([...options, ...found], text, language) : suggestions;
+    const more = !!text && all.length > pickerOptionLimit;
+    return (this.matchCache = {
+      query,
+      options,
+      suggestions,
+      found,
+      language,
+      result: more ? all.slice(0, pickerOptionLimit) : all,
+      more,
+    });
+  }
+  /**
+   * The options that hold the text, best match first: a name that is the text, then one that begins
+   * with it, then one that holds it, then one with its words in another order, and last a label that
+   * holds it elsewhere, such as in a description. Enter chooses the first, so typing a whole name chooses that name.
+   */
+  private ranked(options: PickerOption[], text: string, language: string) {
+    const order = new Intl.Collator(this.i18n.locale(undefined));
+    const everyone = folded(this.i18n.t("Common.Everyone"), language);
+    const alias =
+      text === "everybody" || (text === "everyone" && everyone !== "everyone")
+        ? everyone
+        : null;
+    const score = (own: string, full: string, name: string, queryText: string) => {
+      if (own === queryText) return 0;
+      if (own.startsWith(queryText)) return 1;
+      if (own.includes(queryText)) return 2;
+      if (nameMatches(name, queryText, language)) return 3;
+      return full.includes(queryText) ? 4 : -1;
+    };
+    const rank = ({ label, name = label }: PickerOption) => {
+      const own = folded(name, language);
+      const full = folded(label, language);
+      const primary = score(own, full, name, text);
+      if (primary >= 0 || !alias) return primary;
+      return own === alias ? 1 : -1;
+    };
+    return options
+      .map((option) => ({ option, rank: rank(option) }))
+      .filter((match) => match.rank >= 0)
+      .sort((a, b) => a.rank - b.rank || order.compare(a.option.label, b.option.label))
+      .map((match) => match.option);
   }
   search(value: string) {
     this.query = value;
@@ -245,9 +361,26 @@ export class GroupPicker implements OnChanges, OnDestroy {
     this.valueChange.emit("");
     this.lookUp();
   }
+  /** Offer what the text matches again, unless it is the name of the one already chosen. */
   focused() {
-    this.open = !!this.query;
+    this.open = !!this.query && !this.value;
     if (this.open && this.lookup() !== "settled") this.lookUp();
+  }
+  /**
+   * Take the next name while the one chosen is being saved. What was chosen stays, selected, so that
+   * the first letter typed takes its place and none is lost to the wait.
+   */
+  readyForNext() {
+    const field = this.field().nativeElement;
+    field.focus();
+    field.select();
+  }
+  /** Offer the suggestions. Focus alone does not, since it also returns here after a choice. */
+  opened() {
+    if (this.open || !this.suggesting || !this.suggestions.length) return;
+    this.open = true;
+    this.active = 0;
+    this.moved = false;
   }
   blurred() {
     this.open = false;
@@ -303,11 +436,13 @@ export class GroupPicker implements OnChanges, OnDestroy {
   choose(option: PickerOption) {
     this.cancel();
     this.query = option.label;
+    this.lastChosenLabel = option.label;
     this.open = false;
     this.valueChange.emit(option.id);
     this.picked.emit(option.id);
     if (this.clearOnPick) {
       this.query = "";
+      this.lastChosenLabel = "";
       // Input and Enter can precede the same render. In that case the bound query is
       // still its previous empty value, so Angular has no binding change to paint.
       // Clear the form control too, without emitting a second selection or search.
@@ -327,6 +462,10 @@ export class GroupPicker implements OnChanges, OnDestroy {
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
+      if (!this.open && this.suggesting) {
+        this.opened();
+        return;
+      }
       this.open = true;
       this.moved = true;
       this.chooseBest = false;
@@ -337,6 +476,9 @@ export class GroupPicker implements OnChanges, OnDestroy {
           this.active + (event.key === "ArrowDown" ? 1 : -1),
         ),
       );
+      this.popup()
+        ?.nativeElement.querySelectorAll('[role="option"]')
+        [this.active]?.scrollIntoView?.({ block: "nearest" });
     } else if (event.key === "Enter" && this.open) {
       // The best match may still be on its way, so only an option the person moved to is chosen now.
       if (this.lookup() === "searching" && !this.moved) {

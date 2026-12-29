@@ -123,6 +123,7 @@ test("with an item selected, Tab goes on from its row into the Information panel
     'button "Actions for Study metadata"',
     // The tab row is one Tab stop, the selected tab. The arrow keys reach the others.
     'tab "Details"',
+    'button "Permissions"',
     'link "template"',
     'button "Preview Study metadata"',
     'button "Copy identifier"',
@@ -131,6 +132,7 @@ test("with an item selected, Tab goes on from its row into the Information panel
     ...header,
     ...navigation,
     ...toolbar.slice(0, -2),
+    'button "Move (1)"',
     'button "Delete (1)"',
     ...toolbar.slice(-2),
     'button "Name"',
@@ -207,7 +209,7 @@ for (const route of ["dashboard", "groups"])
     const next =
       route === "dashboard"
         ? 'button "Collapse information"'
-        : 'link "Back to Workspace"';
+        : `${route === "groups" ? "button" : "link"} "Back to Workspace"`;
     expect(await tabSequence(page, 1)).toEqual([next]);
     await expect(actions).not.toHaveAttribute("open");
     await expect.poll(() => focusedControl(page)).toBe(next);
@@ -252,7 +254,8 @@ test("Groups' Tab order runs header, the way back, the tabs, then the selected g
     'button "Search"',
     'summary "User menu"',
     'summary "Actions menu"',
-    'link "Back to Workspace"',
+    // A button, since the page asks first when there is something to lose.
+    'button "Back to Workspace"',
     // The tab row is one Tab stop, the selected tab. The arrow keys reach the others.
     'tab "Manage groups"',
   ];
@@ -275,7 +278,8 @@ test("Groups' Tab order runs header, the way back, the tabs, then the selected g
   expect(await cycle(page)).toEqual([
     'textbox "Name"',
     'textbox "Description"',
-    'button "Save"',
+    // Save takes no focus until something has changed.
+    'button "Delete group"',
     'combobox "Add a member"',
     'checkbox "Alex Researcher is a Group Administrator"',
     'button "Remove Alex Researcher from the group"',
@@ -438,7 +442,7 @@ test("deleting the focused item moves focus to the row in its place, the last ro
   ]) {
     const dialog = await command(page, id, "Delete");
     await dialog
-      .getByRole("button", { name: "Yes, delete it!", exact: true })
+      .getByRole("button", { name: "Delete", exact: true })
       .focus();
     await page.keyboard.press("Enter");
     await expect(
@@ -478,7 +482,7 @@ test("moving the focused item moves focus to the row in its place", async ({
     "aria-busy",
     "false",
   );
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
   await expect(
     page.getByRole("row", { name: /^Instance Record b / }),
   ).toHaveCount(0);
@@ -694,13 +698,14 @@ test("Tab leaves an open resource menu for the control after the listing, and Sh
   await trigger.focus();
   await page.keyboard.press("Enter");
   await expect.poll(() => focusedControl(page)).toBe('button "Open"');
-  expect(await tabSequence(page, 6)).toEqual([
+  expect(await tabSequence(page, 7)).toEqual([
     'button "Permissions"',
     'button "Copy"',
+    'button "Download"',
     'button "Move"',
     'button "Rename"',
     'button "Delete"',
-    'button "Enable Openview"',
+    'button "Enable OpenView"',
   ]);
   await expect(menu).toBeVisible();
   // Focus leaving the menu closes it, and stays where Tab put it. The listing is one Tab stop, so
@@ -809,9 +814,10 @@ test("dismissing a notification or an error returns focus to where it came from"
     .locator(".resource-menu")
     .getByRole("button", { name: "Rename", exact: true })
     .click();
+  await page.getByLabel("Name", { exact: true }).fill("Renamed");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Save", exact: true })
+    .getByRole("button", { name: "Rename", exact: true })
     .click();
   await expect(page.locator(".toast")).toContainText("Saved.");
   await toggle.focus();

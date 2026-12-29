@@ -50,7 +50,7 @@ for (const outcome of ["uncommitted", "missing", "inaccessible"]) {
       await page.reload();
       await expect(page.locator("tr[data-resource-id]")).toHaveCount(5);
       const dialog = await selectDeletion(page,["folder","separate","remaining"]);
-      const confirm = dialog.getByRole("button",{name:"Delete selected items and contents",exact:true});
+      const confirm = dialog.getByRole("button",{name:"Delete",exact:true});
       const refresh = dialog.getByRole("button",{name:"Refresh inventory",exact:true});
       await confirm.click();
       await expect(dialog).toContainText("Some items may already have been deleted");

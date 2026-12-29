@@ -3,6 +3,9 @@
 @use "@org.metadatacenter/cedar-design-tokens/patterns";
 @use "@org.metadatacenter/cedar-design-tokens/spacing";
 
+// The width of the remove button's column.
+$action-slot: 28px;
+
 @mixin wide {
   .add-controls {
     display: flex;
@@ -54,6 +57,18 @@
     font-size: var(--cedar-font-size);
     font-weight: var(--cedar-font-weight-medium);
   }
+  .role-search {
+    flex: 0 1 260px;
+    min-width: 0;
+    height: var(--cedar-control-height-default);
+    min-height: 0;
+    padding: var(--cedar-space-1) var(--cedar-space-3);
+    border-color: var(--cedar-control-border-default);
+    font-weight: var(--cedar-font-weight-regular);
+  }
+  .no-matches {
+    color: var(--cedar-text-muted);
+  }
   .principal-cell {
     display: flex;
     align-items: center;
@@ -64,6 +79,21 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .principal-email {
+    color: var(--cedar-text-muted);
+  }
+  // A role that comes from what contains the thing, which is named beneath whoever has it.
+  .inherited-principal {
+    min-width: 0;
+  }
+  .inherited-from {
+    color: var(--cedar-text-muted);
+    font-size: var(--cedar-font-size-small);
+    overflow-wrap: anywhere;
+  }
+  .readonly-role-text {
+    color: var(--cedar-text-primary);
   }
   .avatar {
     display: flex;
@@ -85,6 +115,9 @@
     text-align: center;
     color: var(--cedar-text-muted);
     font-size: var(--cedar-font-size);
+    &:lang(hu) {
+      flex: 0 0 88px;
+    }
   }
   .role-cell {
     flex: 0 0 132px;
@@ -95,6 +128,26 @@
     flex: 0 0 58px;
     align-items: center;
     justify-content: center;
+    &:lang(hu) {
+      flex: 0 0 84px;
+    }
+  }
+  // An owner checkbox is small, so its whole cell takes the press. The label adds nothing to the
+  // layout, and the checkbox stays on top of the area it spreads over the cell.
+  .owner-cell:has(.owner-press) {
+    position: relative;
+    align-self: stretch;
+  }
+  .owner-press {
+    display: contents;
+  }
+  .owner-press::before {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+  .owner-press input {
+    position: relative;
   }
   .owner-cell input {
     width: 13px;
@@ -110,7 +163,7 @@
     display: flex;
   }
   .action-cell {
-    flex: 0 0 28px;
+    flex: 0 0 $action-slot;
   }
   .action-cell button {
     @include patterns.icon-button;
@@ -137,11 +190,18 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: var(--cedar-space-2);
   }
-  .access-header {
+  .access-header:not(.searches),
+  .access-header.searches > :not(.principal-cell) {
     @include patterns.visually-hidden;
   }
   .principal-cell {
     grid-column: 1 / 3;
+  }
+  .access-header.searches > .principal-cell {
+    grid-column: 1 / -1;
+  }
+  .role-search {
+    flex-grow: 1;
   }
   .principal-name {
     white-space: normal;
@@ -154,8 +214,26 @@
     grid-column: 1;
     text-align: left;
   }
+  // The remove button ends where the row does, and the owner checkbox comes just before it. The word
+  // for the kind of principal above them, which differs in width, then moves neither.
   .owner-cell {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    justify-content: flex-end;
     gap: var(--cedar-space-2);
+  }
+  .owner-cell::after {
+    flex: 0 0 $action-slot;
+    content: "";
+  }
+  .owner-press::before {
+    right: $action-slot;
+  }
+  .action-cell {
+    position: relative;
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
   }
   // The column's heading, which a narrow layout hides, shown beside each owner checkbox. The empty
   // alternative text keeps a screen reader, which has the heading, from reading it again.

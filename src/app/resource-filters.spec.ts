@@ -201,4 +201,33 @@ describe("the two filters together", () => {
     f.filters.apply();
     expect(f.changes).toEqual([{ ...applied, ...dates, modified }]);
   });
+
+  it("closes an open popover on Escape even after focus moves to an ancestor", async () => {
+    const f = await render();
+    f.filters.toggle("date");
+    f.fixture.detectChanges();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(f.filters.open()).toBeNull();
+  });
+
+  it("keeps showing a version just chosen when the parent takes it", async () => {
+    const f = await render();
+    const select = instance(host(f.fixture).querySelector("select"), HTMLSelectElement, "version select");
+    f.filters.versionChange.subscribe((version) => f.fixture.componentRef.setInput("version", version));
+    select.value = "latest";
+    select.dispatchEvent(new Event("change"));
+    expect(select.value).toBe("latest");
+    f.fixture.detectChanges();
+    expect(select.value).toBe("latest");
+    expect(host(f.fixture).querySelector(".version-choice-label")?.textContent).toContain("Latest version");
+  });
+
+  it("resets the version select when the parent refuses the change", async () => {
+    const f = await render();
+    const select = instance(host(f.fixture).querySelector("select"), HTMLSelectElement, "version select");
+    select.value = "latest";
+    select.dispatchEvent(new Event("change"));
+    f.fixture.detectChanges();
+    expect(select.value).toBe("all");
+  });
 });

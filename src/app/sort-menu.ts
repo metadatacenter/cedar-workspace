@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   HostListener,
+  computed,
   inject,
   input,
   output,
@@ -13,6 +14,7 @@ import {
 import { TranslatePipe } from "@ngx-translate/core";
 import { Icon } from "./icon";
 import { focusLeaves } from "./menu-focus";
+import { bestMatch } from "./listing-preferences";
 
 @Component({
   selector: "cedar-sort-menu",
@@ -25,6 +27,8 @@ export class SortMenu {
   readonly sort = input("name");
   readonly foldersFirst = input(false);
   readonly version = input("all");
+  /** Whether the listing is a search, which can also list the best matches first. */
+  readonly searching = input(false);
   readonly versionChange = output<string>();
   readonly sortChange = output<string>();
   readonly foldersFirstChange = output<boolean>();
@@ -34,11 +38,18 @@ export class SortMenu {
   readonly trigger = viewChild<ElementRef<HTMLButtonElement>>("trigger");
   readonly panel = viewChild<ElementRef<HTMLElement>>("panel");
   private readonly host = inject(ElementRef<HTMLElement>);
-  readonly fields = [
+  private readonly columns = [
     { value: "name", label: "Sort.Fields.Name" },
     { value: "lastUpdatedOnTS", label: "Sort.Fields.LastModified" },
     { value: "createdOnTS", label: "Sort.Fields.Created" },
   ];
+  readonly fields = computed(() =>
+    this.searching() ? [{ value: bestMatch, label: "Sort.Fields.BestMatch" }, ...this.columns] : this.columns,
+  );
+  /** Whether the listing has an order to turn round, which one ranked by match does not. */
+  get directed() {
+    return this.field !== bestMatch;
+  }
   get field() {
     return this.sort().replace(/^-/, "");
   }
@@ -76,8 +87,12 @@ export class SortMenu {
     this.open.set(false);
     if (restoreFocus) this.trigger()?.nativeElement.focus();
   }
+  /** Sort by another field. Names begin at A and dates with the newest. The two dates share their direction. */
   chooseField(field: string) {
-    this.sortChange.emit((this.descending ? "-" : "") + field);
+    const dates = field !== "name" && field !== bestMatch;
+    const sameKind = field === this.field || (dates && this.field !== "name" && this.directed);
+    const descending = sameKind ? this.descending : dates;
+    this.sortChange.emit((descending ? "-" : "") + field);
     this.close();
   }
   chooseDirection(descending: boolean) {
@@ -124,6 +139,6 @@ export class SortMenu {
   }
   @HostListener("window:resize")
   resized() {
-    this.close(false);
+    if (this.open()) this.close(this.host.nativeElement.contains(document.activeElement));
   }
 }

@@ -119,7 +119,7 @@ export class ResourceFilters {
     if (v.modified !== "custom")
       return (
         this.presetList().find((p) => p.value === v.modified)?.label ||
-        this.i18n.t("Common.LastModified")
+        this.i18n.t("Filters.LastModified")
       );
     if (v.after && v.before)
       return this.i18n.t("Filters.Range", {
@@ -130,7 +130,7 @@ export class ResourceFilters {
       ? this.i18n.t("Filters.From", { date: this.formatDate(v.after) })
       : v.before
         ? this.i18n.t("Filters.Through", { date: this.formatDate(v.before) })
-        : this.i18n.t("Common.LastModified");
+        : this.i18n.t("Filters.LastModified");
   });
   private readonly rangeErrorValue = computed<string>(() => {
     this.i18n.version();
@@ -199,9 +199,12 @@ export class ResourceFilters {
     this.open.set(null);
     if (restore) this.trigger?.focus();
   }
-  selectVersion(version: string) {
+  selectVersion(select: HTMLSelectElement) {
     this.close(false);
-    this.versionChange.emit(version);
+    this.versionChange.emit(select.value);
+    // A choice taken shows in `version` by the next render. One refused, or still being asked about, does
+    // not, and the control goes back to the version listed.
+    afterNextRender(() => (select.value = this.version()), { injector: this.injector });
   }
   selectType(type: (typeof resourceTypes)[number]["value"]) {
     this.draft.update((v) => ({
@@ -288,14 +291,21 @@ export class ResourceFilters {
     if (this.open() && focusLeaves(event, ...this.popoverContainers()))
       this.close(false);
   }
-  @HostListener("keydown", ["$event"])
-  key(event: KeyboardEvent) {
-    if (!this.open()) return;
-    if (event.key === "Escape") {
+  @HostListener("document:keydown", ["$event"])
+  documentKey(event: KeyboardEvent) {
+    if (
+      this.open() &&
+      event.key === "Escape" &&
+      !document.querySelector("dialog[open]")
+    ) {
       event.preventDefault();
       event.stopPropagation();
       this.close();
     }
+  }
+  @HostListener("keydown", ["$event"])
+  key(event: KeyboardEvent) {
+    if (!this.open()) return;
     if (event.key === "Tab") {
       const controls = [
         ...this.host.nativeElement.querySelectorAll<HTMLElement>(

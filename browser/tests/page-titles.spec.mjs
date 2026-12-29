@@ -24,6 +24,7 @@ for (const [address, title] of [
   ["/instances/create/template", "Metadata Editor – CEDAR Workspace"],
   ["/dashboard", "Home – CEDAR Workspace"],
   ["/dashboard?search=study", "Search results for “study” – CEDAR Workspace"],
+  ["/dashboard?search=%22study%20one%22", 'Search results for "study one" – CEDAR Workspace'],
   ["/dashboard?sharing=shared-with-me", "Shared with Me – CEDAR Workspace"],
   ["/dashboard?sharing=shared-with-everybody", "Shared with Everyone – CEDAR Workspace"],
   ["/dashboard?viewMode=view-special-folders", "Community Folders – CEDAR Workspace"],

@@ -141,10 +141,11 @@ describe("Groups", () => {
     expect(host.uncertainCreation()).toBe(false);
   });
   it("offers the failed read's group for recovery even before it can be selected", async () => {
+    const another = { ...g, "@id": "another" };
     request.mockRejectedValue(new HttpError(503, "Temporarily unavailable"));
-    await host.select(g);
+    await host.select(another);
     expect(host.selected()).toBeNull();
-    expect(host.recoveryGroup()).toEqual(g);
+    expect(host.recoveryGroup()).toEqual(another);
   });
   it("sends identifiers only and the membership revision", async () => {
     await offer();
@@ -321,6 +322,7 @@ describe("Groups", () => {
     expect(host.activeTab).toBe("manage");
     expect(request.mock.calls.map(([path]: unknown[]) => path)).toEqual([
       "https://group.example/groups?limit=500",
+      "https://group.example/groups/membership/me",
     ]);
     expect(defined(host.groupOptions[0], "first group option").label).toBe("Everyone");
   });
@@ -330,10 +332,11 @@ describe("Groups", () => {
     host.groups.set([{ ...g, "schema:description": "  " }]);
     expect(defined(host.groupOptions[0], "first group option").label).toBe("Team");
   });
-  it("does not expose email addresses as member names", () => {
+  it("does not expose email addresses as member names, and falls back to schema:name", () => {
     // A user record from the server can carry an email address that a member's type does not name.
     const user = { "@id": "id", email: "private@example.org" };
     expect(host.userName(user)).toBe("Unnamed user");
+    expect(host.userName({ "@id": "id2", "schema:name": "  Ada Lovelace  " })).toBe("Ada Lovelace");
   });
   it("serializes creation, retains failed input, and requires reading back an uncertain outcome", async () => {
     const creation = deferredCall<unknown>("creation request");
@@ -353,7 +356,7 @@ describe("Groups", () => {
     expect(host.uncertainCreation()).toBe(false);
     expect(host.newName).toBe("Researchers");
   });
-  it("stays in Create, clears Manage's selection, and restores the created editor on return", async () => {
+  it("keeps a group just created open in every tab, and shows its editor in Create", async () => {
     await host.selectTab("create");
     host.newName = "New";
     const created = { ...g, "@id": "created", "schema:name": "New" };
@@ -364,56 +367,23 @@ describe("Groups", () => {
     await host.create();
     expect(host.activeTab).toBe("create");
     expect(host.createdGroup).toEqual(created);
-    expect(host.selected()).toEqual(created);
     expect(host.newName).toBe("");
-    await host.selectTab("manage");
-    expect(host.selected()).toBeNull();
-    expect([host.groupEtag, host.memberEtag]).toEqual([null, null]);
-    expect(host.createdGroup).toEqual(created);
-    request
-      .mockResolvedValueOnce({ data: created, etag: '"g2"' })
-      .mockResolvedValueOnce({ data: { users: [me] }, etag: '"m2"' });
-    await host.selectTab("create");
-    expect(host.selected()).toEqual(created);
-    expect(host.canAdmin).toBe(true);
+    request.mockClear();
+    for (const tab of ["manage", "delete", "create"] as const) {
+      await host.selectTab(tab);
+      expect(host.selected()).toEqual(created);
+      expect([host.groupEtag, host.memberEtag]).toEqual(['"g"', '"m"']);
+    }
+    expect(request).not.toHaveBeenCalled();
   });
-  it("keeps Manage intact until the returning Create group and roster are both ready", async () => {
-    const created = { ...g, "@id": "created", "schema:name": "New" };
-    host.createdGroup = created;
-    const roster = deferredCall<unknown>("roster request");
-    request
-      .mockResolvedValueOnce({ data: created, etag: '"g2"' })
-      .mockImplementationOnce(roster.answer);
-    const pending = host.selectTab("create");
-    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-    expect(host.activeTab).toBe("manage");
-    expect(host.selected()).toEqual(g);
-    expect(host.members()).toEqual([me]);
-    expect(host.busy()).toBe(true);
-    expect(host.selecting()).toBe(false);
-    await host.save();
-    expect(request).toHaveBeenCalledTimes(2);
-    roster.resolve({ data: { users: [me, other] }, etag: '"m2"' });
-    await pending;
+  it("keeps the group open in Manage when the person returns to Create", async () => {
+    host.createdGroup = { ...g, "@id": "created", "schema:name": "New" };
+    host.editName = "Draft";
+    await host.selectTab("create");
     expect(host.activeTab).toBe("create");
-    expect(host.selected()).toEqual(created);
-    expect(host.members()).toEqual([me, other]);
-    expect(host.groupEtag).toBe('"g2"');
-    expect(host.memberEtag).toBe('"m2"');
-    expect(host.busy()).toBe(false);
-  });
-  it("keeps the current tab and its revision state if returning to Create fails", async () => {
-    host.createdGroup = { ...g, "@id": "created" };
-    host.stale.set(true);
-    request.mockRejectedValueOnce(new HttpError(503, "Unavailable"));
-    await host.selectTab("create");
-    expect(host.activeTab).toBe("manage");
-    expect(host.selected()).toEqual(g);
-    expect(host.groupEtag).toBe('"group1"');
-    expect(host.memberEtag).toBe('"members1"');
-    expect(host.stale()).toBe(true);
-    expect(host.recoveryGroup()).toEqual(host.createdGroup);
-    expect(host.busy()).toBe(false);
+    expect(host.selected()).toBe(g);
+    expect(host.editName).toBe("Draft");
+    expect(request).not.toHaveBeenCalled();
   });
   it("reports roster failures other than forbidden and does not call them an empty roster", async () => {
     request
@@ -486,11 +456,36 @@ describe("Groups", () => {
   it("offers only nonmembers and refuses duplicate member additions", async () => {
     // A page of people who are all members already does not end the search.
     request.mockResolvedValueOnce({ data: { users: [me.user], paging: { next: "/users?q=e&offset=1" } } });
-    expect(await search("e", other.user)).toEqual([{ id: "other", label: "Other" }]);
+    expect(await search("e", other.user)).toEqual([{ id: "other", name: "Other", label: "Other" }]);
     host.members.set([me, other]);
     host.newMember = "other";
     await host.addMember();
     expect(request).not.toHaveBeenCalled();
+  });
+  it("asks before the group is left with a user chosen and not added, and only then", async () => {
+    const confirm = vi.mocked(TestBed.inject(Confirmation).confirm);
+    const warned = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      host.beforeUnload(event as BeforeUnloadEvent);
+      return event.defaultPrevented;
+    };
+    expect([await host.mayLeave(null), warned()]).toEqual([true, false]);
+    await offer();
+    host.newMember = "other";
+    expect(warned()).toBe(true);
+    confirm.mockResolvedValueOnce(false);
+    expect(await host.mayLeave("another group")).toBe(false);
+    expect(confirm.mock.calls).toEqual([["Leave without adding Other to “Team”?"]]);
+    expect(await host.mayLeave(null)).toBe(true);
+    confirm.mockClear();
+    host.members.set([me, other]);
+    expect([await host.mayLeave(null), warned()]).toEqual([true, false]);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+  it("finds a member by names typed in another order", () => {
+    host.members.set([me, { ...other, user: { "@id": "other", firstName: "Ada", lastName: "Lovelace" } }]);
+    host.memberQuery.set("lovelace ada");
+    expect(host.shownRows().map((row) => row.name)).toEqual(["Ada Lovelace"]);
   });
   it("removes a member once confirmed, updates the roster, and restores that user to the picker", async () => {
     host.members.set([me, other]);
@@ -504,7 +499,7 @@ describe("Groups", () => {
     );
     expect(host.members()).toEqual([me]);
     expect(host.notice()).toBe("Group members saved.");
-    expect(await search("Other", other.user)).toEqual([{ id: "other", label: "Other" }]);
+    expect(await search("Other", other.user)).toEqual([{ id: "other", name: "Other", label: "Other" }]);
   });
   it("asks nothing and writes nothing when a member is removed during another write", async () => {
     host.members.set([me, other]);
@@ -641,6 +636,8 @@ describe("Groups", () => {
               data: { users: invalid },
               etag: '"m"',
             });
+          host.selected.set(null);
+          host.members.set(null);
           await host.select(g);
           expect(host.canAdmin).toBe(false);
           expect(host.error()).toContain("incomplete");
@@ -796,20 +793,20 @@ describe("Groups", () => {
     expect(host.canAdmin).toBe(false);
     expect(host.error()).toBe("");
   });
-  for (const recovery of ["tab", "directory"]) {
+  for (const recovery of ["read", "directory"]) {
     it(`an externally deleted created group cannot trap the Create tab after ${recovery} recovery`, async () => {
       host.createdGroup = { ...g, "@id": "deleted", "schema:name": "Deleted" };
-      if (recovery === "tab") {
+      if (recovery === "read") {
         request.mockRejectedValueOnce(new HttpError(404, "Group deleted"));
-        await host.selectTab("create");
-        expect(host.activeTab).toBe("create");
+        await host.select(host.createdGroup);
         expect(host.recoveryGroup()).toBeNull();
-        expect(host.selected()).toBe(g);
+        expect(host.selected()).toBeNull();
       } else {
         request.mockResolvedValueOnce({ data: { groups: [g] } });
         await host.ngOnInit();
-        await host.selectTab("create");
       }
+      await host.selectTab("create");
+      expect(host.activeTab).toBe("create");
       expect(host.createdGroup).toBeNull();
       const created = {
         ...g,

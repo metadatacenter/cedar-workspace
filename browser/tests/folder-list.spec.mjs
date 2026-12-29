@@ -39,9 +39,6 @@ async function openPicker(page, action = 'Copy', many = false, options = {}) {
   return reads;
 }
 
-// Create Draft confirms with Ok; Copy and Move save.
-const submitLabel = action => action === 'Create Draft' ? 'Ok' : 'Save';
-
 // The one command each action sends into the chosen folder, with the fields its endpoint reads.
 // Only a move names the revision it read.
 const commands = {
@@ -91,9 +88,9 @@ for (const action of ['Copy', 'Move', 'Create Draft']) {
     await expect(table.getByRole('row').nth(1)).toContainText('Read only');
     expect(reads.at(-1)).toEqual({id:'home', sort:'-name', offset:'0'});
     await table.getByRole('button', {name:'Last modified', exact:true}).click();
-    await expect(table.getByRole('columnheader', {name:'Last modified'})).toHaveAttribute('aria-sort', 'ascending');
+    await expect(table.getByRole('columnheader', {name:'Last modified'})).toHaveAttribute('aria-sort', 'descending');
     await table.getByRole('button', {name:'Read only', exact:true}).click();
-    await expect(dialog.getByRole('button', {name:submitLabel(action), exact:true})).toBeDisabled();
+    await expect(dialog.getByRole('button', {name:action, exact:true})).toBeDisabled();
     await expect(dialog).toContainText('No subfolders');
     await dialog.locator('.breadcrumbs').getByRole('button', {name:'My workspace', exact:true}).click();
     const archive = table.getByRole('button', {name:'Archive', exact:true});
@@ -102,9 +99,9 @@ for (const action of ['Copy', 'Move', 'Create Draft']) {
     await expect(dialog.locator('.breadcrumbs').getByRole('button', {name:'Archive', exact:true})).toBeVisible();
     await expect(dialog.locator('.breadcrumbs button')).toHaveText(['My workspace', 'Archive']);
     await expect(dialog.locator('.breadcrumb-separator')).toHaveCount(1);
-    await expect(dialog.getByRole('button', {name:submitLabel(action), exact:true})).toBeEnabled();
-    expect(reads.at(-1)).toEqual({id:'archive', sort:'lastUpdatedOnTS', offset:'0'});
-    await dialog.getByRole('button', {name:submitLabel(action), exact:true}).click();
+    await expect(dialog.getByRole('button', {name:action, exact:true})).toBeEnabled();
+    expect(reads.at(-1)).toEqual({id:'archive', sort:'-lastUpdatedOnTS', offset:'0'});
+    await dialog.getByRole('button', {name:action, exact:true}).click();
     await expect(dialog).toHaveCount(0);
     expect(api.requests.filter(r => r.path.includes('/command/'))).toEqual([commands[action]]);
   });
@@ -142,7 +139,9 @@ for (const action of ['Copy', 'Move', 'Create Draft']) {
     });
     release();
     await expect(dialog.locator('form')).toHaveAttribute('aria-busy', 'false');
-    await expect(dialog.getByRole('button', {name:submitLabel(action), exact:true})).toBeEnabled();
+    // Move opens on the folder that already holds the item, so it stays off until another is chosen.
+    const submit = expect(dialog.getByRole('button', {name:action, exact:true}));
+    await (action === 'Move' ? submit.toBeDisabled() : submit.toBeEnabled());
     await expect(dialog.locator('.dialog-preparing-status')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => window.dialogFrames.length)).toBeGreaterThan(2);
     const frames = await page.evaluate(() => {
@@ -238,7 +237,7 @@ for (const width of [1440, 375]) {
     expect(box.height).toBeLessThanOrEqual(width === 1440 ? 380 : 420);
     await expect(dialog).toHaveCSS('padding-top', '16px');
     await expect(dialog).toHaveCSS('padding-bottom', '16px');
-    await expect(dialog.getByRole('button', {name:'Save', exact:true})).toBeEnabled();
+    await expect(dialog.getByRole('button', {name:'Copy', exact:true})).toBeEnabled();
     await page.mouse.move(0, 0);
     if (comparePixels()) await expect(dialog).toHaveScreenshot(`folder-copy-empty-${width}.png`);
     expect((await new AxeBuilder({page}).include('cedar-resource-dialog').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']).analyze()).violations).toEqual([]);

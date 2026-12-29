@@ -1,7 +1,16 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import AxeBuilder from "@axe-core/playwright";
+
+const require = createRequire(import.meta.url);
+const AXE_INJECT_SCRIPT =
+  readFileSync(require.resolve("axe-core/axe.min.js"), "utf8") +
+  ";window.axe.configure({allowedOrigins:['<same_origin>'],branding:{application:'playwright'}});";
 import { test, expect, dashboard, action } from "./fixtures.mjs";
 
 const LABEL_IN_NAME = "label-content-name-mismatch";
+// A page has one banner and one footer. A dialog's own must not count as a second.
+const LANDMARKS = ["landmark-no-duplicate-banner", "landmark-no-duplicate-contentinfo", "landmark-unique"];
 
 /**
  * axe's verdict on the page: the rules that fail, and the results it could not decide.
@@ -9,22 +18,30 @@ const LABEL_IN_NAME = "label-content-name-mismatch";
  * The rules are every rule axe-core tags for WCAG 2.0, 2.1 and 2.2 at levels A and AA, and Label
  * in Name. Label in Name, WCAG 2.1's criterion 2.5.3, needs a control's accessible name to contain
  * the text it shows. axe-core's rule for it is experimental, and a tag selection leaves experimental
- * rules out, so it runs by name, as in the designer's, the term picker's and CEE's gates.
+ * rules out, so it runs by name, as in the designer's, the term picker's and CEE's gates. The rules
+ * for landmarks, by which a screen reader moves around the page, have no WCAG tag and run by name too.
  */
 async function audit(page, exclude = [], within = null) {
-  // Enable the experimental rule explicitly in the tagged scan, avoiding a second page analysis.
-  const builder = new AxeBuilder({ page })
-    .options({ rules: { [LABEL_IN_NAME]: { enabled: true } } })
-    .withTags([
-      "wcag2a",
-      "wcag2aa",
-      "wcag21a",
-      "wcag21aa",
-      "wcag22aa",
-    ]);
-  for (const selector of exclude) builder.exclude(selector);
-  if (within) builder.include(within);
-  const verdict = await builder.analyze();
+  // Inject axe.min.js once per document and run in-page when no non-excluded child frames exist.
+  const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+  const rules = Object.fromEntries([LABEL_IN_NAME, ...LANDMARKS].map((rule) => [rule, { enabled: true }]));
+  const context = exclude.length || within ? { ...(exclude.length ? { exclude: [...exclude] } : {}), ...(within ? { include: [within] } : {}) } : null;
+  const runOptions = { runOnly: { type: "tag", values: tags }, rules, resultTypes: ["violations", "incomplete"] };
+  if (!(await page.evaluate(() => typeof window.axe?.run === "function"))) {
+    await page.evaluate(AXE_INJECT_SCRIPT);
+  }
+  const hasFrames = (await page.evaluate((ctx) => window.axe.utils.getFrameContexts(ctx ?? document).length, context)) > 0;
+  let verdict;
+  if (!hasFrames) {
+    verdict = await page.evaluate(({ ctx, opts }) => window.axe.run(ctx ?? document, opts), { ctx: context, opts: runOptions });
+  } else {
+    const builder = new AxeBuilder({ page })
+      .options({ rules, resultTypes: ["violations", "incomplete"] })
+      .withTags(tags);
+    for (const selector of exclude) builder.exclude(selector);
+    if (within) builder.include(within);
+    verdict = await builder.analyze();
+  }
   const evaluated = [verdict.passes, verdict.violations, verdict.incomplete, verdict.inapplicable].flat();
   expect(evaluated.some(result => result.id === LABEL_IN_NAME), `${LABEL_IN_NAME} did not run`).toBe(true);
   return {
@@ -189,6 +206,10 @@ const states = {
     await dashboard(page);
     await action(page, "Permissions");
   },
+  "search results": async (page) => {
+    await route(page, "/dashboard?search=study");
+    await expect(page.locator("a.answer-search")).toBeVisible();
+  },
   "active filter chips": (page) =>
     route(
       page,
@@ -258,9 +279,10 @@ const states = {
   notification: async (page) => {
     await dashboard(page);
     await action(page, "Rename");
+    await page.getByLabel("Name", { exact: true }).fill("Renamed");
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Save", exact: true })
+      .getByRole("button", { name: "Rename", exact: true })
       .click();
     await expect(page.locator(".toast")).toContainText("Saved.");
   },
@@ -291,6 +313,7 @@ const states = {
 for (const name of [
   "dashboard",
   "dashboard list",
+  "search results",
   "information panel",
   "type filter",
   "resource menu",
@@ -522,20 +545,6 @@ const typeFilterStates = [
 const filters = [...typeFilterStates, "date filter"];
 const newMenu = "The open New menu";
 const datePopover = "The open date filter";
-/**
- * Text of the listing a narrow window's open type filter lies over in part. The table scrolls
- * sideways in its container there, so the text is measured scrolled into view.
- */
-const narrowListing = (target, text, measured = "at least 4.5:1") => ({
-  rule: "color-contrast",
-  target,
-  text,
-  states: ["narrow type filter"],
-  measured,
-  reason: `In a narrow window the open type filter lies over part of the listing${
-    measured.startsWith("at least") ? ", and its shadow falls across this text" : ""
-  }. What shows of this text meets 4.5:1 against the row.`,
-});
 /** Text of the Permissions dialog's access list that a narrow window's dialog body scrolls out of view. */
 const narrowAccess = (target, text, measured) => ({
   rule: "color-contrast",
@@ -620,15 +629,6 @@ const settled = [
     ["date filter"],
     datePopover,
   ),
-  {
-    rule: "color-contrast",
-    target: ".column-label",
-    text: "Version",
-    states: ["date filter"],
-    measured: "at least 4.5:1",
-    reason:
-      "The open date filter lies over part of the column's name, and its shadow falls across the rest, which meets 4.5:1.",
-  },
   covered("time", "1 day ago", ["date filter"], datePopover),
   covered(
     ".paging > span:nth-child(2)",
@@ -636,20 +636,8 @@ const settled = [
     ["date filter", "narrow type filter"],
     "The open filter popover",
   ),
-  {
-    rule: "color-contrast",
-    target: "td:nth-child(3)",
-    text: "1.0.0",
-    states: ["date filter"],
-    measured: "at least 4.5:1",
-    reason:
-      "The open date filter lies over part of the row's version. What shows meets 4.5:1 against the row.",
-  },
-  narrowListing('th[aria-sort="none"] > button', "Last modified"),
-  narrowListing(".column-label", "Version"),
-  narrowListing("time", "1 day ago"),
-  narrowListing("td:nth-child(3)", "1.0.0", "at least 4.5:1"),
-  narrowListing("td:nth-child(3) > span:nth-child(2)", "·", "16.10:1"),
+  covered('th[aria-sort="none"] > button', "Last modified", ["narrow type filter"], "The open type filter"),
+  covered("time", "1 day ago", ["narrow type filter"], "The open type filter"),
   // Text axe cannot see whole behind its background.
   {
     rule: "color-contrast",
@@ -682,7 +670,7 @@ const settled = [
     rule: "color-contrast",
     target: 'select[aria-label="Role for Sam Curator"]',
     text: "Viewer",
-    states: ["permissions"],
+    states: ["permissions", "narrow permissions"],
     measured: "16.10:1",
     reason:
       "The role select draws its chevron with gradients in its right padding. Measured where its glyphs are, its text meets 4.5:1 against the select.",

@@ -86,7 +86,7 @@ export async function principalPages<T>(
 }
 
 /**
- * The users whose name contains `text` and whom `accept` admits. The server pages the matches in
+ * The users whose name matches `text` and whom `accept` admits. The server pages the matches in
  * name order. Reading stops once a page brings the number admitted to `wanted`, or the matches run
  * out, so users a caller leaves out never hide the ones after them.
  */

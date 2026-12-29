@@ -10,6 +10,7 @@
 >
 <form class="search" (ngSubmit)="submit()">
   <input
+    #searchInput
     spellcheck="false"
     autocomplete="off"
     autocorrect="off"
@@ -19,7 +20,15 @@
     name="search"
     [(ngModel)]="search"
     [placeholder]="'Header.SearchPlaceholder' | translate"
-  /><button
+  />@if(search()){<button
+    class="search-clear"
+    [attr.aria-label]="'Header.ClearSearch' | translate"
+    [cedarTooltip]="'Header.ClearSearch' | translate"
+    type="button"
+    (click)="clear(searchInput)"
+  >
+    <cedar-icon name="close" /></button
+  >}<button
     [attr.aria-label]="'Header.Search' | translate"
     [cedarTooltip]="'Header.Search' | translate"
     type="submit"
@@ -34,7 +43,7 @@
   >
     <cedar-icon name="user" />
   </summary>
-  <nav>
+  <nav [attr.aria-label]="'Header.UserMenu' | translate">
     <a href="/profile"
       ><cedar-icon name="user" /><span
         >{{'Header.Profile' | translate}}</span
@@ -57,7 +66,7 @@
   >
     <cedar-icon name="more" />
   </summary>
-  <nav>
+  <nav [attr.aria-label]="'Header.ActionsMenu' | translate">
     <a href="/groups"
       ><cedar-icon name="groups" /><span
         >{{'Header.Groups' | translate}}</span

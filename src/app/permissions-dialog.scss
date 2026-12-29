@@ -15,6 +15,28 @@ dialog {
   width: calc(100% - 2 * var(--cedar-space-4));
   max-width: 720px;
 }
+// The body gives up height to a header that a long name makes taller, so the footer stays inside.
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.permissions-header,
+footer {
+  flex: none;
+}
+.alert {
+  gap: var(--cedar-space-3);
+}
+.alert-text p {
+  margin: 0;
+  color: inherit;
+}
+.alert-text p + p {
+  margin-top: var(--cedar-space-1);
+}
+.alert button {
+  flex: none;
+}
 .permissions-header {
   border-bottom: 1px solid var(--cedar-border-rule);
 }
@@ -49,6 +71,8 @@ h2 {
   margin-top: var(--cedar-space-1);
 }
 .permissions-body {
+  flex: 0 1 auto;
+  min-height: 0;
   max-height: calc(100vh - 250px);
   overflow-y: auto;
 }
@@ -95,11 +119,16 @@ select.readonly-role:disabled {
 @include access-list.wide;
 footer {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--cedar-space-3);
   border-top: 1px solid var(--cedar-border-rule);
 }
 footer button {
   min-width: 88px;
+}
+.saving {
+  color: var(--cedar-text-muted);
 }
 .sr-only {
   @include patterns.visually-hidden;
@@ -112,8 +141,25 @@ footer button {
     max-height: calc(100vh - 190px);
   }
   @include access-list.narrow;
+  .alert {
+    flex-wrap: wrap;
+  }
+  .alert-text {
+    flex: 1 1 100%;
+  }
   .resource-name {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+}
+// A window too short for a header, a footer and a useful part of the body between them scrolls all
+// three together. A page zoomed to 400% is one.
+@media (max-height: 360px) {
+  dialog[open] {
+    display: block;
+  }
+  .permissions-body,
+  .access-list {
+    max-height: none;
   }
 }

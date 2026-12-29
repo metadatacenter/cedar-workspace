@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { CategoryNode, categoryLabels, validCategoryPaths, validCategoryTree } from "./category";
+import {
+  CategoryNode,
+  categoryLabels,
+  findCategory,
+  searchCategories,
+  searchReaches,
+  validCategoryPaths,
+  validCategoryTree,
+} from "./category";
+import { defined } from "../testing/defined";
 import { Resource } from "./resource";
 import { validResourceReport } from "./resource-report";
 
@@ -54,5 +63,27 @@ describe("category replies", () => {
     expect(validResourceReport(artifact({ categories: undefined }), expected)).toBe(true);
     expect(validResourceReport(artifact({ categories: [[]] }), expected)).toBe(false);
     expect(validResourceReport({ ...artifact(), categories: [[{ "@id": "x" }]] }, expected)).toBe(false);
+  });
+});
+
+describe("a search of the categories", () => {
+  const root = node("root", "Café root", [], [
+    node("menu", "Café Menus", [], [node("lunch", "Lunch", []), node("dinner", "Dinner", [])]),
+    node("arvo", "Árvíztűrő", []),
+  ]);
+  const search = (text: string) => defined(searchCategories(root, text, "en"));
+
+  it("matches names without their case or accents, and never the internal root", () => {
+    expect([...search(" CAFE ").matches]).toEqual(["menu"]);
+    expect([...search("café").matches]).toEqual(["menu"]);
+    expect([...search("arvizturo").matches]).toEqual(["arvo"]);
+    expect(searchCategories(root, "  ", "en")).toBeNull();
+  });
+
+  it("shows a match with what is above it, and reaches everything within it", () => {
+    const { matches, shown } = search("lunch");
+    expect([[...matches], [...shown].sort()]).toEqual([["lunch"], ["lunch", "menu"]]);
+    const reaches = (text: string, id: string) => searchReaches(search(text), defined(findCategory(root, id)));
+    expect([reaches("menus", "dinner"), reaches("lunch", "menu"), reaches("lunch", "dinner")]).toEqual([true, true, false]);
   });
 });

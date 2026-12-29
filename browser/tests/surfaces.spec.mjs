@@ -49,11 +49,11 @@ const scenarios = {
   },
   "person-menu": async (page) => {
     await dashboard(page);
-    await page.getByLabel("User menu", { exact: true }).click();
+    await page.locator('summary[aria-label="User menu"]').click();
   },
   "more-menu": async (page) => {
     await dashboard(page);
-    await page.getByLabel("Actions menu", { exact: true }).click();
+    await page.locator('summary[aria-label="Actions menu"]').click();
   },
   "new-menu": async (page) => {
     await dashboard(page);
@@ -64,6 +64,18 @@ const scenarios = {
     await page
       .getByRole("button", { name: "Sort options", exact: true })
       .click();
+  },
+  "shared-with": async (page) => {
+    await page.route("**/api/resource/folders/home/contents?*", (route) =>
+      route.fulfill({
+        json: { resources: [{ ...resource, isShared: true }], totalCount: 1, pathInfo: [] },
+      }),
+    );
+    await dashboard(page);
+    await page
+      .getByRole("button", { name: "Who “Study metadata” is shared with", exact: true })
+      .click();
+    await expect(page.locator("cedar-shared-with")).toContainText("Sam Curator");
   },
   "new-folder": async (page) => {
     await scenarios["new-menu"](page);
@@ -125,11 +137,12 @@ scenarios["logout-page"] = async (page) => {
 for (const [key, label] of Object.entries({
   rename: "Rename",
   copy: "Copy",
+  download: "Download",
   move: "Move",
   publish: "Publish",
   draft: "Create Draft",
   delete: "Delete",
-  "make-open": "Enable Openview",
+  "make-open": "Enable OpenView",
   permissions: "Permissions",
 })) {
   scenarios[key] = async (page) => {
@@ -151,7 +164,7 @@ for (const [key, label] of Object.entries({
     if (key === "permissions")
       // Opening the shell precedes the report/permissions requests. Measure the
       // loaded sections only after their content has rendered.
-      await expect(page.getByRole("table", { name: "Direct resource permissions" })).toBeVisible();
+      await expect(page.getByRole("table", { name: "Owner and roles" })).toBeVisible();
   };
 }
 for (const kind of ["errors", "warnings"])
@@ -431,7 +444,7 @@ async function checkDialogSpacing(dialog) {
 }
 
 const stackedDialogs = new Set([
-  'new-folder', 'rename', 'copy', 'move', 'publish', 'draft', 'delete', 'make-open', 'compare-versions',
+  'new-folder', 'rename', 'copy', 'move', 'publish', 'draft', 'delete', 'make-open', 'download', 'compare-versions',
   'selection-delete-simple', 'selection-delete', 'confirmation', 'recursive-delete-owner', 'recursive-delete-confirmation',
   'recursive-delete-permissions', 'recursive-delete-references',
   'delete-group', 'group-administrator', 'transfer-ownership', 'delete-api-key', 'discard-metadata',

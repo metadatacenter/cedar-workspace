@@ -1,7 +1,7 @@
 <header class="topbar" cedarAppHeader [ready]="ready()" (searched)="searchWorkspace($event)"></header>
 <div id="groups-page">
   <div class="workspace-return-bar">
-    <cedar-workspace-return />
+    <cedar-workspace-return [guarded]="true" (activate)="back()" />
   </div>
   <main class="groups-content">
     <header class="groups-page-header">
@@ -24,10 +24,11 @@
     </div>
     } @if(notice()) {
     <!-- The status region beside it says each outcome, so the toast only shows it. -->
-    <cedar-toast [message]="notice()" [live]="false" />
+    <cedar-toast [message]="notice()" [live]="false" clearsControls="top" />
     }
     <span class="sr-only groups-announcement" role="status" aria-live="polite" aria-atomic="true">{{ announcement() }}</span>
-    <cedar-status [text]="loading() || selecting() ? ('Common.Loading' | translate) : ''" />
+    <cedar-status [text]="loading() || selecting() ? ('Common.Loading' | translate) : saving() ? ('Common.Saving' | translate) : ''" />
+    <cedar-status [text]="memberQuery().trim() ? ('Groups.Members' | translate) + ': ' + memberCount() : ''" />
     @if(loading() || selecting()) {
     <p>{{'Common.Loading' | translate}}</p>
     } @if(ready()) {
@@ -97,16 +98,16 @@
               id="new-group-name"
               class="form-control"
               name="newName"
-              [(ngModel)]="newName"
+              [ngModel]="newName"
+              (ngModelChange)="newName = $event; dropError()"
               [placeholder]="'Groups.EnterName' | translate"
-              [disabled]="busy() || selecting()"
               required
             />
             <button
               class="btn btn-primary groups-primary-action"
               [disabled]="busy() || selecting() || uncertainCreation() || !newName.trim()"
             >
-              {{'Groups.Create' | translate}}
+              {{(saving() === 'create' ? 'Common.Saving' : 'Groups.Create') | translate}}
             </button>
           </div>
         </form>
@@ -133,7 +134,10 @@
           id="delete-group-picker"
           [label]="'Groups.GroupName' | translate"
           [placeholder]="'Groups.SearchGroups' | translate"
-          [options]="groupOptions"
+          [options]="deleteOptions()"
+          [suggestions]="ownDeletable()"
+          [suggestionsLabel]="'Groups.YourGroups' | translate"
+          [leftOut]="notDeletable()"
           [clearOnPick]="true"
           [disabled]="busy() || selecting()"
           (picked)="chooseGroup($event)"
@@ -162,6 +166,8 @@
         labelledBy="group-search-heading"
         [placeholder]="'Groups.SearchGroups' | translate"
         [options]="groupOptions"
+        [suggestions]="ownGroups"
+        [suggestionsLabel]="'Groups.YourGroups' | translate"
         [clearOnPick]="true"
         [disabled]="busy() || selecting()"
         (picked)="chooseGroup($event)"
@@ -186,6 +192,12 @@
       </p>
       @if(deleting && !g.specialGroup && !canAdmin) {
       <p>{{'Groups.DeleteRestricted' | translate}}</p>
+      } @if(!deleting && canLeave()) { @if(saving() === 'leave') {
+      <span class="groups-saving">{{'Common.Working' | translate}}</span>
+      }
+      <button type="button" class="groups-leave" [disabled]="busy() || stale()" (click)="leave()">
+        {{'Groups.Leave' | translate}}
+      </button>
       }
     </div>
     }
@@ -199,12 +211,19 @@
           class="form-control"
           name="editName"
           [ngModel]="deleting ? groupName(g) : editName"
-          (ngModelChange)="editName = $event"
+          (ngModelChange)="editName = $event; dropError()"
           [readOnly]="!!deleting || !canAdmin"
           [class.is-read-only]="!canAdmin"
           [disabled]="canAdmin && busy()"
+          [attr.aria-invalid]="!deleting && nameMissing() ? true : null"
+          [attr.aria-describedby]="!deleting && nameMissing() ? 'group-name-error' : null"
           required
         />
+        @if(!deleting && nameMissing()) {
+        <p id="group-name-error" class="field-error" role="alert">
+          {{'ResourceDialog.NameRequired' | translate}}
+        </p>
+        }
       </div>
       <div>
         <label for="group-description"
@@ -215,7 +234,7 @@
           autocomplete="off"
           id="group-description"
           class="form-control"
-          rows="1"
+          [rows]="descriptionRows()"
           name="editDescription"
           [ngModel]="deleting ? (g['schema:description'] || '') : editDescription"
           (ngModelChange)="editDescription = $event"
@@ -227,7 +246,9 @@
       </div>
       @if(canAdmin) {
       <div class="groups-details-actions">
-        @if(deleting) {
+        @if(saving() === 'delete') {
+        <span class="groups-saving">{{'Common.Working' | translate}}</span>
+        } @if(deleting || activeTab === 'manage') {
         <button
           type="button"
           class="btn groups-delete-button"
@@ -238,12 +259,12 @@
         >
           <ng-container *ngTemplateOutlet="trash" />
         </button>
-        } @else {
+        } @if(!deleting) {
         <button
           class="btn btn-primary groups-primary-action"
-          [disabled]="busy() || stale() || !editName.trim()"
+          [disabled]="busy() || stale() || !dirty() || !editName.trim()"
         >
-          {{'Common.Save' | translate}}
+          {{(saving() === 'details' ? 'Common.Saving' : 'Common.Save') | translate}}
         </button>
         }
       </div>
@@ -253,23 +274,32 @@
     <div class="groups-members-section">
       <div class="groups-members-heading">
         <div>
+          @if(administratorNames().length) {
+          <h3>{{'Groups.Administrators' | translate}}</h3>
+          <p>{{'Groups.AdministratorsIntro' | translate}}</p>
+          } @else {
           <h3>{{'Groups.Members' | translate}}</h3>
           <p>{{'Groups.AdministratorRole' | translate}}</p>
+          }
         </div>
-        @if(!restricted()) {
-        <span class="groups-member-count">{{members()?.length || 0}}</span> }
+        @if(saving() === 'members') {
+        <span class="groups-saving">{{'Common.Saving' | translate}}</span>
+        } @if(members()) {
+        <span class="groups-member-count">{{memberCount()}}</span> }
       </div>
       @if(canAdmin) {
       <form class="groups-add-member" (ngSubmit)="addMember()">
         <div>
           <cedar-group-picker
+            #memberPicker
             id="new-group-member"
             [label]="'Groups.AddMemberLabel' | translate"
             [placeholder]="'Groups.SearchUsers' | translate"
             [find]="findUsers()"
+            [leftOut]="alreadyMember()"
             (failed)="searchError.set($event)"
             [(value)]="newMember"
-            [disabled]="busy() || stale()"
+            [disabled]="(busy() && !writing()) || stale()"
           />
         </div>
         <button
@@ -280,16 +310,48 @@
         </button>
       </form>
       }
-      <div
-        class="groups-member-list"
-        [attr.role]="members()?.length ? 'list' : null"
-        [attr.aria-label]="members()?.length ? ('Groups.MemberList' | translate) : null"
-      >
+      <div class="groups-member-list">
+        @if(administratorNames().length) {
+        <div
+          class="groups-administrators"
+          role="list"
+          [attr.aria-label]="'Groups.Administrators' | translate"
+        >
+          @for(name of administratorNames(); track $index) {
+          <div class="groups-member-row" role="listitem" [attr.aria-label]="name">
+            <div class="groups-member-avatar" aria-hidden="true">
+              <cedar-icon name="user" />
+            </div>
+            <div class="groups-member-summary">
+              <div class="groups-member-name">{{name}}</div>
+            </div>
+          </div>
+          }
+        </div>
+        }
         @if(members()?.length) {
         <div class="groups-member-list-header">
+          @if(searchesMembers()) {
+          <input
+            type="text"
+            class="form-control groups-member-search"
+            spellcheck="false"
+            autocomplete="off"
+            [attr.aria-label]="'Groups.SearchMembers' | translate"
+            [placeholder]="'Groups.SearchMembers' | translate"
+            [ngModel]="memberQuery()"
+            (ngModelChange)="memberQuery.set($event)"
+          />
+          }
           <span>{{'Groups.Administrator' | translate}}</span>
         </div>
-        } @for(row of memberRows(); track row.member.user['@id']; let i = $index) {
+        }
+        <div
+          class="groups-member-rows"
+          [attr.role]="shownRows().length ? 'list' : null"
+          [attr.aria-label]="shownRows().length ? ('Groups.MemberList' | translate) : null"
+        >
+        @for(row of shownRows(); track row.member.user['@id']; let i = $index) {
         <div
           class="groups-member-row"
           role="listitem"
@@ -299,12 +361,15 @@
             <cedar-icon name="user" />
           </div>
           <div class="groups-member-summary">
-            <div class="groups-member-name">{{row.name}}</div>
+            <div class="groups-member-name">
+              {{row.shownName}} @if(row.email) {<span class="groups-member-email">{{row.email}}</span>}
+            </div>
           </div>
           @if(row.isOnlyAdmin) {
           <label
             class="groups-admin-control"
             [cedarTooltip]="'Groups.LastAdministrator' | translate"
+            [cedarTooltipClearsControls]="true"
           >
             <!-- A disabled checkbox cannot take focus, so its help would need a pointer. This
                  checkbox stands in for it and is drawn by the disabled one it holds. -->
@@ -341,6 +406,7 @@
           <span
             class="groups-remove-member-wrapper"
             [cedarTooltip]="row.isOnlyAdmin ? assignAnotherLabel() : ''"
+            [cedarTooltipClearsControls]="true"
           >
             @if(canAdmin) {
             <!-- The last administrator's bin refuses rather than being disabled, so focus reaches its help. -->
@@ -369,11 +435,16 @@
         <div class="groups-empty-members">
           {{'Groups.MembersHidden' | translate}}
         </div>
+        } @else if(members()?.length) {
+        <div class="groups-empty-members">
+          {{'GroupPicker.NoMatches' | translate}}
+        </div>
         } @else if(members()) {
         <div class="groups-empty-members">
           {{'Groups.NoMembers' | translate}}
         </div>
         } }
+        </div>
       </div>
     </div>
     }

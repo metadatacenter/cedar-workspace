@@ -24,7 +24,7 @@
 >
   <div role="group" [attr.aria-label]="'Sort.By' | translate">
     <div class="section-label">{{'Sort.By' | translate}}</div>
-    @for (option of fields; track option.value) {
+    @for (option of fields(); track option.value) {
     <button
       type="button"
       role="menuitemradio"
@@ -38,6 +38,7 @@
     </button>
     }
   </div>
+  @if (directed) {
   <div role="group" [attr.aria-label]="'Sort.Direction' | translate">
     <div class="section-label">{{'Sort.Direction' | translate}}</div>
     @for (label of directions; track $index; let index = $index) {
@@ -54,6 +55,7 @@
     </button>
     }
   </div>
+  }
   <div role="group" [attr.aria-label]="'Sort.Folders' | translate">
     <div class="section-label">{{'Sort.Folders' | translate}}</div>
     <button

@@ -19,6 +19,7 @@ import { Confirmation } from "./confirmation";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { Icon } from "./icon";
 import { FolderList, FolderSort } from "./folder-list";
+import { folderNameRefusal, refusedFolderName, refusedTakenName } from "./folder-name";
 import { focusTakenFrom } from "./focus-return";
 import {
   FIRST_VERSION,
@@ -60,6 +61,14 @@ import {
 import { I18n } from "./i18n";
 import { ServerLanguage } from "./server-text";
 import { StatusRegion } from "./status-region";
+import { record } from "./access-validation";
+/** What an action left: the item it made, moved or changed, and the folder it put the item in, if any. */
+export interface ActionOutcome {
+  id: string | null;
+  name: string;
+  /** Named only when the dialog read the folder, which it does for a destination the person chose. */
+  folder?: Resource;
+}
 /** The permission a recovered action needs before the dialog may retry it. */
 const recoveryCapabilities: Readonly<Record<string, string>> = {
   rename: "updateResource",
@@ -86,12 +95,22 @@ const recoveryCapabilities: Readonly<Record<string, string>> = {
 })
 export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   readonly confirmation = inject(Confirmation);
-  private readonly i18n = inject(I18n);
+  protected readonly i18n = inject(I18n);
   @Input({ required: true }) action = "";
   @Input() resource?: Resource;
+  /**
+   * The items a Move of several concerns. The dialog then only asks for their destination, and
+   * `chosen` gives it to the host, which moves them as a drag does.
+   */
+  @Input() resources: Resource[] = [];
   @Input({ required: true }) folder = "";
+  /** The folder that holds the items, when the host shows its contents. */
+  @Input() holder?: string;
+  /** What the page calls the folder a new folder goes into, when the listing does not show that folder. */
+  @Input() place = "";
   @Output() closed = new EventEmitter<void>();
-  @Output() saved = new EventEmitter<void>();
+  @Output() saved = new EventEmitter<ActionOutcome>();
+  @Output() chosen = new EventEmitter<Resource>();
   @ViewChild("dialog", { static: true }) dialog!: ElementRef<HTMLDialogElement>;
   readonly api = inject(Backend);
   readonly title = (r: Resource) => title(r, this.i18n.t("Common.Untitled"));
@@ -133,6 +152,12 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   readonly folders = signal<Resource[]>([]);
   readonly path = signal<Resource[]>([]);
   submitted = false;
+  /** Whether this dialog has sent its action, after which a repeat may be needed though nothing on it changed. */
+  private attempted = false;
+  /** A name the server refused, and why. It applies until the person changes the name. */
+  private refusedName: { name: string; reason: string } | null = null;
+  /** How many instances the template to delete has, which the server keeps it for. */
+  readonly instances = signal(0);
   name = "";
   description = "";
   version: Version = [0, 0, 1];
@@ -143,7 +168,11 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   targetOffset = 0;
   targetTotal = 0;
   folderSort: FolderSort = "name";
+  /** The name the dialog last suggested for a copy, and the destination it was made for. */
+  private suggested = { name: "", folder: "" };
   private initialValues: string | null = null;
+  /** The name and description the item had when the dialog last read it. */
+  private stored: { name: string; description: string } | null = null;
   private etag: string | null = null;
   private alive = true;
   // New folder, Copy and Create Draft mint the identity they create at the first submit and send it
@@ -154,6 +183,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   private journal?: ActionJournalStore;
   readonly state = new OperationCoordinator<"load" | "browse" | "write">();
   private originalFocus = document.activeElement as HTMLElement | null;
+  @ViewChild(VersionPicker) private versionPicker?: VersionPicker;
   get headingIcon() {
     return (
       (
@@ -190,12 +220,61 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   /** The translation key for the submit button's text. */
   get submitLabel() {
     if (this.busy()) return "Common.Working";
-    if (this.action === "delete") return "ResourceDialog.ConfirmDeleteButton";
-    return ["make-open", "make-not-open", "publish", "draft"].includes(
-      this.action,
-    )
-      ? "ResourceDialog.Ok"
-      : "Common.Save";
+    return (
+      (
+        {
+          "new-folder": "ResourceDialog.Create",
+          rename: "ResourceActions.Rename",
+          copy: "ResourceActions.Copy",
+          move: "ResourceActions.Move",
+          delete: "ResourceActions.Delete",
+          publish: "ResourceActions.Publish",
+          draft: "ResourceActions.CreateDraft",
+          "make-open": "ResourceActions.MakeOpen",
+          "make-not-open": "ResourceActions.MakeNotOpen",
+        } as Record<string, string>
+      )[this.action] ?? "Common.Save"
+    );
+  }
+  /** The items a Move concerns: several, or the one the dialog was opened on. */
+  get moving(): Resource[] {
+    return this.resources.length ? this.resources : this.resource ? [this.resource] : [];
+  }
+  movingIds: string[] = [];
+  /** The folder that holds an item, by its path, and otherwise the one whose contents the host shows. */
+  private holderOf(r: Resource): string | undefined {
+    const path = (r === this.resource ? this.openViewPath : undefined) ?? r.pathInfo;
+    return path?.filter((p) => p["@id"] !== r["@id"]).at(-1)?.["@id"] ?? this.holder;
+  }
+  /**
+   * Whether the action would change nothing: a Rename that leaves the name and description as they are,
+   * or a Move to the folder that already holds every item. After an attempt whose outcome is not known
+   * the stored state may already be the one asked for, and the action can still be sent to settle it.
+   */
+  get unchanged(): boolean {
+    if (this.attempted || !this.stored) return false;
+    if (this.action === "rename")
+      return (
+        this.name.trim() === this.stored.name.trim() &&
+        this.description === this.stored.description
+      );
+    return (
+      this.action === "move" &&
+      this.moving.every((r) => {
+        const holder = this.holderOf(r);
+        return !!holder && resourceSelector(holder) === resourceSelector(this.target);
+      })
+    );
+  }
+  /** Whether the form can be sent as it stands. A name or version that is wrong is said on sending. */
+  get sendable(): boolean {
+    return (
+      !this.reloadRequired() &&
+      this.destinationAllowed &&
+      !this.unchanged &&
+      !this.instances() &&
+      !this.versionPicker?.incomplete()
+    );
   }
   get choosesFolder() {
     return ["copy", "move", "draft"].includes(this.action);
@@ -211,6 +290,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     if (this.originalFocus?.isConnected) this.originalFocus.focus();
   }
   ngOnInit() {
+    this.movingIds = this.moving.map((r) => r["@id"]);
     void this.load();
   }
   private values() {
@@ -257,10 +337,8 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       const r = this.resource;
       this.target = this.folder;
       if (r) {
-        this.name =
-          this.action === "copy"
-            ? this.i18n.t("ResourceDialog.CopyName", { name: this.title(r) })
-            : this.title(r);
+        this.name = this.action === "copy" ? this.copyName(r, new Set()) : this.title(r);
+        this.suggested = { name: this.name, folder: "" };
         this.description = r["schema:description"] || "";
         const current = parseVersion(r["pav:version"]);
         // A draft starts at the next patch, the first version it may take.
@@ -295,6 +373,11 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           }
           this.etag = reply.etag;
           this.openViewPath = reply.data.pathInfo;
+          if (this.action === "delete" && r.resourceType === "template") {
+            const instances = await this.countInstances(r, operation.signal);
+            if (!operation.current()) return;
+            this.instances.set(instances);
+          }
           this.name = this.title({ ...r, ...reply.data });
           this.description = reply.data["schema:description"] || "";
         }
@@ -315,6 +398,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         this.state.report.some((entry) => entry.status === "pending"),
       );
       this.initialValues = this.values();
+      this.stored = { name: this.name, description: this.description };
       if (recovering) Object.assign(this, draft);
       if (this.alive) {
         this.preparing.set(false);
@@ -322,15 +406,31 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           () => {
             if (!this.alive) return;
             const dialog = this.dialog.nativeElement;
-            (
+            const first =
               dialog.querySelector<HTMLElement>("[autofocus]:not(:disabled)") ||
               dialog.querySelector<HTMLElement>("button:not(:disabled)") ||
-              dialog
-            ).focus();
+              dialog;
+            first.focus();
+            // Typing replaces the old name. The form writes the name to its field a moment after it
+            // renders, which would drop a selection made here.
+            if (this.action === "rename" && !recovering && first instanceof HTMLInputElement)
+              queueMicrotask(() => first.select());
           },
           { injector: this.injector },
         );
       }
+    }
+  }
+  /**
+   * How many instances a template has, those the person cannot see included. The count only spares them a
+   * question whose answer the server would refuse, so a count that cannot be read counts as none.
+   */
+  private async countInstances(r: Resource, signal: AbortSignal): Promise<number> {
+    try {
+      const count = (await this.api.report(r, signal)).data?.numberOfInstances;
+      return count !== undefined && Number.isSafeInteger(count) && count > 0 ? count : 0;
+    } catch {
+      return 0;
     }
   }
   fail(e: unknown) {
@@ -345,6 +445,41 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     if (this.reloadRequired()) return Promise.resolve();
     return this.list(id, offset, sort, true);
   }
+  /** The first name for a copy that no item in the destination has: "(copy)", then "(copy 2)" and so on. */
+  private copyName(r: Resource, taken: ReadonlySet<string>): string {
+    const name = this.title(r);
+    let suggestion = this.i18n.t("ResourceDialog.CopyName", { name });
+    for (let number = 2; taken.has(suggestion); number++)
+      suggestion = this.i18n.t("ResourceDialog.CopyNameNumbered", { name, number });
+    return suggestion;
+  }
+  /**
+   * The names of the 500 items made last in a folder, where earlier copies are found however many the
+   * folder holds. The names only improve a suggestion, so a folder whose items cannot be read gives none.
+   */
+  private async namesIn(id: string, signal: AbortSignal): Promise<Set<string>> {
+    try {
+      const { data } = await this.api.request<Listing>(
+        "/folders/" + encodeURIComponent(resourcePathId(id)) + "/contents?sort=-createdOnTS&limit=500&offset=0",
+        "GET",
+        undefined,
+        undefined,
+        signal,
+      );
+      return new Set(validListing(data) ? data.resources.map((r) => this.title(r)) : []);
+    } catch {
+      return new Set();
+    }
+  }
+  /** Suggest a name that is free in the destination, unless the person has typed one. */
+  private suggestName(folder: string, taken: ReadonlySet<string>) {
+    if (!this.resource) return;
+    const untouched = this.name === this.suggested.name;
+    this.suggested = { name: this.copyName(this.resource, taken), folder };
+    if (!untouched) return;
+    this.name = this.suggested.name;
+    if (this.initialValues !== null) this.initialValues = this.values();
+  }
   private async list(id: string, offset: number, sort: FolderSort, adopt: boolean) {
     if (!this.alive || this.state.report.some(op => op.scope === "write" && op.status === "pending")) return;
     const operation = this.state.begin("browse");
@@ -352,7 +487,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     this.error.set("");
     this.busy.set(true);
     try {
-      const [reply, targetReply] = await Promise.all([
+      const [reply, targetReply, taken] = await Promise.all([
         this.api.request<Listing>(
           "/folders/" +
             encodeURIComponent(resourcePathId(id)) +
@@ -372,6 +507,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           undefined,
           operation.signal,
         ),
+        this.action === "copy" && this.suggested.folder !== id ? this.namesIn(id, operation.signal) : null,
       ]);
       if (!operation.current()) return;
       if (!validListing(reply.data))
@@ -384,6 +520,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       this.folders.set(reply.data.resources);
       this.path.set(reply.data.pathInfo || []);
       this.targetResource = targetResource;
+      if (taken) this.suggestName(id, taken);
       this.error.set("");
       // Choosing the destination of an unfinished action picks that action up again.
       if (adopt) this.adoptRetained();
@@ -412,10 +549,10 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   }
   get destinationAllowed() {
     // Moving is held to the rule dragging shares: never into itself or below itself.
-    if (this.action === "move" && this.resource)
+    if (this.action === "move" && this.moving.length)
       return (
         !!this.targetResource &&
-        validMoveTarget([this.resource], this.targetResource)
+        validMoveTarget(this.moving, this.targetResource)
       );
     return (
       !this.choosesFolder ||
@@ -427,11 +564,25 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         this.target !== this.resource?.["@id"])
     );
   }
-  get nameError() {
-    return ["new-folder", "rename", "copy"].includes(this.action) &&
-      !this.name.trim()
-      ? this.i18n.t("ResourceDialog.NameRequired")
-      : "";
+  get nameError(): string {
+    if (!["new-folder", "rename", "copy"].includes(this.action)) return "";
+    const name = this.name.trim();
+    if (!name) return this.i18n.t("ResourceDialog.NameRequired");
+    const reason = this.namesFolder ? folderNameRefusal(name, this.i18n) : "";
+    return reason || (this.refusedName?.name === name ? this.refusedName.reason : "");
+  }
+  private get namesFolder() {
+    return (
+      this.action === "new-folder" ||
+      (this.action === "rename" && this.resource?.resourceType === "folder")
+    );
+  }
+  /** Why the server refused the name on the form, or nothing when it refused for another reason. */
+  private nameRefusal(e: unknown): string {
+    if (!["new-folder", "rename"].includes(this.action)) return "";
+    if (refusedTakenName(e))
+      return this.i18n.t("ResourceDialog.NameTaken", { name: this.name.trim() });
+    return this.namesFolder ? refusedFolderName(e, this.i18n) : "";
   }
   /**
    * The resource server refuses a draft that does not raise the version and a
@@ -454,9 +605,13 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     return "";
   }
   async submit() {
-    if (!this.alive || this.busy() || this.reloadRequired() || !this.destinationAllowed) return;
+    if (!this.alive || this.busy() || !this.sendable) return;
     this.submitted = true;
     if (this.nameError || this.versionError) return;
+    if (this.resources.length) {
+      if (this.targetResource) this.chosen.emit(this.targetResource);
+      return;
+    }
     // What is created gets its identity before the first attempt and keeps it for every later one,
     // so a repeat can never create a second folder, copy or draft. Until the deployment's base is
     // known no identity can be minted, and the server mints one as it always has.
@@ -470,6 +625,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     const id = r?.["@id"];
     const journaled = this.journaled;
     let attempted = false;
+    let created: unknown;
     try {
       if (
         ["rename", "move", "delete", "make-open", "make-not-open", "publish"].includes(
@@ -481,22 +637,23 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       this.sentVersion = this.version;
       if (journaled) this.retain(true);
       attempted = true;
+      this.attempted = true;
       switch (this.action) {
         case "new-folder": {
           const folder = {
             folderId: resourceSelector(this.folder),
             "schema:name": this.name.trim(),
-            // The folder API requires a nonempty description even though it is
-            // optional in the dialog. Use the folder name as the initial value.
-            "schema:description": this.description.trim() || this.name.trim(),
+            "schema:description": this.description.trim(),
           };
-          await (this.identity
-            ? this.api.request(
-                "/folders/" + encodeURIComponent(resourcePathId(this.identity)),
-                "PUT",
-                { "@id": this.identity, ...folder },
-              )
-            : this.api.request("/folders", "POST", folder));
+          created = (
+            await (this.identity
+              ? this.api.request(
+                  "/folders/" + encodeURIComponent(resourcePathId(this.identity)),
+                  "PUT",
+                  { "@id": this.identity, ...folder },
+                )
+              : this.api.request("/folders", "POST", folder))
+          )?.data;
           break;
         }
         case "rename":
@@ -511,12 +668,14 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           );
           break;
         case "copy":
-          await this.api.request("/command/copy-artifact-to-folder", "POST", {
-            "@id": resourceSelector(id!),
-            targetFolderId: resourceSelector(this.target),
-            nameTemplate: this.name.trim(),
-            ...(this.identity ? { copyId: this.identity } : {}),
-          });
+          created = (
+            await this.api.request("/command/copy-artifact-to-folder", "POST", {
+              "@id": resourceSelector(id!),
+              targetFolderId: resourceSelector(this.target),
+              nameTemplate: this.name.trim(),
+              ...(this.identity ? { copyId: this.identity } : {}),
+            })
+          )?.data;
           break;
         case "move":
           await this.api.request(
@@ -537,15 +696,17 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           );
           break;
         case "draft":
-          await this.api.request("/command/create-draft-artifact", "POST", {
-            "@id": resourceSelector(id!),
-            newVersion: formatVersion(this.version),
-            folderId: resourceSelector(this.target),
-            // The draft is shared as the version it is drafted from is.
-            propagateSharing: true,
-            newFolderName: null,
-            ...(this.identity ? { draftId: this.identity } : {}),
-          });
+          created = (
+            await this.api.request("/command/create-draft-artifact", "POST", {
+              "@id": resourceSelector(id!),
+              newVersion: formatVersion(this.version),
+              folderId: resourceSelector(this.target),
+              // The draft is shared as the version it is drafted from is.
+              propagateSharing: true,
+              newFolderName: null,
+              ...(this.identity ? { draftId: this.identity } : {}),
+            })
+          )?.data;
           break;
         case "delete":
           await this.api.request(
@@ -571,11 +732,21 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       if (journaled) this.forget();
       if (operation.current()) {
         operation.finish();
-        this.saved.emit();
+        this.saved.emit(this.outcome(created));
       }
     } catch (e) {
       operation.fail(e);
-      if (operation.current() && this.ownerOnly(e)) {
+      const nameRefusal = operation.current() ? this.nameRefusal(e) : "";
+      if (nameRefusal) {
+        // Nothing was written, so another name can be sent at once, under the same identity.
+        this.refusedName = { name: this.name.trim(), reason: nameRefusal };
+        this.attempted = false;
+        if (journaled) this.retain(false);
+      } else if (operation.current() && this.action === "move" && refusedTakenName(e)) {
+        // Nothing moved, and another folder can be chosen at once.
+        this.attempted = false;
+        this.error.set(this.i18n.t("ResourceDialog.NameTakenThere", { name: this.name.trim() }));
+      } else if (operation.current() && this.ownerOnly(e)) {
         // Only the owner may publish an artifact or create a draft of it. Nothing happened, so nothing is
         // kept for a later attempt to settle, and the identity this attempt was sent under is discarded.
         this.forget();
@@ -608,6 +779,22 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         this.busy.set(false);
         refocus();
       }
+    }
+  }
+  /** What the action left, once it has succeeded. `reply` is what the server answered, which names an item it created. */
+  private outcome(reply?: unknown): ActionOutcome {
+    const named = record(reply) && typeof reply["@id"] === "string" ? reply["@id"] : null;
+    const name = this.name.trim();
+    switch (this.action) {
+      case "new-folder":
+        return { id: this.identity ?? named, name, folder: { "@id": this.folder, resourceType: "folder" } };
+      case "copy":
+      case "draft":
+        return { id: this.identity ?? named, name, folder: this.targetResource };
+      case "move":
+        return { id: this.resource?.["@id"] ?? null, name, folder: this.targetResource };
+      default:
+        return { id: this.resource?.["@id"] ?? null, name };
     }
   }
   // An action is kept and looked up by what identifies its outcome: the identity it creates, or for
@@ -649,7 +836,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       if (outcome === "committed") {
         this.forget();
         operation.finish();
-        this.saved.emit();
+        this.saved.emit(this.outcome());
         return;
       }
       this.reloadRequired.set(false);

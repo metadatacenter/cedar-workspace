@@ -1,3 +1,4 @@
+import { rowPopups } from "./menu-focus";
 import {
   AfterViewInit,
   Directive,
@@ -48,6 +49,8 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
   @Input() selectionDisabled = false;
   @Output() selectionChange = new EventEmitter<string[]>();
   @Output() openItem = new EventEmitter<string>();
+  /** An item chosen alone with a click, a tap or Enter, which asks for its details. The arrow keys and Space only select. */
+  @Output() chosen = new EventEmitter<string>();
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private marquee = document.createElement("div");
   private drag?: MarqueeDrag;
@@ -214,8 +217,10 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
     if (target.closest("button,a,input,thead")) return;
     this.skipping = false;
     const item = target.closest<HTMLElement>(".explorer-item");
-    if (item) this.choose(item.dataset["resourceId"]!, event);
-    else {
+    if (item) {
+      this.choose(item.dataset["resourceId"]!, event);
+      if (!event.shiftKey && !event.metaKey && !event.ctrlKey) this.chosen.emit(item.dataset["resourceId"]!);
+    } else {
       this.anchor = "";
       this.selectionChange.emit([]);
     }
@@ -233,7 +238,7 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
       return;
     }
     if (event.key === "Escape") {
-      if (!document.querySelector('[role="tooltip"], .resource-menu')) {
+      if (!document.querySelector(`[role="tooltip"],${rowPopups}`)) {
         this.skipping = false;
         this.anchor = "";
         this.selectionChange.emit([]);
@@ -249,7 +254,10 @@ export class ExplorerSelection implements AfterViewInit, OnDestroy {
       event.preventDefault();
       this.skipping = false;
       if (this.gridView) this.openItem.emit(id);
-      else this.choose(id, event);
+      else {
+        this.choose(id, event);
+        if (!event.shiftKey && !event.metaKey && !event.ctrlKey) this.chosen.emit(id);
+      }
       return;
     }
     // Space selects the item. With Ctrl or Cmd, or after Ctrl or Cmd with an arrow key moved focus

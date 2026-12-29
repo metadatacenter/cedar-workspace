@@ -88,15 +88,72 @@ describe("Angular Workspace", () => {
           workspace.search = search;
           const navigate = vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true);
           workspace.submitSearch();
+          // A folder is what an empty search would return to, and it is on show already.
+          if (!sharing && !search.trim()) return expect(navigate).not.toHaveBeenCalled();
           expect(navigate).toHaveBeenCalledWith(["/dashboard"], {
             queryParams: {
               sort: "name",
               ...(list ? { view: "list" } : {}),
               ...(sharing ? { sharing } : {}),
-              ...(search.trim() ? { search: search.trim() } : sharing ? {} : { folderId: "home" }),
+              ...(search.trim() ? { search: search.trim() } : {}),
             },
           });
         });
+  describe("the open folder's Permissions button", () => {
+    const reports: Resource = { ...folder, "@id": "reports", "schema:name": "Reports" };
+    const button = (f: ComponentFixture<Workspace>) => host(f).querySelector<HTMLButtonElement>(".folder-permissions");
+    /** Workspace showing the listing `query` asks for, with `open` as the folder the server describes. */
+    async function listing(query: Record<string, string>, open: Resource = reports) {
+      const f = await render();
+      api.request.mockImplementation(async (path: string) => ({
+        data: path.includes("/contents") || path.includes("/search")
+          ? { resources: [template], totalCount: 1, pathInfo: [folder, open] }
+          : open,
+      }));
+      f.componentInstance.params = new URLSearchParams(query);
+      f.componentInstance.folder = query["folderId"] ?? "home";
+      await f.componentInstance.load();
+      await f.whenStable();
+      f.detectChanges();
+      return f;
+    }
+    it("opens the folder's permissions", async () => {
+      const f = await listing({ folderId: "reports" });
+      expect(button(f)?.getAttribute("aria-label")).toBe("Folder permissions");
+      button(f)?.click();
+      expect(f.componentInstance.dialog()).toEqual({
+        action: "permissions", resource: reports, folder: "reports", from: "folder",
+      });
+    });
+    it("is absent on Home, which is never shared", async () => {
+      expect(button(await listing({ folderId: "home" }, folder))).toBeNull();
+    });
+    const elsewhere: Record<string, string>[] = [
+      { search: "form" },
+      { sharing: "shared-with-me" },
+      { viewMode: "view-special-folders" },
+    ];
+    for (const query of elsewhere)
+      it(`is absent where no folder is open: ${JSON.stringify(query)}`, async () => {
+        expect(button(await listing(query))).toBeNull();
+      });
+    it("is absent when the folder cannot be read", async () => {
+      const closed = { ...reports, currentUserPermissions: { capabilities: [] } };
+      expect(button(await listing({ folderId: "reports" }, closed))).toBeNull();
+    });
+    it("stays while the listing loads again, and leaves when that fails", async () => {
+      const f = await listing({ folderId: "reports" });
+      const answer = deferred<{ data: unknown }>();
+      api.request.mockImplementation(() => answer.promise);
+      const again = f.componentInstance.load();
+      f.detectChanges();
+      expect(button(f)?.disabled).toBe(true);
+      answer.reject(new Error("You do not have read access to the folder"));
+      await again;
+      f.detectChanges();
+      expect(button(f)).toBeNull();
+    });
+  });
   it("identifies the current creator and modifier by ID, not display name", async () => {
     api.profile["@id"] = "https://metadatacenter.org/users/me";
     const f = await render();
@@ -157,7 +214,7 @@ describe("Angular Workspace", () => {
     defined(table.querySelectorAll("th button")[1], "second sort button")
       .dispatchEvent(new MouseEvent("click"));
     // Vitest types a matcher as `any`, so the spec holds it as `unknown` before placing it in an object.
-    const sorted: unknown = expect.objectContaining({ sort: "lastUpdatedOnTS" });
+    const sorted: unknown = expect.objectContaining({ sort: "-lastUpdatedOnTS" });
     expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: sorted }));
   });
   it("lists version and status after Last modified, blank for instances and folders", async () => {
@@ -564,7 +621,7 @@ describe("Angular Workspace", () => {
       f.componentInstance.selected.set(selected);
       f.detectChanges();
       const el = host(f);
-      expect(actionLabels(el)).toEqual(["Open location", "Preview Source", "Preview A template"]);
+      expect(actionLabels(el)).toEqual(["Open location", "Permissions", "Preview Source", "Preview A template"]);
       instance(el.querySelector('[aria-label="Preview Source"]'), HTMLButtonElement, "Preview Source button").click();
       expect(f.componentInstance.preview()).toBe(source);
       f.componentInstance.preview.set(null);
@@ -580,13 +637,13 @@ describe("Angular Workspace", () => {
       f.componentInstance.selected.set({ ...child, pathInfo: [folder, child] });
       f.detectChanges();
       const el = host(f);
-      expect(actionLabels(el)).toEqual(["Open location", "Open folder"]);
+      expect(actionLabels(el)).toEqual(["Open location", "Permissions", "Open folder"]);
       expect(folderQuery(el.querySelector('[aria-label="Open location"]'))).toBe("home");
       expect(folderQuery(el.querySelector('[aria-label="Open folder"]'))).toBe("child");
       // Moving within Workspace is not opening a new tab, so it is not drawn as one.
       expect(
         [...el.querySelectorAll(".detail-action svg")].map((svg) => svg.getAttribute("data-cedar-icon")),
-      ).toEqual(["go-to", "go-to"]);
+      ).toEqual(["go-to", "permissions", "go-to"]);
     });
     it("opens the OpenView address in a new tab", async () => {
       const f = await render();
@@ -656,6 +713,7 @@ describe("Angular Workspace", () => {
       "open",
       "permissions",
       "copy",
+      "download",
       "move",
       "rename",
       "publish",
@@ -715,15 +773,15 @@ describe("Angular Workspace", () => {
           ...(resourceType === "template" ? ["Populate"] : []),
           "Open",
           "Permissions",
-          ...(resourceType !== "folder" ? ["Copy"] : []),
+          ...(resourceType !== "folder" ? ["Copy", "Download"] : []),
           "Move",
           "Rename",
           ...(["folder", "instance"].includes(resourceType)
             ? []
             : ["Publish", "Create Draft"]),
           "Delete",
-          "Enable Openview",
-          "Disable Openview",
+          "Enable OpenView",
+          "Disable OpenView",
           "Open in OpenView",
         ]);
         const disabled = (name: string) =>
@@ -732,14 +790,17 @@ describe("Angular Workspace", () => {
             `${name} item`,
           ).disabled;
         expect(disabled("Permissions")).toBe(false);
-        if (resourceType !== "folder") expect(disabled("Copy")).toBe(!editable);
+        if (resourceType !== "folder") {
+          expect(disabled("Copy")).toBe(!editable);
+          expect(disabled("Download")).toBe(false);
+        }
         if (resourceType === "template")
           expect(disabled("Populate")).toBe(!editable);
         expect(disabled("Delete")).toBe(!editable);
-        expect(disabled("Enable Openview")).toBe(!editable);
+        expect(disabled("Enable OpenView")).toBe(!editable);
         const act = vi.spyOn(f.componentInstance, "act");
         buttons
-          .find((b) => b.textContent?.trim() === "Disable Openview")
+          .find((b) => b.textContent?.trim() === "Disable OpenView")
           ?.click();
         expect(act).not.toHaveBeenCalled();
       });
@@ -775,8 +836,8 @@ describe("Angular Workspace", () => {
     expect(button("Create Draft").disabled).toBe(false);
     for (const label of [
       "Publish",
-      "Enable Openview",
-      "Disable Openview",
+      "Enable OpenView",
+      "Disable OpenView",
       "Open in OpenView",
     ])
       expect(button(label).disabled).toBe(true);
@@ -1019,6 +1080,21 @@ describe("Angular Workspace", () => {
       const [commands, extras] = defined(navigate.mock.calls[0], "navigate call");
       expect(commands).toEqual(["/dashboard"]);
       expect(extras?.queryParams?.["search"]).toBe("foo");
+    });
+
+    it("preserves Community Folders viewMode when submitting or clearing a search", async () => {
+      const f = await render();
+      const workspace = f.componentInstance;
+      const navigate = vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true);
+      workspace.params = new URLSearchParams({ sort: "name", viewMode: "view-special-folders" });
+      workspace.submitSearch("   ");
+      expect(navigate).toHaveBeenLastCalledWith(["/dashboard"], {
+        queryParams: { sort: "name", viewMode: "view-special-folders" },
+      });
+      workspace.submitSearch("cancer");
+      expect(navigate).toHaveBeenLastCalledWith(["/dashboard"], {
+        queryParams: { sort: "name", viewMode: "view-special-folders", search: "cancer" },
+      });
     });
   });
 });

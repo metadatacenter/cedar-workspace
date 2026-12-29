@@ -73,7 +73,7 @@ test("failed save retains input, sends its revision, and blocks duplicate submis
   await input.fill("Unsaved study");
   const save = page
     .locator("dialog")
-    .getByRole("button", { name: "Save", exact: true });
+    .getByRole("button", { name: "Rename", exact: true });
   await save.click();
   await expect(page.getByRole("button", { name: "Working…" })).toBeDisabled();
   await page.keyboard.press("Enter");
@@ -111,10 +111,10 @@ test("delete names its target and cancellation makes no request", async ({
   await action(page, "Delete");
   await expect(page.locator("dialog")).toContainText("Study metadata");
   await expect(page.locator("dialog")).toContainText(
-    "Are you sure you want to delete the selected template?",
+    "Delete this template permanently? This cannot be undone.",
   );
   await expect(page.locator("dialog").getByRole("button", {
-    name: "Yes, delete it!", exact: true,
+    name: "Delete", exact: true,
   })).toBeVisible();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(api.requests.filter((r) => r.method !== "GET")).toHaveLength(0);
@@ -124,7 +124,7 @@ test("URL retains search, ordering and page through reload and Back", async ({
   page,
   api,
 }) => {
-  await page.goto("/dashboard?search=study&sort=-name&offset=50");
+  await page.goto("/dashboard?search=study&search_sort=-name&offset=50");
   await page.getByRole("button", { name: "List view", exact: true }).click();
   await expect(page.locator("th").first()).toHaveAttribute(
     "aria-sort",
@@ -132,7 +132,7 @@ test("URL retains search, ordering and page through reload and Back", async ({
   );
   expect(api.requests.some((r) => r.path.endsWith("/search"))).toBe(true);
   await page.getByRole("button", { name: "Name", exact: false }).click();
-  await expect(page).toHaveURL(/sort=name/);
+  await expect(page).toHaveURL(/search_sort=name/);
   await page.reload();
   await expect(page.locator("th").first()).toHaveAttribute(
     "aria-sort",
@@ -193,7 +193,7 @@ test("field errors are linked to inputs and invalid forms send no write", async 
   await action(page, "Rename");
   const input = page.getByLabel("Name", { exact: true });
   await input.fill("   ");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.locator("dialog").getByRole("button", { name: "Rename", exact: true }).click();
   await expect(input).toHaveAttribute("aria-invalid", "true");
   await expect(page.locator("#name-error")).toHaveText("Enter a name.");
   expect(api.requests.filter((r) => r.method !== "GET")).toHaveLength(0);
@@ -387,12 +387,15 @@ for (const [label, field] of [
     });
     const button = heading.getByRole("button", { name: label });
     await button.click();
+    await expect(page).toHaveURL(new RegExp(`sort=-${field}`));
+    await expect(heading).toHaveAttribute("aria-sort", "descending");
+    await expect(page).not.toHaveURL(/offset=50/);
+    await button.click();
     await expect(page).toHaveURL(new RegExp(`sort=${field}`));
     await expect(heading).toHaveAttribute("aria-sort", "ascending");
     await expect(
       heading.locator('[data-cedar-icon="chevron-up"]'),
     ).toBeVisible();
-    await expect(page).not.toHaveURL(/offset=50/);
     await button.click();
     await expect(page).toHaveURL(new RegExp(`sort=-${field}`));
     await expect(heading).toHaveAttribute("aria-sort", "descending");
@@ -933,7 +936,7 @@ test("the Version header reads as the sortable ones, and the date and version co
   const width = () => headers.nth(1).evaluate((el) => el.getBoundingClientRect().width);
   const before = await width();
   await headers.nth(1).locator("button").click();
-  await expect(page).toHaveURL(/sort=lastUpdatedOnTS/);
+  await expect(page).toHaveURL(/sort=-lastUpdatedOnTS/);
   await expect(headers.nth(1).locator("cedar-icon")).toBeVisible();
   expect(await width()).toBe(before);
 });

@@ -57,21 +57,31 @@ export function refusedByBindingInUse(error: unknown): boolean {
 }
 
 /**
+ * The codes the server gives a category change the tree rules out. A sibling with the same name has
+ * two: one when a category is added and another when one is renamed.
+ */
+const categoryTreeRefusals: readonly string[] = [
+  "categoryAlreadyPresent",
+  "uniqueConstraintCollision",
+  "categoryCanNotBeDeleted",
+];
+
+/**
  * Whether the server refused a category change because of what the category tree already holds: a
  * sibling with the same name, or subcategories or tagged artifacts beneath a category to delete.
- * Nothing was written and the person can choose another name or category.
+ * Nothing was written and the person can choose another name or category. Only the Categories page
+ * asks this. Elsewhere a name collision can be an earlier attempt that took effect.
  */
 export function refusedByCategoryTree(error: unknown): boolean {
   return (
     error instanceof HttpError &&
     error.status === 409 &&
-    ["categoryAlreadyPresent", "categoryCanNotBeDeleted"].includes(error.code ?? "")
+    categoryTreeRefusals.includes(error.code ?? "")
   );
 }
 
 export function writeRequiresRecovery(error: unknown): boolean {
-  if (refusedByFeatureSwitch(error) || refusedByBindingInUse(error) || refusedByCategoryTree(error))
-    return false;
+  if (refusedByFeatureSwitch(error) || refusedByBindingInUse(error)) return false;
   return (
     uncertainWrite(error) ||
     (error instanceof HttpError &&

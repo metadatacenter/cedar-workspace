@@ -15,6 +15,7 @@ it("keeps failed moves selected through refresh outages and reconciles selection
       { resource: items[1], message: "Lost reply" },
       { resource: items[2], message: "Move refused" },
     ],
+    target: resource("Reports", "folder"),
   });
   const original = defined(m.api.request.getMockImplementation(), "server");
   let unavailable = true;
@@ -26,7 +27,7 @@ it("keeps failed moves selected through refresh outages and reconciles selection
     return original(path);
   });
   await m.host.moveItems(items, "target");
-  expect(m.host.notice()).toBe("Moved 1 item.");
+  expect(m.host.notice()).toBe("Moved “a” to Reports.");
   expect(m.host.error()).toContain("Refresh unavailable");
   expect(m.host.error()).toContain("Lost reply");
   expect(m.host.error()).toContain("Move refused");
@@ -68,7 +69,7 @@ it("shows the details of the one item whose move failed beside its highlighted r
   m.api.report.mockImplementation(async (r: unknown) => ({ data: r }));
   m.host.rows.set(items);
   m.host.selectionIds.set(["a", "b"]);
-  m.move.mockResolvedValue({ moved: ["a"], failed: [{ resource: items[1], message: "Move refused" }] });
+  m.move.mockResolvedValue({ moved: ["a"], failed: [{ resource: items[1], message: "Move refused" }], target: resource("Reports", "folder") });
   const original = defined(m.api.request.getMockImplementation(), "server");
   m.api.request.mockImplementation(async (path, ...rest) =>
     path.includes("/contents")

@@ -691,7 +691,7 @@ test("card icons share colour, spacing and the right-hand column", async ({page,
   if (comparePixels()) await expect(cards.last()).toHaveScreenshot('template-card-actions.png');
   await cards.first().getByRole('button', {name: 'Actions for Archive'}).click();
   const entries = page.locator('.resource-menu button');
-  await expect(entries).toHaveText(['Open', 'Permissions', 'Move', 'Rename', 'Delete', 'Enable Openview', 'Disable Openview', 'Open in OpenView']);
+  await expect(entries).toHaveText(['Open', 'Permissions', 'Move', 'Rename', 'Delete', 'Enable OpenView', 'Disable OpenView', 'Open in OpenView']);
 });
 
 for (const target of ['.explorer-name', '.resource-icon']) {
@@ -791,12 +791,40 @@ for (const grid of [true, false]) {
   });
 }
 
+for (const [name, type, act] of [
+  ["press", "pointerdown", (page) => page.mouse.down()],
+  ["turn of the wheel", "wheel", (page) => page.mouse.wheel(0, 40)],
+  ["key", "keydown", (page) => page.keyboard.press("Shift")],
+])
+  test(`on a narrow page a ${name} soon after a tap keeps the page where it is`, async ({ page, api }) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    await page.clock.install();
+    await setup(page, many);
+    // The page's time stands still from before the tap until the input has arrived. A busy machine
+    // can deliver the input later than the page waits, and the page is then right to have moved.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
+    const item = page.locator('[data-resource-id="many-0"]');
+    await item.click();
+    await page.evaluate((type) => {
+      window.arrived = new Promise((resolve) => addEventListener(type, () => resolve(), { once: true }));
+    }, type);
+    await act(page);
+    await page.evaluate(() => window.arrived);
+    // Longer than the page waits before it shows the details of a tapped item.
+    await page.clock.runFor(700);
+    await expect(page.locator("#workspace-information")).not.toBeFocused();
+    await expect(item).toBeInViewport();
+    await page.mouse.up();
+  });
+
 test("a narrow page scrolls as a whole and a drag still finds the target under the pointer", async ({ page, api }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   await setup(page, many);
   // The Delete action appears once something is selected.
   const item = page.locator('[data-resource-id="many-0"]');
   await item.click();
+  // A tap brings the item's details into view a moment later, so the page is scrolled back after that.
+  await expect(page.locator("#workspace-information")).toBeFocused();
   const remove = page.locator(".selection-delete");
   await remove.evaluate((el) => el.scrollIntoView({ block: "start" }));
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);

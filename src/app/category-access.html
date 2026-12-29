@@ -1,11 +1,20 @@
-<h3>{{'Categories.Access.Heading' | translate}}</h3>
+<div class="access-heading">
+  <h3>{{'Categories.Access.Heading' | translate}}</h3>
+  @if(slowToSave()){
+  <span class="saving">{{'Common.Saving' | translate}}</span>
+  }
+</div>
 <p>{{'Categories.Access.Intro' | translate}}</p>
 @if(error()){
 <p role="alert" [attr.lang]="error() | serverLanguage">{{error()}}</p>
 @if(!permissions() || stale()){
-<button type="button" [disabled]="busy()" (click)="load()">{{'Permissions.Reload' | translate}}</button>
+<button type="button" [disabled]="busy()" (click)="reload()">{{'Permissions.Reload' | translate}}</button>
 } } @else if(searchError()){
 <p role="alert" [attr.lang]="searchError() | serverLanguage">{{searchError()}}</p>
+}
+<cedar-status [text]="slow() ? ('Common.Loading' | translate) : slowToSave() ? ('Common.Saving' | translate) : ''" />
+@if(slow()){
+<p>{{'Common.Loading' | translate}}</p>
 } @if(permissions(); as p){ @if(canManage()){
 <form class="add-controls" (ngSubmit)="add()">
   <cedar-group-picker
@@ -15,10 +24,11 @@
     [placeholder]="'Permissions.SearchByName' | translate"
     [options]="options()"
     [find]="findUsers()"
+    [leftOut]="leftOut()"
     (failed)="searchError.set($event)"
     [value]="personId()"
     (valueChange)="pick($event)"
-    [disabled]="busy() || stale()"
+    [disabled]="(busy() && !saving()) || stale()"
   />
   <div class="role-picker">
     <label for="category-role">{{'Permissions.Role' | translate}}</label>
@@ -39,10 +49,23 @@
   </button>
 </form>
 }
+<cedar-status [text]="search.count() ? ('Categories.Access.Label' | translate) + ': ' + search.count() : ''" />
 <div class="access-list" role="table" [attr.aria-label]="'Categories.Access.Label' | translate">
-  <div class="access-row access-header" role="row">
+  <div class="access-row access-header" [class.searches]="search.offered()" role="row">
     <span class="principal-cell" role="columnheader"
-      ><span class="sr-only">{{'Permissions.UserOrGroup' | translate}}</span></span
+      ><span class="sr-only">{{'Permissions.UserOrGroup' | translate}}</span>
+      @if(search.offered()) {
+      <input
+        type="text"
+        class="role-search"
+        spellcheck="false"
+        autocomplete="off"
+        [attr.aria-label]="'Common.SearchList' | translate"
+        [placeholder]="'Common.SearchList' | translate"
+        [ngModel]="search.query()"
+        (ngModelChange)="search.query.set($event)"
+      />
+      }</span
     >
     <span class="type-cell" role="columnheader">{{'Common.Type' | translate}}</span
     ><span class="role-cell" role="columnheader">{{'Permissions.Role' | translate}}</span>
@@ -51,10 +74,13 @@
       ><span class="sr-only">{{'Permissions.RemoveAccess' | translate}}</span></span
     >
   </div>
+  @if(search.shows(fullName(p.owner))) {
   <div class="access-row" role="row">
     <div class="principal-cell" role="cell">
       <span class="avatar"><cedar-icon name="user" /></span
-      ><span class="principal-name">{{principalName(p.owner)}}</span>
+      ><span class="principal-name" [cedarTooltip]="fullName(p.owner)"
+        >{{principalName(p.owner)}} @if(emailOf(p.owner); as email){<span class="principal-email">{{email}}</span>}</span
+      >
     </div>
     <span class="type-cell" role="cell">{{'Common.User' | translate}}</span>
     <span class="role-cell owner-role" role="cell">{{'Categories.Access.CategoryOwner' | translate}}</span>
@@ -63,6 +89,7 @@
       role="cell"
       [attr.data-label]="'Common.Owner' | translate"
       [cedarTooltip]="'Categories.Access.OwnerHelp' | translate"
+      [cedarTooltipClearsControls]="true"
       ><!-- As in the Permissions dialog, a stand-in that takes focus, so that its help can be reached. -->
       <span
         class="owner-refused"
@@ -70,29 +97,32 @@
         tabindex="0"
         aria-checked="true"
         aria-disabled="true"
-        [attr.aria-label]="'Permissions.IsOwner' | translate: {name: principalName(p.owner)}"
+        [attr.aria-label]="'Permissions.IsOwner' | translate: {name: fullName(p.owner)}"
         aria-describedby="category-owner-help"
         (keydown.space)="$event.preventDefault()"
         ><input spellcheck="false" type="checkbox" checked disabled tabindex="-1" aria-hidden="true" /></span
     ></span>
     <span class="action-cell" role="cell"></span>
   </div>
-  @for(row of rows(); track row.grant.node['@id']){
-  <div class="access-row" role="row">
+  }
+  @for(row of shownRows(); track row.grant.node['@id']){
+  <div #grantRow class="access-row" role="row">
     <div class="principal-cell" role="cell">
       <span class="avatar" [class.group]="row.isGroup"><cedar-icon [name]="row.isGroup ? 'group' : 'user'" /></span
-      ><span class="principal-name" [cedarTooltip]="row.name">{{row.name}}</span>
+      ><span class="principal-name" [cedarTooltip]="row.name"
+        >{{row.shownName}} @if(row.email){<span class="principal-email">{{row.email}}</span>}</span
+      >
     </div>
     <span class="type-cell" role="cell">{{(row.isGroup ? 'Common.Group' : 'Common.User') | translate}}</span>
     <span class="role-cell" role="cell">
       @if(canManage()){
       <select
-        (change)="changeRole(row.grant, $any($event.target).value); $any($event.target).value = row.grant.role"
+        (change)="changeRole(row.grant, $any($event.target).value); $any($event.target).value = row.role"
         [disabled]="busy() || stale()"
         [attr.aria-label]="row.roleAria"
       >
         @for(role of row.roles; track role){
-        <option [value]="role" [selected]="row.grant.role === role">{{roleName(role)}}</option>
+        <option [value]="role" [selected]="row.role === role">{{roleName(role)}}</option>
         }
       </select>
       } @else {
@@ -103,9 +133,10 @@
       class="owner-cell"
       role="cell"
       [attr.data-label]="'Common.Owner' | translate"
-      [cedarTooltip]="(row.isGroup ? 'Categories.Access.GroupCannotOwn' : 'Permissions.MakeUserOwner') | translate"
+      [cedarTooltip]="ownerHelp(row.isGroup) | translate"
+      [cedarTooltipClearsControls]="true"
     >
-      @if(row.isGroup){
+      @if(row.isGroup || !canTransfer()){
       <span
         class="owner-refused"
         role="checkbox"
@@ -113,19 +144,20 @@
         aria-checked="false"
         aria-disabled="true"
         [attr.aria-label]="row.ownerAria"
-        aria-describedby="category-group-owner-help"
+        [attr.aria-describedby]="row.isGroup ? 'category-group-owner-help' : 'category-only-owner-help'"
         (keydown.space)="$event.preventDefault()"
         ><input spellcheck="false" type="checkbox" disabled tabindex="-1" aria-hidden="true"
       /></span>
       } @else {
-      <input
-        spellcheck="false"
-        type="checkbox"
-        [checked]="false"
-        (click)="$event.preventDefault(); transfer(row.grant)"
-        [disabled]="!canTransfer() || busy() || stale()"
-        [attr.aria-label]="row.ownerAria"
-      />
+      <label class="owner-press"
+        ><input
+          spellcheck="false"
+          type="checkbox"
+          [checked]="false"
+          (click)="$event.preventDefault(); transfer(row.grant)"
+          [disabled]="busy() || stale()"
+          [attr.aria-label]="row.ownerAria"
+      /></label>
       }
     </span>
     <span class="action-cell" role="cell">
@@ -136,11 +168,32 @@
         (click)="remove(row.grant)"
         [attr.aria-label]="row.removeAria"
         [cedarTooltip]="'Permissions.RemoveAccess' | translate"
+        [cedarTooltipClearsControls]="true"
       >
         <cedar-icon name="trash" />
       </button>
       }
     </span>
+  </div>
+  } @for(row of shownInheritedRows(); track row.id){
+  <div class="access-row inherited" role="row">
+    <div class="principal-cell" role="cell">
+      <span class="avatar" [class.group]="row.isGroup"><cedar-icon [name]="row.isGroup ? 'group' : 'user'" /></span>
+      <div class="inherited-principal">
+        <div class="principal-name" [cedarTooltip]="row.name"
+          >{{row.shownName}} @if(row.email){<span class="principal-email">{{row.email}}</span>}</div
+        >
+        <div class="inherited-from">{{'Categories.Access.From' | translate: {category: row.from} }}</div>
+      </div>
+    </div>
+    <span class="type-cell" role="cell">{{(row.isGroup ? 'Common.Group' : 'Common.User') | translate}}</span>
+    <span class="role-cell" role="cell"><span class="readonly-role-text">{{roleName(row.role)}}</span></span>
+    <span class="owner-cell" role="cell"></span>
+    <span class="action-cell" role="cell"></span>
+  </div>
+  } @if(search.nothing()) {
+  <div class="access-row" role="row">
+    <span class="no-matches" role="cell">{{'GroupPicker.NoMatches' | translate}}</span>
   </div>
   }
 </div>
@@ -153,5 +206,6 @@
 <p>{{'Categories.Access.Everyone' | translate}}</p>
 }
 <span hidden id="category-owner-help">{{'Categories.Access.OwnerHelp' | translate}}</span
-><span hidden id="category-group-owner-help">{{'Categories.Access.GroupCannotOwn' | translate}}</span>
+><span hidden id="category-group-owner-help">{{'Categories.Access.GroupCannotOwn' | translate}}</span
+><span hidden id="category-only-owner-help">{{'Permissions.OnlyOwnerTransfers' | translate}}</span>
 }

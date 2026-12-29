@@ -4,8 +4,9 @@ import { TranslatePipe } from "@ngx-translate/core";
 import { Icon } from "./icon";
 
 /**
- * A filter's chip. An inactive chip shows the filter's name and is named by it. An active chip
- * shows the filter's choice, and its name begins with that choice and goes on to name the filter.
+ * A filter's chip. An inactive chip is named by the text it shows, which can be shorter than the
+ * filter's label where the label is long. An active chip shows the filter's choice, and its name
+ * begins with that choice and goes on to name the filter by its label.
  */
 @Component({
   selector: "cedar-filter-chip",
@@ -21,7 +22,7 @@ import { Icon } from "./icon";
         active()
           ? ('Filters.ActiveChip'
             | translate: { choice: text(), filter: label().toLowerCase() })
-          : label()
+          : text()
       "
       [attr.aria-controls]="expanded() ? controls() : null"
     >

@@ -21,6 +21,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--cedar-space-3);
+  column-gap: var(--explorer-toolbar-gap, var(--cedar-space-3));
   align-items: center;
 }
 .popover {
@@ -100,9 +101,11 @@ input[type="checkbox"] {
 }
 footer {
   @include patterns.filter-popover-footer;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
-footer span {
-  flex: 1;
+footer > :first-child {
+  margin-inline-end: auto;
 }
 .primary {
   @include controls.primary-action;
@@ -138,14 +141,16 @@ footer span {
     @include controls.focus-ring;
   }
 }
+// The version is a native select, laid over a hidden copy of its text and the chevron that size it.
 .version-choice {
   position: relative;
   display: inline-flex;
   align-items: center;
+  gap: var(--explorer-filter-gap, var(--explorer-filter-inset, var(--cedar-space-3)));
+  padding-inline: var(--explorer-filter-inset, var(--cedar-space-3));
 }
 .version-choice cedar-icon {
-  position: absolute;
-  right: var(--cedar-space-3);
+  position: relative;
   pointer-events: none;
 }
 .version-filter select {
@@ -157,7 +162,11 @@ footer span {
   appearance: none;
   border: 0;
   border-radius: 0;
+  // Reserve the chevron on the native select. The compact toolbar sets its own inset.
   @include spacing.apply(padding-inline, select-clearance);
+  @media (min-width: 550px) and (max-width: 840px) {
+    padding-inline: var(--explorer-filter-inset, var(--cedar-space-3));
+  }
   &:focus-visible {
     outline: none;
   }
@@ -165,6 +174,5 @@ footer span {
 .version-choice-label {
   visibility: hidden;
   white-space: nowrap;
-  @include spacing.apply(padding-inline, select-clearance);
   min-height: var(--cedar-control-height-default);
 }

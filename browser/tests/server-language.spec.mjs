@@ -51,7 +51,7 @@ test("a role Workspace does not know is marked English, and a known one is trans
     }),
   );
   await hungarianDashboard(page);
-  const access = page.locator(".information dt:has-text('Az Ön hozzáférése') + dd > span");
+  const access = page.locator(".information dt:has-text('Az Ön hozzáférése') + dd > div > span");
   for (const [stated, shown, lang] of [
     ["steward", "steward", "en"],
     ["viewer", "Megtekintő", "hu"],
@@ -99,7 +99,7 @@ test("each place that shows a server's message marks it English", async ({ page,
   await page.locator(".row-actions > button").last().click();
   await page.locator(".resource-menu button").filter({ hasText: "Átnevezés" }).click();
   const dialog = page.locator("dialog[open]");
-  await expect(dialog.locator("button").last()).toBeEnabled();
+  await expect(dialog.locator("form")).toHaveAttribute("aria-busy", "false");
   await dialog.locator("input").first().fill("Renamed");
   await dialog.locator("footer button").last().click();
   await shown(badName);

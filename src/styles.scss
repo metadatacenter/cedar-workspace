@@ -131,6 +131,9 @@ textarea {
 .search input::placeholder {
   color: var(--cedar-text-muted);
 }
+.search .search-clear {
+  border-radius: 0;
+}
 .search button {
   border-radius: 0 var(--cedar-radius-pill)
     var(--cedar-radius-pill) 0;
@@ -184,6 +187,15 @@ textarea {
 }
 .new-menu nav cedar-icon {
   flex-shrink: 0;
+}
+// Why the choices above are off.
+.new-menu-note {
+  max-width: 220px;
+  margin: 0;
+  padding: var(--cedar-space-2) var(--cedar-space-3);
+  border-top: 1px solid var(--cedar-border-rule);
+  color: var(--cedar-text-muted);
+  white-space: normal;
 }
 // The dashboard fills the viewport. The top bar, the listing's toolbars and both panels stay in
 // place while the listing scrolls in its own region; a panel whose contents outgrow it scrolls
@@ -291,7 +303,8 @@ main {
   min-width: 0;
   max-width: 100%;
 }
-.breadcrumb-segment > a {
+.breadcrumb-segment > a,
+.breadcrumb-segment > .closed-folder {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -305,13 +318,25 @@ main {
   justify-content: space-between;
   min-height: var(--cedar-control-height-default);
 }
-.table-toolbar > button {
+.listing-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--cedar-space-2);
+}
+.listing-actions > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: var(--cedar-space-1);
   min-width: 28px;
   flex-shrink: 0;
+}
+// A line of its own under the search it repeats. Its box is only as wide as its text, so a click
+// beside it does nothing.
+.answer-search {
+  align-self: flex-start;
+  width: fit-content;
+  overflow-wrap: anywhere;
 }
 .breadcrumbs {
   @include patterns.breadcrumbs;
@@ -570,6 +595,11 @@ cedar-description-editor .no-description {
   display: inline-flex;
   align-items: center;
 }
+// Taller than the line beside it, which it must not push down from the row's label.
+.detail-with-copy .panel-permissions {
+  @include spacing.apply(margin-top, field-action-outdent);
+  @include spacing.apply(margin-bottom, field-action-outdent);
+}
 .compare-versions button {
   display: inline-flex;
   align-items: center;
@@ -617,6 +647,20 @@ dialog h2 {
   display: flex;
   align-items: center;
   gap: var(--cedar-space-2);
+  overflow-wrap: anywhere;
+}
+.resource-dialog-resource > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dialog-resources {
+  display: grid;
+  gap: var(--cedar-space-2);
+  max-height: 30vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .resource-dialog-resource cedar-icon {
   flex: none;
@@ -662,7 +706,8 @@ label {
 .grant span {
   flex: 1;
 }
-@media (max-width: 1100px) {
+// Panels at their full width would leave the listing too little room for every column.
+@media (max-width: 1279px) {
   .workspace {
     grid-template-columns: 200px minmax(0, 1fr) 330px;
   }
@@ -672,6 +717,8 @@ label {
   .workspace.right-collapsed {
     grid-template-columns: 200px minmax(0, 1fr) 0;
   }
+}
+@media (max-width: 1100px) {
   // Long paths and both panels can leave less than a row for the listing. Keep
   // its existing canvas usable. When breadcrumbs, filters and listing cannot fit
   // vertically, they scroll together in a region of their own, and paging keeps
@@ -717,9 +764,11 @@ label {
   .workspace > .information {
     overflow-y: visible;
   }
+  // Stacked, the panels have nothing beside them to be ruled off from.
   .navigation {
     width: 100%;
     min-height: 44px;
+    border-right: 0;
     padding: var(--cedar-space-4);
   }
   .destinations {
@@ -730,17 +779,27 @@ label {
   }
   .information {
     width: 100%;
+    border-left: 0;
     @include spacing.apply(padding-top, control-reserve);
   }
   .paging {
     gap: var(--cedar-space-1);
   }
-  // Keep short folder links easy to tap without moving the text in a single-line trail.
+  // Keep short folder links easy to tap without moving the text in a single-line trail. The area a
+  // tap reaches spreads over the separators beside a name, so a short name keeps its own width.
   .breadcrumb-segment > a {
     display: flex;
+    position: relative;
     align-items: center;
-    min-width: spacing.$target-size-minimum;
     min-height: spacing.$target-size-minimum;
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      left: 50%;
+      width: max(100%, #{spacing.$target-size-minimum});
+      transform: translateX(-50%);
+    }
   }
   // An open New menu takes its place in the flow, so it pushes the destinations and the
   // breadcrumb trail down rather than covering them at any label length.
@@ -824,22 +883,75 @@ th:nth-child(2) {
 /* The shared 570-pixel table floor makes a narrower listing scroll sideways, which hides the row
    actions and Sort options at its far end. With the information panel closed, a tablet listing has
    room for every column once the name gives way, so there the name shortens first, down to 160
-   pixels. With the panel open there is no such room, and the floor stays. */
-@media (min-width: 761px) {
-  .workspace.right-collapsed .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table {
+   pixels, as it does beside an open panel in a window wider than a tablet's. With the panel open on
+   a tablet there is no such room, and the floor stays. */
+@mixin name-gives-way($floor: 160px) {
+  .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table {
     min-width: 0;
   }
-  .workspace.right-collapsed .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table td:first-child {
-    min-width: 160px;
+  .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table td:first-child {
+    min-width: $floor;
   }
 }
-/* With the panel open, the table still scrolls sideways, and its last column, each row's actions
+@media (min-width: 761px) {
+  .workspace.right-collapsed {
+    @include name-gives-way;
+  }
+}
+@media (min-width: 1101px) {
+  .workspace {
+    @include name-gives-way;
+  }
+}
+/* From 372 px, a phone has room for the name, the modification date and the row's actions. The Info panel
+   gives the version, which the listing leaves out there. A phone has no pointer to show a shortened name
+   in full, so the name wraps. */
+@media (max-width: 760px) {
+  .workspace {
+    @include name-gives-way(112px);
+  }
+  .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table > tbody > tr > td:first-child {
+    a,
+    .explorer-name {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    // The mark follows the last word of a name that wraps, as a word would, so a row is as tall as without
+    // it unless that line is full. The space between them is a real one, widened, which a line's end drops,
+    // so it never breaks a word and a mark that starts a line of its own lines up with the name.
+    .explorer-title:has(.explorer-mark) {
+      display: inline-block;
+      white-space: normal;
+      word-spacing: var(--cedar-space-1);
+      > * {
+        word-spacing: normal;
+      }
+      :is(a, .explorer-name) {
+        display: inline;
+        vertical-align: baseline;
+      }
+      .explorer-mark {
+        display: inline-flex;
+        height: 1lh;
+        vertical-align: bottom;
+      }
+      // The button reaches into the line above, so its highlight tints the letters there and never covers them.
+      .explorer-shared {
+        mix-blend-mode: multiply;
+      }
+    }
+  }
+  .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table > * > tr > :nth-child(3) {
+    display: none;
+  }
+}
+/* With the panel open or on a narrower phone, the table still scrolls sideways, and its last column, each row's actions
    and the heading's Sort options, stays at the listing's right edge while the other columns scroll
    beneath it. A pinned cell paints its row's background so that the columns beneath stay hidden,
    and the cell of a row whose menu is open rises to the menu's layer, so the rows below leave the
    menu uncovered. Where the table fits, the column already sits at the edge and nothing moves. */
-@media (min-width: 761px) {
-  .workspace:not(.right-collapsed) .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table {
+@mixin pinned-actions {
+  .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table {
     th:last-child,
     td:last-child {
       position: sticky;
@@ -895,16 +1007,33 @@ th:nth-child(2) {
     }
   }
 }
+@media (min-width: 761px) {
+  .workspace:not(.right-collapsed) {
+    @include pinned-actions;
+  }
+}
+@media (max-width: 760px) {
+  .workspace {
+    @include pinned-actions;
+  }
+}
 th:last-child {
   width: 130px;
 }
 td:first-child {
   white-space: nowrap;
 }
+.table-scroll:not(.explorer-grid) .explorer-title {
+  display: inline-flex;
+  align-items: center;
+  // The name stops short of the type icon beside it, and of the mark of a shared item after it.
+  max-width: calc(100% - 28px);
+  vertical-align: middle;
+}
 td:first-child a,
 .table-scroll:not(.explorer-grid) td:first-child .explorer-name {
   display: inline-block;
-  max-width: calc(100% - 28px);
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1023,6 +1152,12 @@ cedar-metadata-page {
 @media (max-width: 600px) {
   .metadata-toolbar {
     flex-wrap: wrap;
+    padding: var(--cedar-space-2) var(--cedar-space-3);
+    gap: var(--cedar-space-2);
+  }
+  .metadata-title {
+    min-width: 0;
+    flex: 1 1 auto;
   }
   .metadata-content {
     padding: var(--cedar-space-3);
@@ -1238,10 +1373,16 @@ cedar-resource-filters .popover cedar-icon {
 .destructive-action {
   color: var(--cedar-status-error-text);
   background: var(--cedar-status-error-surface);
-  &:hover:not(:disabled), &:active:not(:disabled) {
+  // As specific as the primary action's own states, which would otherwise turn the button teal.
+  &:hover:not(:disabled):not([aria-disabled="true"]),
+  &:active:not(:disabled):not([aria-disabled="true"]) {
     color: var(--cedar-color-on-primary);
     background: var(--cedar-status-error-text);
   }
+}
+.selection-move {
+  display: inline-flex;
+  align-items: center;
 }
 .selection-delete {
   display: inline-flex;

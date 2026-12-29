@@ -17,7 +17,7 @@ import { StatusRegion } from "./status-region";
       }
       <!-- The toast and the status region stay in the page while empty, so that a screen reader
            announces each message that arrives in them. -->
-      <cedar-toast [message]="notice" />
+      <cedar-toast [message]="notice" clearsControls="bottom" />
       <cedar-status [text]="loading ? ('Common.Loading' | translate) : ''" />
       @if (loading) {
         <p>{{ "Common.Loading" | translate }}</p>

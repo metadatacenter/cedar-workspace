@@ -1,7 +1,7 @@
 <header class="topbar" cedarAppHeader [ready]="!!root()" (searched)="searchWorkspace($event)"></header>
 <div id="categories-page">
   <div class="workspace-return-bar">
-    <cedar-workspace-return />
+    <cedar-workspace-return [guarded]="true" (activate)="back()" />
   </div>
   <main>
     <header>
@@ -17,82 +17,88 @@
       </button>
       }
     </div>
-    } @if(notice()){
-    <cedar-toast [message]="notice()" />
     }
+    <cedar-toast [message]="notice()" clearsControls="top" />
     <cedar-status [text]="loading() ? ('Common.Loading' | translate) : ''" />
     @if(loading() && !root()){
     <p>{{'Common.Loading' | translate}}</p>
     } @if(root(); as tree){
     <div class="columns">
       <section class="find">
-        <div class="find-header">
-          <label for="category-search">{{'Categories.Find' | translate}}</label>
-          @if(canCreateRoot()){
-          <button
-            type="button"
-            class="new-root-toggle"
-            [disabled]="busy() || stale()"
-            [attr.aria-expanded]="newRootOpen()"
-            (click)="toggleNewRoot()"
-          >
-            {{'Categories.NewRoot' | translate}}
-          </button>
-          }
-        </div>
-        <input
-          id="category-search"
-          type="text"
-          spellcheck="false"
-          autocomplete="off"
-          [placeholder]="'Categories.Search' | translate"
-          [ngModel]="query()"
-          (ngModelChange)="query.set($event)"
-        />
-        @if(canCreateRoot() && newRootOpen()){
-        <form class="new-root-form" (ngSubmit)="createRoot()">
-          <p class="new-root-heading">{{'Categories.NewRootHeading' | translate}}</p>
-          <input
-            id="new-root-name"
-            name="newRootName"
-            type="text"
-            spellcheck="false"
-            autocomplete="off"
-            required
-            [placeholder]="'Categories.NewName' | translate"
-            [attr.aria-label]="'Common.Name' | translate"
-            [ngModel]="newRootName()"
-            (ngModelChange)="newRootName.set($event)"
-            [disabled]="busy()"
-          />
-          <input
-            id="new-root-description"
-            name="newRootDescription"
-            type="text"
-            spellcheck="false"
-            autocomplete="off"
-            [placeholder]="'Categories.OptionalDescription' | translate"
-            [attr.aria-label]="'Common.Description' | translate"
-            [ngModel]="newRootDescription()"
-            (ngModelChange)="newRootDescription.set($event)"
-            [disabled]="busy()"
-          />
-          <div class="actions">
-            <button type="button" class="cancel" [disabled]="busy()" (click)="toggleNewRoot()">
-              {{'Common.Cancel' | translate}}
+        <div class="finder">
+          <div class="find-header">
+            <label for="category-search">{{'Categories.Find' | translate}}</label>
+            @if(canCreateRoot()){
+            <button
+              type="button"
+              class="new-root-toggle"
+              [disabled]="busy() || stale()"
+              [attr.aria-expanded]="newRootOpen()"
+              (click)="toggleNewRoot()"
+            >
+              {{'Categories.NewRoot' | translate}}
             </button>
-            <button class="primary" [disabled]="busy() || stale() || !newRootName().trim()">
-              {{'Categories.CreateButton' | translate}}
-            </button>
+            }
           </div>
-        </form>
-        }
-        <cedar-category-tree
-          [root]="tree"
-          [query]="query()"
-          [selected]="selectedId()"
-          (picked)="select($event)"
-        />
+          <input
+            id="category-search"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            [placeholder]="'Categories.Search' | translate"
+            [ngModel]="query()"
+            (ngModelChange)="query.set($event)"
+          />
+          @if(canCreateRoot() && newRootOpen()){
+          <form class="new-root-form" (ngSubmit)="createRoot()">
+            <p class="new-root-heading">{{'Categories.NewRootHeading' | translate}}</p>
+            <div>
+              <label for="new-root-name">{{'Common.Name' | translate}}</label>
+              <input
+                id="new-root-name"
+                name="newRootName"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                required
+                [placeholder]="'Categories.NewName' | translate"
+                [ngModel]="newRootName()"
+                (ngModelChange)="newRootName.set($event)"
+                [disabled]="busy()"
+              />
+            </div>
+            <div>
+              <label for="new-root-description">{{'Common.Description' | translate}}</label>
+              <input
+                id="new-root-description"
+                name="newRootDescription"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                [placeholder]="'Categories.OptionalDescription' | translate"
+                [ngModel]="newRootDescription()"
+                (ngModelChange)="newRootDescription.set($event)"
+                [disabled]="busy()"
+              />
+            </div>
+            <div class="actions">
+              <button type="button" class="cancel" [disabled]="busy()" (click)="toggleNewRoot()">
+                {{'Common.Cancel' | translate}}
+              </button>
+              <button class="primary" [disabled]="busy() || stale() || !newRootName().trim()">
+                {{'Categories.CreateButton' | translate}}
+              </button>
+            </div>
+          </form>
+          }
+          <cedar-category-tree
+            [root]="tree"
+            [query]="query()"
+            [selected]="selectedId()"
+            [added]="added()"
+            (picked)="pick($event)"
+          />
+        </div>
       </section>
       <section class="details">
         @if(selected(); as category){
@@ -110,7 +116,7 @@
         >
           @if(canAttach()){
           <strong>{{'Categories.CanAttachTitle' | translate}}</strong>
-          <span>{{'Categories.CanAttachBody' | translate}}</span>
+          <span>{{held()}} {{'Categories.CanAttachBody' | translate}}</span>
           } @else {
           <strong>{{'Categories.CannotAttachTitle' | translate}}</strong>
           <span>{{'Categories.CannotAttachBody' | translate}}</span>
@@ -131,14 +137,21 @@
               [readOnly]="!canUpdate()"
               [class.is-read-only]="!canUpdate()"
               [disabled]="canUpdate() && busy()"
+              [attr.aria-invalid]="nameMissing() ? true : null"
+              [attr.aria-describedby]="nameMissing() ? 'category-name-error' : null"
             />
+            @if(nameMissing()){
+            <p id="category-name-error" class="field-error" role="alert">
+              {{'ResourceDialog.NameRequired' | translate}}
+            </p>
+            }
           </div>
           <div>
             <label for="category-description">{{'Common.Description' | translate}}</label>
             <textarea
               id="category-description"
               name="description"
-              rows="2"
+              [rows]="descriptionRows()"
               spellcheck="false"
               autocomplete="off"
               [ngModel]="description()"
@@ -198,11 +211,17 @@
         }
         <cedar-category-access
           [category]="category"
+          [above]="above()"
           [groups]="groups()"
           (changed)="accessChanged($event)"
+          (reread)="readAgain()"
+          (refused)="dropNotice()"
         />
         } @else {
-        <p class="prompt">{{'Categories.SelectPrompt' | translate}}</p>
+        @if(missing()){
+        <p>{{'Categories.Missing' | translate}}</p>
+        }
+        <p class="prompt">{{ (tree.children.length ? 'Categories.SelectPrompt' : 'Categories.Empty') | translate }}</p>
         }
       </section>
     </div>

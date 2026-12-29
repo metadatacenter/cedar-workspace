@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { workspaceRig, resource } from "./testing/workspace-fixture";
+import type { Resource } from "./resource";
 import { deferred } from "../testing/deferred";
 import { defined } from "../testing/defined";
 import { host } from "../testing/host";
@@ -9,7 +10,7 @@ for (const transition of ["destroy", "navigate", "none"])
   for (const failure of [true, false])
     it(`move ${failure ? "failure" : "success"} after ${transition} belongs only to its original view`, async () => {
       const m = await workspaceRig();
-      const pending = deferred<{ moved: string[]; failed: [] }>();
+      const pending = deferred<{ moved: string[]; failed: []; target: Resource }>();
       m.move.mockReturnValue(pending.promise);
       const moving = m.host.moveItems([resource("item")], "target");
       if (transition === "destroy") m.fixture.destroy();
@@ -17,7 +18,7 @@ for (const transition of ["destroy", "navigate", "none"])
       m.api.request.mockClear();
       failure
         ? pending.reject(new Error("Move failed"))
-        : pending.resolve({ moved: ["item"], failed: [] });
+        : pending.resolve({ moved: ["item"], failed: [], target: resource("target", "folder") });
       await moving;
       if (transition !== "none") {
         expect(m.api.request).not.toHaveBeenCalled();
@@ -66,10 +67,12 @@ for (const [listing, value] of [
     m.host.cutItems.set([resource("item")]);
     m.host.params.set(defined(listing, "listing name"), defined(value, "listing value"));
     const paste = new KeyboardEvent("keydown", { key: "v", ctrlKey: true, cancelable: true });
-    Object.defineProperty(paste, "target", { value: document.createElement("div") });
+    // Opening a folder removes the link that opened it, which leaves focus on the page itself.
+    Object.defineProperty(paste, "target", { value: document.body });
     m.host.explorerKeys(paste);
+    await m.fixture.whenStable();
     if (listing === "folderId")
-      expect(moveItems).toHaveBeenCalledExactlyOnceWith([resource("item")], "home");
+      expect(moveItems).toHaveBeenCalledExactlyOnceWith([resource("item")], "home", true);
     else expect(moveItems).not.toHaveBeenCalled();
     expect(paste.defaultPrevented).toBe(listing === "folderId");
     m.fixture.destroy();
@@ -109,15 +112,18 @@ it("cancels a cut on Escape, unless Escape closes something first", async () => 
   expect(m.host.cutItems()).toHaveLength(1);
   const tooltip = document.body.appendChild(document.createElement("div"));
   tooltip.setAttribute("role", "tooltip");
-  escape(document.createElement("div"));
+  escape(document.body);
   expect(m.host.cutItems()).toHaveLength(1);
   tooltip.remove();
-  escape(document.createElement("div"));
+  // The Info panel and the navigation are not the listing, whose cut Escape cancels.
+  escape(document.createElement("aside"));
+  expect(m.host.cutItems()).toHaveLength(1);
+  escape(document.body);
   expect(m.host.cutItems()).toEqual([]);
   m.fixture.destroy();
 });
 
-it("says an item was deleted, and that any other change was saved", async () => {
+it("says an item was deleted, that a change was saved, and where an item went", async () => {
   const m = await workspaceRig();
   const said = (action: string) => {
     m.host.dialog.set({ action, resource: resource("a"), folder: "home" });
@@ -126,11 +132,22 @@ it("says an item was deleted, and that any other change was saved", async () => 
     return m.host.notice();
   };
   expect(said("delete")).toBe("Deleted.");
-  for (const action of ["rename", "copy", "move", "publish", "draft", "make-open", "make-not-open"])
+  expect(said("publish")).toBe("Published.");
+  for (const action of ["rename", "make-open", "make-not-open"])
     expect(said(action), action).toBe("Saved.");
+  const went = (action: string, name: string, folder = resource("Reports", "folder")) => {
+    m.host.dialog.set({ action, resource: resource("a"), folder: "home" });
+    m.host.saved({ id: "new", name, folder });
+    return m.host.notice();
+  };
+  expect(went("copy", "One (copy)")).toBe("Created “One (copy)” in Reports.");
+  expect(went("draft", "One")).toBe("Created a draft of “One” in Reports.");
+  expect(went("move", "One")).toBe("Moved “One” to Reports.");
+  expect(went("move", "One", resource("home", "folder"))).toBe("Moved “One” to Home.");
+  expect(went("copy", "Two", { ...resource("root", "folder"), "schema:name": "/" })).toBe("Created “Two” in All.");
   // The selection bin deletes without a dialog of the page's own, and names what it deleted.
   m.host.notice.set("");
-  m.host.saved([resource("a"), resource("b")]);
+  m.host.deleted([resource("a"), resource("b")]);
   expect(m.host.notice()).toBe("Deleted.");
   m.fixture.destroy();
 });

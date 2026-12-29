@@ -5,6 +5,7 @@ import { Backend } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
 import { CevcdLoader } from "./cevcd-loader";
 import { ExactDecimal, JsonSourcePolicy } from "./json-policy";
+import { CedarReaders } from "cedar-model-typescript-library";
 import type {
   CedarEmbeddableEditorElement,
   CedarEmbeddableFieldElement,
@@ -267,10 +268,11 @@ it("previews a value constraint with read-only CEVCD and switches to CEF on Try 
     "CEVCD viewer",
   );
   expect(cevcd.readOnly).toBe(true);
-  expect(cevcd.config).toEqual({
+  expect(cevcd.config).toMatchObject({
     previewMode: true,
     terminologyBaseUrl: "https://terminology.metadatacenter.org/",
   });
+  expect(typeof cevcd.config?.loadValueConstraint).toBe("function");
   expect(loadArtifact).toHaveBeenCalledWith(vc);
 
   await preview.toggleTryOut();
@@ -291,5 +293,72 @@ it("previews a value constraint with read-only CEVCD and switches to CEF on Try 
   ).not.toBeNull();
   expect(preview.loading()).toBe(false);
   expect(preview.trying()).toBe(false);
+  fixture.destroy();
+});
+
+it("tries out a value constraint composed from others in a field the editor can read", async () => {
+  for (const tag of ["cedar-embeddable-value-constraint-designer", "cedar-embeddable-field"])
+    if (!customElements.get(tag))
+      customElements.define(tag, class extends HTMLElement { loadArtifact = vi.fn(); });
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: vi.fn() });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
+  const address = (name: string) => `https://repo.metadatacenter.org/value-constraints/${name}`;
+  const constraint = (id: string, rules: Record<string, unknown>) => ({
+    "@id": id,
+    "@type": "https://schema.metadatacenter.org/core/ValueConstraint",
+    "schema:name": "Cells",
+    "schema:description": "",
+    "pav:version": "1.0.0",
+    _valueConstraints: { datatype: "iri", ...rules },
+  });
+  const branch = (label: string) => ({
+    type: "branch",
+    sourceAcronym: "CL",
+    sourceName: "Cell Ontology",
+    sourceSystem: "bioportal",
+    termBaseIri: `http://purl.obolibrary.org/obo/${label}`,
+    termBaseLabel: label,
+    termMaxDepth: 0,
+  });
+  const reference = (id: string) => ({ type: "reference", id, version: "1.0.0" });
+  const [composed, middle, plain, retired] = [1, 2, 3, 4].map((n) =>
+    address(`${n}${n}${n}${n}${n}${n}${n}${n}-1111-4111-8111-111111111111`),
+  ) as [string, string, string, string];
+  // One reference reaches another, and only one of the constraints states whether it takes inactive terms.
+  const stored = [
+    constraint(composed, { values: [reference(middle)], exclude: [reference(retired)] }),
+    constraint(middle, { values: [reference(plain)] }),
+    constraint(plain, { values: [branch("CL_1")] }),
+    constraint(retired, { values: [branch("CL_2")], includeInactive: true }),
+  ];
+  const request = vi.fn(async (url: string) => ({
+    data: structuredClone(stored.find((one) => decodeURIComponent(url).includes(one["@id"].split("/").at(-1)!))),
+  }));
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: Backend, useValue: { request } },
+      { provide: CeeLoader, useValue: { load: vi.fn().mockResolvedValue(undefined) } },
+      { provide: CevcdLoader, useValue: { load: vi.fn().mockResolvedValue(undefined) } },
+    ],
+  });
+  const fixture = TestBed.createComponent(ArtifactPreview);
+  fixture.componentRef.setInput("resource", { ...stored[0], resourceType: "value-constraint" });
+  fixture.detectChanges();
+  const preview = fixture.componentInstance;
+  await vi.waitFor(() => expect(preview.loading()).toBe(false));
+  await preview.toggleTryOut();
+  expect(preview.error()).toBeFalsy();
+  const field = jsonObject((shownViewer(preview) as CedarEmbeddableFieldElement).fieldObject);
+  const inactive = (entries: unknown): unknown[] =>
+    (entries as { resolved?: { includeInactive: unknown; values: unknown } }[]).flatMap(({ resolved }) =>
+      resolved ? [resolved.includeInactive, ...inactive(resolved.values)] : [],
+    );
+  const rules = jsonObject(field["_valueConstraints"]);
+  expect(inactive(rules["values"])).toEqual([false, false]);
+  expect(inactive(rules["exclude"])).toEqual([true]);
+  // The editor reads the field with this reader, and refuses to show one that it cannot read.
+  expect(() =>
+    CedarReaders.json().getStrict().getTemplateFieldReader().readFromObject(field as never),
+  ).not.toThrow();
   fixture.destroy();
 });

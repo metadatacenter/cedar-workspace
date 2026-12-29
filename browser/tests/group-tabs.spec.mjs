@@ -62,7 +62,7 @@ for (const width of [1440, 375]) {
     expect((await new AxeBuilder({ page }).include("#groups-page").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
 
     await manage.click();
-    await expect(page.getByRole("button", { name: "Delete group", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Delete group", exact: true })).toHaveCount(1);
     await page.getByLabel("Name", { exact: true }).fill("Unsaved name");
     await remove.click();
     await expect(name).toHaveValue("Research team");
@@ -89,17 +89,14 @@ for (const width of [1440, 375]) {
 }
 
 for (const specialGroup of [false, true]) {
-  test(`Delete group hides the bin for ${specialGroup ? "built-in groups" : "ordinary members"}`, async ({ page, api }) => {
-    api.members[0].administrator = false;
+  test(`Delete group offers no bin for ${specialGroup ? "the built-in group" : "a group of another administrator"}`, async ({ page, api }) => {
+    api.members[0].administrator = specialGroup;
     if (specialGroup) await page.route("**/api/group/groups/team", route => route.fulfill({
       json: { "@id": "team", "schema:name": "Research team", specialGroup: true },
       headers: { ETag: '"fixture-revision"' },
     }));
-    await page.goto("/groups");
-    await page.getByRole("tab", { name: "Delete group", exact: true }).click();
-    const search = page.getByRole("combobox", { name: "Group name", exact: true });
-    await search.fill("Research");
-    await search.press("Enter");
+    // The search on the tab leaves such a group out, and an address can still name it.
+    await page.goto("/groups?tab=delete&groupId=team");
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue(specialGroup ? "Everyone" : "Research team");
     await expect(page.getByRole("button", { name: "Delete group", exact: true })).toHaveCount(0);
     expect(api.requests.filter(r => r.method !== "GET")).toEqual([]);
@@ -135,6 +132,8 @@ test("a member can scroll and select a long group name without editing it", asyn
   expect(await shows("end")).toBe(false);
   await search.focus();
   await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Leave group", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(name).toBeFocused();
   expect(await name.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd))).toBe(long);
   await expect.poll(async () => {
@@ -147,66 +146,23 @@ test("a member can scroll and select a long group name without editing it", asyn
   expect(api.requests.filter(r => r.method !== "GET")).toEqual([]);
 });
 
-test("returning to Create group waits for the complete group without shifting the tabs", async ({
-  page,
-  api,
-}) => {
+test("a group just created stays open in every tab, and nothing is read again", async ({ page, api }) => {
   await page.goto("/groups");
-  const create = page.getByRole("tab", { name: "Create group", exact: true });
-  const manage = page.getByRole("tab", { name: "Manage groups", exact: true });
-  await create.click();
+  const tab = (name) => page.getByRole("tab", { name, exact: true });
+  await tab("Create group").click();
   await page.getByLabel("Group name", { exact: true }).fill("Research team");
   await page.getByRole("button", { name: "Create group", exact: true }).click();
   await expect(page.locator(".groups-member-row")).toHaveCount(2);
-  await page.getByRole("button", { name: "Dismiss notification" }).click();
-  await manage.click();
-  const panel = await page.locator("#manage-groups-panel").elementHandle();
-  const top = (await manage.boundingBox()).y;
-  let releaseDetail, releaseRoster, detailStarted, rosterStarted;
-  const detailGate = new Promise((resolve) => {
-    releaseDetail = resolve;
-  });
-  const rosterGate = new Promise((resolve) => {
-    releaseRoster = resolve;
-  });
-  const detailRequest = new Promise((resolve) => {
-    detailStarted = resolve;
-  });
-  const rosterRequest = new Promise((resolve) => {
-    rosterStarted = resolve;
-  });
-  await page.route("**/api/group/groups/team", async (route) => {
-    detailStarted();
-    await detailGate;
-    await route.fallback();
-  });
-  await page.route("**/api/group/groups/team/users", async (route) => {
-    rosterStarted();
-    await rosterGate;
-    await route.fallback();
-  });
-  const expectStable = async () => {
-    await expect(manage).toHaveAttribute("aria-selected", "true");
-    await expect(create).toBeDisabled();
-    expect(await panel.evaluate((el) => el.isConnected)).toBe(true);
-    expect((await manage.boundingBox()).y).toBe(top);
-    await expect(page.locator("#create-group-panel")).toHaveCount(0);
-    await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
-  };
-  await create.click();
-  await detailRequest;
-  await expectStable();
-  releaseDetail();
-  await rosterRequest;
-  await expectStable();
-  releaseRoster();
-  await expect(create).toHaveAttribute("aria-selected", "true");
-  await expect(create).toBeEnabled();
+  const top = (await tab("Manage groups").boundingBox()).y;
+  const before = api.requests.length;
+  await tab("Manage groups").click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Research team");
   await expect(page.locator(".groups-member-row")).toHaveCount(2);
-  await expect(
-    page.getByRole("button", { name: "Save", exact: true }),
-  ).toBeEnabled();
-  expect((await manage.boundingBox()).y).toBe(top);
+  await expect(page).toHaveURL(/\/groups\?groupId=team$/);
+  await tab("Create group").click();
+  await expect(page.locator(".groups-member-row")).toHaveCount(2);
+  expect((await tab("Manage groups").boundingBox()).y).toBe(top);
+  expect(api.requests.length).toBe(before);
 });
 
 for (const width of [1440, 375]) {
@@ -255,8 +211,9 @@ for (const failure of [403, 409, 412, 428, 503, "invalid", "no-revision"]) {
     await expect(save).toBeDisabled();
     expect(writes).toBe(1);
     await page.getByRole("button", { name: "Reload group", exact: true }).click();
-    await expect(save).toBeEnabled();
     await expect(name).toHaveValue(failure === "no-revision" ? "Research team" : "Edited");
+    // An edit the server took is saved, and one it refused can be sent again.
+    await expect(save).toBeEnabled({ enabled: failure !== "no-revision" });
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
 }
@@ -289,14 +246,12 @@ test("an externally deleted created group does not trap the Create tab", async (
   await page.getByLabel("Group name", { exact: true }).fill("Research team");
   await page.getByRole("button", { name: "Create group", exact: true }).click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Research team");
-  await page.getByRole("tab", { name: "Manage groups", exact: true }).click();
   const creation = api.requests.find(r => r.method === "POST" && r.path.endsWith("/groups"));
   expect(creation).toBeTruthy();
   await page.route("**/api/group/groups/*", route => route.request().method() === "GET" ? route.fulfill({ status: 404, json: { message: "Group deleted" } }) : route.fallback());
-  await createTab.click();
+  await page.reload();
   await expect(createTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("alert")).toContainText("Group deleted");
-  await expect(page.getByLabel("Group name", { exact: true })).toBeEnabled();
+  await expect(page.getByRole("alert")).toHaveText("This group was not found. It may have been deleted.");
   await page.getByLabel("Group name", { exact: true }).fill("Replacement group");
   await expect(page.getByRole("button", { name: "Create group", exact: true })).toBeEnabled();
 });

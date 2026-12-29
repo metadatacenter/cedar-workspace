@@ -178,10 +178,16 @@ export interface DeletionOutcome {
       }
       .outside-instance-group-title {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--cedar-space-2);
         font-weight: var(--cedar-font-weight-medium);
         margin: 0 0 var(--cedar-space-1) 0;
+      }
+      .outside-instance-group-title > :not(cedar-icon),
+      .outside-instance-entry > :not(cedar-icon) {
+        min-width: 0;
+        overflow-wrap: anywhere;
       }
       .outside-instance-group-title cedar-icon,
       .outside-instance-entry cedar-icon {
@@ -237,6 +243,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
   private readonly selectionDeletion = inject(SelectionDeletion);
   private prepared: SelectionPlan | null = null;
   private completedIds = new Set<string>();
+  private readonly completedRootCount = signal(0);
   readonly confirmedCounts = signal(emptyCounts());
   readonly inventoryOpen = signal(false);
   private readonly selectedFolderCountSignal = computed(
@@ -307,7 +314,9 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
     return this.bulk && this.selectedFolderCount === 0;
   }
   get simpleCount() {
-    return this.plan() ? this.totalCount() : this._resources().length;
+    return this.plan()
+      ? this.totalCount()
+      : Math.max(0, this._resources().length - this.completedRootCount());
   }
   get selectedNames() {
     return this.selectedNameList();
@@ -384,6 +393,7 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
       this.progressContext = context;
       this.confirmedCounts.set(emptyCounts());
       this.completedIds.clear();
+      this.completedRootCount.set(0);
       this.outcome.set(null);
     }
     this.preparedContext = "";
@@ -555,10 +565,15 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
           this.clearPlan();
           this.outcome.set({ ...result, deleted: counts });
           operation.finish();
-          this.changed.emit([...this.completedIds]);
+          this.changed.emit([
+            ...this.completedIds,
+            root.resource["@id"],
+            ...(root.plan ? itemIds(root.plan) : []),
+          ]);
           return;
         }
         this.completedIds.add(root.resource["@id"]);
+        this.completedRootCount.update((n) => n + 1);
         if (root.plan) itemIds(root.plan).forEach((id) => this.completedIds.add(id));
       }
       operation.finish();
@@ -581,7 +596,15 @@ export class FolderDeletionDialog implements AfterViewInit, OnDestroy {
         const counts = this.confirmedCounts();
         if (!refused || Object.values(counts).some((count) => count > 0))
           this.outcome.set({ status: "stopped", deleted: counts, remaining: 0 });
-        this.changed.emit([...this.completedIds]);
+        this.changed.emit(
+          !refused && attempted
+            ? [
+                ...this.completedIds,
+                attempted.resource["@id"],
+                ...(attempted.plan ? itemIds(attempted.plan) : []),
+              ]
+            : [...this.completedIds],
+        );
       }
     } finally {
       if (operation.current()) {

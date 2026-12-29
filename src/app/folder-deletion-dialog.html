@@ -4,10 +4,10 @@
   #dialog
   cedarDialogKeyboard
   aria-labelledby="folder-deletion-title"
-  [attr.aria-describedby]="simpleConfirmation ? 'simple-deletion-message' : null"
+  [attr.aria-describedby]="simpleConfirmation && (!plan() || plan()!.allowed) ? 'simple-deletion-message' : null"
   (cancel)="$event.preventDefault(); $event.stopPropagation(); close()"
 >
-  <header class="dialog-heading">
+  <header class="dialog-heading" role="none">
     <h2 id="folder-deletion-title" class="resource-dialog-title">
       <cedar-icon name="delete" />{{ (bulk && !simpleConfirmation ?
       'SelectionDeletion.Title' : 'FolderDeletion.Title') | translate: {count:
@@ -31,9 +31,11 @@
   />
   <section class="deletion-body dialog-stack" [attr.aria-busy]="busy()">
     @if(simpleConfirmation) {
+    @if(!plan() || plan()!.allowed) {
     <p id="simple-deletion-message">
       {{ i18n.counted('SelectionDeletion.SimpleConfirm', simpleCount) }}
     </p>
+    }
     } @else if(bulk) {
     <ul
       class="deletion-counts"
@@ -41,13 +43,13 @@
     >
       @for(item of selectedNames; track item.resource['@id']) {
       <li class="resource-dialog-resource">
-        <cedar-icon [name]="resourceIcon(item.resource.resourceType)" />{{ item.name }}
+        <cedar-icon [name]="resourceIcon(item.resource.resourceType)" /><span>{{ item.name }}</span>
       </li>
       }
     </ul>
     } @else {
     <p class="resource-dialog-resource">
-      <cedar-icon name="folder" />{{ name }}
+      <cedar-icon name="folder" /><span>{{ name }}</span>
     </p>
     }
     @if(busy() && !deleting() && !simpleConfirmation) {
@@ -133,7 +135,7 @@
     @if(outsideInstanceGroups().length) {
     <details class="outside-instances-details" open>
       <summary tabindex="0">
-        {{ i18n.counted('FolderDeletion.OutsideDetailsSummary', outsideInstanceGroups().length) }}
+        {{ i18n.counted(simpleConfirmation ? 'SelectionDeletion.ItemDetailsSummary' : 'FolderDeletion.OutsideDetailsSummary', outsideInstanceGroups().length) }}
       </summary>
       <div class="outside-instances-list">
         @for(group of outsideInstanceGroups(); track group.key) {
@@ -173,7 +175,7 @@
           }
           @if(group.truncated) {
           <p class="outside-instances-note">
-            {{ 'FolderDeletion.OutsideShownCount' | translate: {shown: group.instances.length, total: group.accessibleTotal} }}
+            {{ (simpleConfirmation ? 'SelectionDeletion.ItemShownCount' : 'FolderDeletion.OutsideShownCount') | translate: {shown: group.instances.length, total: group.accessibleTotal} }}
           </p>
           }
           @if(group.restricted) {
@@ -182,7 +184,7 @@
           </p>
           } @else if(!group.instances.length) {
           <p class="outside-instances-note">
-            {{ i18n.counted('FolderDeletion.ExternalCount', group.total) }}
+            {{ i18n.counted(simpleConfirmation ? 'SelectionDeletion.ItemExternalCount' : 'FolderDeletion.ExternalCount', group.total) }}
           </p>
           }
         </div>
@@ -229,7 +231,7 @@
     }
     } }
   </section>
-  <footer>
+  <footer role="none">
     <button autofocus type="button" [disabled]="deleting()" (click)="close()">
       {{ 'Common.Cancel' | translate }}
     </button>
@@ -246,9 +248,7 @@
       [disabled]="busy() || !plan()?.allowed"
       (click)="confirm()"
     >
-      {{ (simpleConfirmation ? 'ResourceActions.Delete' : bulk ?
-      'SelectionDeletion.DeleteContents' : 'FolderDeletion.Delete') | translate
-      }}
+      {{ 'ResourceActions.Delete' | translate }}
     </button>
   </footer>
 </dialog>

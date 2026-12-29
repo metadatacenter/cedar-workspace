@@ -1184,6 +1184,186 @@ describe("Modern metadata host", () => {
     expect(body["pav:createdOn"]).toBe("2026-12-07T00:00:00Z");
     expect(body["pav:createdBy"]).toBe("https://metadatacenter.org/users/owner");
   });
+  it("tracks draft-only incomplete values as dirty across validationChange and leave checks", async () => {
+    await host.ngAfterViewInit();
+    expect(host.dirty()).toBe(false);
+    Object.assign(cee, {
+      dataQualityReport: {
+        isValid: false,
+        canSave: false,
+        requiredFieldValueCount: 0,
+        nonNullRequiredFieldValueCount: 0,
+        problems: [
+          {
+            code: "incompleteValue",
+            path: ["Date"],
+            occurrences: [],
+            field: "Date",
+            inputType: "temporal",
+            message: "Incomplete date",
+          },
+        ],
+      },
+    });
+    cee.dispatchEvent(new CustomEvent("validationChange"));
+    expect(host.dirty()).toBe(true);
+    const confirmSpy = vi
+      .spyOn(TestBed.inject(Confirmation), "confirm")
+      .mockResolvedValueOnce(false);
+    expect(await host.mayLeave()).toBe(false);
+    expect(confirmSpy).toHaveBeenCalledOnce();
+    Object.assign(cee, {
+      dataQualityReport: {
+        isValid: true,
+        canSave: true,
+        requiredFieldValueCount: 0,
+        nonNullRequiredFieldValueCount: 0,
+        problems: [],
+      },
+    });
+    cee.dispatchEvent(new CustomEvent("validationChange"));
+    expect(host.dirty()).toBe(false);
+  });
+  it("does not mark an untouched form dirty on normalization metadataChange events", async () => {
+    await host.ngAfterViewInit();
+    expect(host.dirty()).toBe(false);
+    cee.currentMetadata["Normalized"] = { "@value": "2026-01-01" };
+    cee.dispatchEvent(
+      new CustomEvent("metadataChange", { detail: { origin: "normalization" } }),
+    );
+    expect(host.dirty()).toBe(false);
+    cee.currentMetadata["Normalized"] = { "@value": "2026-01-02" };
+    cee.dispatchEvent(
+      new CustomEvent("metadataChange", { detail: { origin: "user" } }),
+    );
+    expect(host.dirty()).toBe(true);
+  });
+  it("resets stale state when a reload fails", async () => {
+    await edit();
+    cee.currentMetadata["Notes"] = { "@value": "Unsaved edit" };
+    host.changed();
+    expect(host.dirty()).toBe(true);
+    expect(host.writable()).toBe(true);
+    vi.spyOn(TestBed.inject(Confirmation), "confirm").mockResolvedValueOnce(true);
+    api.request.mockRejectedValueOnce(new HttpError(500, "Server offline"));
+    await host.reload();
+    expect(host.state.loadFailed()).toBe(true);
+    expect(host.dirty()).toBe(false);
+    expect(host.writable()).toBe(false);
+    expect(host.state.reloadRequired()).toBe(false);
+    expect(host.quality()).toBeNull();
+    expect(host.notice()).toBe("");
+  });
+  it("offers access recheck and sign-in on create 403, not on create 409", async () => {
+    await host.ngAfterViewInit();
+    api.request.mockRejectedValueOnce(new HttpError(409, "Conflict"));
+    await host.save();
+    expect(host.canSignInAgain).toBe(false);
+    expect(host.canRecheckAccess()).toBe(false);
+
+    await host.reload();
+    api.request.mockRejectedValueOnce(new HttpError(403, "Forbidden"));
+    await host.save();
+    expect(host.createAccessRefused()).toBe(true);
+    expect(host.canRecheckAccess()).toBe(true);
+    expect(host.canSignInAgain).toBe(true);
+
+    api.request.mockResolvedValueOnce({
+      data: { currentUserPermissions: { capabilities: ["createInFolder"] } },
+      etag: '"f1"',
+    });
+    await host.checkSaveStatus();
+    expect(host.createAccessRefused()).toBe(false);
+    expect(host.canRecheckAccess()).toBe(false);
+    expect(host.state.reloadRequired()).toBe(false);
+  });
+  it("sets DeletedStatus when an update fails with 412 deleted", async () => {
+    await edit();
+    api.request.mockRejectedValueOnce(
+      new HttpError(412, "Deleted", undefined, undefined, true),
+    );
+    await host.save();
+    expect(host.deleted()).toBe(true);
+    expect(host.saveStatus).toBe("Metadata.DeletedStatus");
+  });
+  it.each([
+    ["an author", ["updateResource"], false],
+    ["a reader", [], true],
+  ])("offers %s the Download menu the configuration asks for", async (_who, capabilities, readOnlyMode) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ showDownloadMenu: true }))),
+    );
+    const original = defined(api.request.getMockImplementation(), "server");
+    api.request.mockImplementation(async (path, ...rest) =>
+      path.endsWith("/report")
+        ? { data: { currentUserPermissions: { capabilities } }, etag: '"g1"' }
+        : original(path, ...rest),
+    );
+    await edit();
+    expect(cee.config).toMatchObject({ showDownloadMenu: true, readOnlyMode });
+  });
+  it("confirms before downloading an instance while dirty, and allows template downloads without asking", async () => {
+    await edit();
+    const confirmSpy = vi.spyOn(TestBed.inject(Confirmation), "confirm");
+    const instanceButton = document.createElement("button");
+    instanceButton.setAttribute("data-download", "instance");
+    const templateButton = document.createElement("button");
+    templateButton.setAttribute("data-download", "templateSource");
+    let instanceDownloads = 0;
+    let templateDownloads = 0;
+    instanceButton.addEventListener("click", () => instanceDownloads++);
+    templateButton.addEventListener("click", () => templateDownloads++);
+    cee.append(instanceButton, templateButton);
+
+    // Clean form: downloads immediately without confirmation.
+    instanceButton.click();
+    expect(instanceDownloads).toBe(1);
+    expect(confirmSpy).not.toHaveBeenCalled();
+
+    // Dirty form: cancelling blocks instance download, template download proceeds unprompted.
+    host.name = "Edited Name";
+    host.changed();
+    expect(host.dirty()).toBe(true);
+
+    templateButton.click();
+    expect(templateDownloads).toBe(1);
+    expect(confirmSpy).not.toHaveBeenCalled();
+
+    confirmSpy.mockResolvedValueOnce(false);
+    instanceButton.click();
+    await Promise.resolve();
+    expect(confirmSpy).toHaveBeenCalledWith(
+      "You have unsaved metadata changes. Download without saving first?",
+    );
+    expect(instanceDownloads).toBe(1);
+
+    // Confirming replays the click and lets the instance download proceed.
+    confirmSpy.mockResolvedValueOnce(true);
+    instanceButton.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(instanceDownloads).toBe(2);
+  });
+  it("automatically rechecks access on window focus after a 401 save refusal without losing edits", async () => {
+    await edit();
+    host.name = "Unsaved title";
+    host.changed();
+    api.request.mockRejectedValueOnce(new HttpError(401, "Session expired"));
+    await host.save();
+    expect(host.canRecheckAccess()).toBe(true);
+    expect(host.dirty()).toBe(true);
+
+    // Returning to the tab triggers automatic access recheck (throttled against bursts).
+    const beforeCalls = api.request.mock.calls.length;
+    host.onTabReturn();
+    host.onTabReturn();
+    await vi.waitFor(() => expect(host.canRecheckAccess()).toBe(false));
+    expect(api.request.mock.calls.length).toBeGreaterThan(beforeCalls);
+    expect(host.name).toBe("Unsaved title");
+    expect(host.dirty()).toBe(true);
+    expect(host.error()).toBe("");
+  });
   it.each([
     "https://evil.example/dashboard",
     "//evil.example/dashboard",

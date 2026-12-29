@@ -1,6 +1,8 @@
 import { resourceSelector, resourcePathId, resourceIri } from "./resource-address";
 import { OperationCoordinator } from "./operation-coordinator";
 import { validListing } from "./resource";
+import { Confirmation } from "./confirmation";
+import { outOfReach, readRefusal } from "./read-refusal";
 import { validResourceReport } from "./resource-report";
 import { TooltipController } from "./tooltip-controller";
 import { Tooltip } from "./tooltip";
@@ -14,9 +16,11 @@ import { ExplorerSelection } from "./explorer-selection";
 import { ResourceMoves, validMoveShape } from "./resource-moves";
 import { CopyButton } from "./copy-button";
 import { categoryLabels } from "./category";
+import { leaveListing } from "./listing-return";
 import { DescriptionChange, DescriptionEditor } from "./description-editor";
+import { answerSearch } from "./answer-search";
 import { SortMenu } from "./sort-menu";
-import { CloseOnFocusOut, focusLeaves } from "./menu-focus";
+import { CloseOnFocusOut, focusLeaves, rowPopups } from "./menu-focus";
 import { ResourceFilters } from "./resource-filters";
 import {
   ListingFilters,
@@ -25,16 +29,19 @@ import {
 } from "./listing-filters";
 import {
   ListingPreferences,
+  SEARCH_SORT_PARAM,
   SavedListing,
+  addressSort,
+  bestMatch,
   defaultPreferences,
   filterPreferences,
-  listingSort,
   preferenceParams,
   preferenceQuery,
   preferencesFromParams,
   sortPreferences,
 } from "./listing-preferences";
 import { ArtifactPreview } from "./artifact-preview";
+import { DownloadDialog } from "./download-dialog";
 import { Toast } from "./toast";
 import {
   ReturnAffix,
@@ -49,18 +56,20 @@ import {
   DestroyRef,
   HostListener,
   inject,
+  linkedSignal,
   signal,
   afterNextRender,
   ElementRef,
   Injector,
   computed,
   effect,
+  viewChild,
 } from "@angular/core";
 import { FriendlyDatePipe } from "./friendly-date";
 import { NgTemplateOutlet } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
-import { ActivatedRoute, NavigationStart, Router, RouterLink } from "@angular/router";
+import { ActivatedRoute, NavigationStart, type Params, Router, RouterLink } from "@angular/router";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Backend, HttpError } from "./backend.service";
 import {
@@ -71,6 +80,7 @@ import {
   offeredInOpenView,
   versioned,
   listingPath,
+  pageSize,
   resourceIcon,
   resourceLink,
   collections,
@@ -79,8 +89,9 @@ import {
 } from "./resource";
 import { Icon } from "./icon";
 import { FolderDeletionDialog } from "./folder-deletion-dialog";
-import { ResourceDialog } from "./resource-dialog";
+import { type ActionOutcome, ResourceDialog } from "./resource-dialog";
 import { PermissionsDialog } from "./permissions-dialog";
+import { SharedWith } from "./shared-with";
 import { VersionDiffDialog, comparableVersions } from "./version-diff-dialog";
 import { I18n } from "./i18n";
 import { PageTitles } from "./page-title";
@@ -101,6 +112,15 @@ const TAB_PARAM = "tab";
  * address carries the choice, as it carries sorting, so a return from an editor and a reload keep it.
  */
 const VIEW_PARAM = "view";
+/** The parameters that leave the listing as it is. */
+const PASSING_PARAMS = [SELECTED_PARAM, TAB_PARAM, VIEW_PARAM];
+/** The query parameter naming the folder a search was made from, which emptying the search opens again. */
+const FROM_PARAM = "from";
+/** How long a tap waits for the second one of a double tap, which opens the item, before its details come into view. */
+const doubleTap = 350;
+/** How many items one request asks for while Workspace looks for the page that shows an item, and in how many requests. */
+const seekSize = 500;
+const seekRequests = 20;
 /** The Info panel's tabs: the artifact's details, and its version and history. */
 type InfoTab = "info" | "version";
 /** The tab a query parameter names, which is Details for a value that names none. */
@@ -160,6 +180,7 @@ class ReportOrder {
     ExplorerRows,
     Tooltip,
     ArtifactPreview,
+    DownloadDialog,
     CdkDropList,
     ExplorerSelection,
     Toast,
@@ -176,6 +197,7 @@ class ReportOrder {
     ResourceDialog,
     FolderDeletionDialog,
     PermissionsDialog,
+    SharedWith,
     VersionDiffDialog,
     Icon,
     TranslatePipe,
@@ -259,6 +281,8 @@ export class Workspace {
   readonly notice = signal("");
   /** A notice that a status region of its own already says, so the toast that shows it is silent. */
   readonly saidNotice = signal("");
+  /** A notice of a change whose outcome is not known, which the toast shows as a warning. */
+  readonly unfinishedNotice = signal<string | null>(null);
   /** Shows a repeated notice again, which the toast would otherwise leave as it was. */
   private readonly notices = new NoticeRepeater(this.notice);
   private notify(message: string) {
@@ -276,6 +300,21 @@ export class Workspace {
   /** The folder whose breadcrumb `path` holds, so another page of that folder keeps it on screen. */
   private pathFolder: string | null = null;
   readonly currentFolder = signal<Resource | undefined>(undefined);
+  /** The open folder, kept while its listing loads again so that its Permissions button stays in place. */
+  private readonly openFolder = linkedSignal<
+    { read: Resource | undefined; id: string; failed: boolean },
+    Resource | undefined
+  >({
+    source: () => ({ read: this.currentFolder(), id: this._folder(), failed: this.listingFailed() }),
+    computation: ({ read, id, failed }, before) =>
+      read ?? (!failed && before?.value?.["@id"] === id ? before.value : undefined),
+  });
+  /** The open folder, when its Permissions can be opened. A Home folder is never shared, so its own say nothing. */
+  get sharedFolder() {
+    const folder = this.openFolder();
+    const home = folder?.["@id"] === this.api.profile.homeFolderId;
+    return this.folderListing && !home && can(folder, "readResource") ? folder : undefined;
+  }
   readonly grid = signal(true);
   readonly preview = signal<Resource | null>(null);
   readonly selectionIds = signal<string[]>([]);
@@ -326,12 +365,70 @@ export class Workspace {
     if (this.cutItems().some((r) => deleted.has(r["@id"])))
       this.cutItems.update((items) => items.filter((r) => !deleted.has(r["@id"])));
   }
+  private readonly confirmation = inject(Confirmation);
+  private readonly descriptionEditor = viewChild(DescriptionEditor);
+  /** Whether the Info panel holds a description that is typed and not saved. */
+  private get unsaved() {
+    return !!this.descriptionEditor()?.dirty;
+  }
+  /** Ask before a description typed and not saved is lost with the item it describes. */
+  private async mayLeaveDescription(): Promise<boolean> {
+    const editor = this.descriptionEditor();
+    if (!editor) return true;
+    if (!(await editor.changing.inTime()))
+      return this.confirmation.confirm(this.i18n.t("Description.LeaveWhileSaving"));
+    if (!editor.dirty) return true;
+    if (!(await this.confirmation.confirm(this.i18n.t("ResourceDialog.DiscardChanges")))) return false;
+    editor.discard();
+    return true;
+  }
+  /** Do what takes the selected item out of the Info panel, asking first when that would lose a typed description. */
+  private leaving(leave: () => void) {
+    if (!this.unsaved) return leave();
+    void this.mayLeaveDescription().then((may) => {
+      if (may && this.state.active) leave();
+    });
+  }
+  /**
+   * Whether the address may change, for the parameters it has and those it would have, or null for another
+   * page. Showing the same listing another way keeps the item in the Info panel, and so asks nothing.
+   */
+  mayLeave(from: Params, to: Params | null): boolean | Promise<boolean> {
+    if (!this.unsaved) return true;
+    const listing = (params: Params) =>
+      JSON.stringify(Object.entries(params).filter(([key]) => !PASSING_PARAMS.includes(key)).sort());
+    return (to && listing(from) === listing(to)) || this.mayLeaveDescription();
+  }
   openSelectionDeletion(event: Event) {
     this.reviewDeletion(this.selection(), event.currentTarget as HTMLElement);
   }
   private reviewDeletion(resources: Resource[], trigger: HTMLElement | null) {
     trigger?.focus();
-    this.deletionSelection.set([...resources]);
+    this.leaving(() => this.deletionSelection.set([...resources]));
+  }
+  /** Move the selection. One item takes the dialog its own menu opens, and several take one that asks only where to. */
+  openSelectionMove(event: Event) {
+    const selection = this.selection();
+    if (!this.canMoveSelection()) return;
+    (event.currentTarget as HTMLElement).focus();
+    this.openMove(selection);
+  }
+  private openMove(resources: Resource[]) {
+    this.leaving(() =>
+      this.dialog.set(
+        resources.length === 1
+          ? { action: "move", resource: resources[0]!, folder: this.folder }
+          : { action: "move", resources: [...resources], folder: this.folder },
+      ),
+    );
+  }
+  moveChosen(target: Resource) {
+    const resources = this.dialog()?.resources;
+    this.dialog.set(null);
+    if (resources) void this.moveItems(resources, target["@id"]);
+  }
+  refresh() {
+    this.leaving(() => void this.load(true));
   }
   readonly deletionSelection = signal<Resource[] | null>(null);
   readonly deleteDrop = signal(false);
@@ -422,32 +519,79 @@ export class Workspace {
     (!!this.selected() || this.viewportWidth() <= 760 || this.viewportWidth() > 1100));
 
   toggleInformation(): void {
-    const opening = !this.right();
+    if (this.right()) this.leaving(() => this.setInformation(false));
+    else this.setInformation(true);
+  }
+  private setInformation(opening: boolean): void {
     const selectedId = this.selected()?.["@id"] ?? this.selectionIds()[0];
     this.informationPreference.set(opening);
     if (this.viewportWidth() > 760) return;
     afterNextRender(() => {
       if (this.viewportWidth() > 760 || this.right() !== opening) return;
+      if (opening) return this.focusInformation();
       const host = this.host.nativeElement;
-      const target = opening
-        ? host.querySelector<HTMLElement>("#workspace-information")
-        : (selectedId
+      const target = (selectedId
             ? host.querySelector<HTMLElement>(`[data-resource-id="${CSS.escape(selectedId)}"]`)
             : null) ?? host.querySelector<HTMLElement>("main");
       target?.focus({ preventScroll: true });
       target?.scrollIntoView({ block: "start" });
     }, { injector: this.injector });
   }
+  private focusInformation() {
+    const panel = this.host.nativeElement.querySelector<HTMLElement>("#workspace-information");
+    panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: "start" });
+  }
+  private pendingDetails?: ReturnType<typeof setTimeout>;
+  /**
+   * In a narrow window the Info panel lies below the listing, out of sight. A tap on an item, or Enter,
+   * then brings its details into view. The second tap of a double tap opens the item instead. Whatever
+   * the person does in the meantime comes first: the page must not move under a press, a wheel or a key.
+   */
+  showDetails(id: string) {
+    clearTimeout(this.pendingDetails);
+    if (this.viewportWidth() > 760 || !this.right()) return;
+    this.pendingDetails = setTimeout(() => {
+      if (this.selected()?.["@id"] === id && this.right() && !this.menu() && !document.querySelector("dialog[open]"))
+        this.focusInformation();
+    }, doubleTap);
+  }
+  /**
+   * A press, a wheel or a key stops the page from moving to the details. The page listens for as long as
+   * it is open, and not only after a tap. Safari can scroll the page without telling it about the wheel
+   * when the page began to listen only a moment before.
+   */
+  private stopOnInput() {
+    const listening = new AbortController();
+    for (const type of ["pointerdown", "wheel", "keydown"])
+      window.addEventListener(type, () => clearTimeout(this.pendingDetails), {
+        signal: listening.signal,
+        capture: true,
+        passive: true,
+      });
+    this.destroy.onDestroy(() => {
+      listening.abort();
+      clearTimeout(this.pendingDetails);
+    });
+  }
   /**
    * The dialog open over the listing. `folder` is the folder shown when it opened, which a new folder
-   * is created in, whatever the listing shows by the time it is saved.
+   * is created in, whatever the listing shows by the time it is saved. `from` says which button opened
+   * Permissions, the open folder's or the Information panel's, when no menu did.
    */
   readonly dialog = signal<{
     action: string;
     resource?: Resource;
+    /** The items of a Move of several. */
+    resources?: Resource[];
     folder: string;
+    /** The report of the folder a new folder is created in. */
+    into?: Resource;
+    from?: "folder" | "panel";
   } | null>(null);
   readonly menu = signal<string | null>(null);
+  /** The item whose "Shared with" pop-up is open, and the mark that opened it. */
+  readonly shared = signal<{ resource: Resource; mark: HTMLElement } | null>(null);
   private readonly _tab = signal<InfoTab>("info");
   get tab(): InfoTab {
     return this._tab();
@@ -503,6 +647,10 @@ export class Workspace {
   // and the Info panel tab it was left on.
   private reselect: string | null = null;
   private reselectTab: InfoTab = "info";
+  /** Items to select together once the listing holds them, as a paste leaves them. */
+  private reselectAll: string[] = [];
+  /** Whether the item to select may be on another page of the folder, which is then the one to show. */
+  private seeking = false;
   readonly state = new OperationCoordinator<"listing" | "folder" | "detail" | "instances" | "menu" | "enrichment" | "move">();
   private listingGeneration = 0;
   private documentActive = true;
@@ -520,6 +668,7 @@ export class Workspace {
       .subscribe((event) => {
         if (event instanceof NavigationStart) this.rememberSelection(event);
       });
+    this.stopOnInput();
     void this.start();
     this.destroy.onDestroy(() => {
       clearInterval(clock);
@@ -562,7 +711,7 @@ export class Workspace {
           // The view changes how the listing is shown, not what it holds, so it is not part of its key.
           this.grid.set(map.get(VIEW_PARAM) !== "list");
           map.keys
-            .filter((key) => ![SELECTED_PARAM, TAB_PARAM, VIEW_PARAM].includes(key))
+            .filter((key) => !PASSING_PARAMS.includes(key))
             .forEach((key) => nextParams.set(key, map.get(key)!));
           this.params = nextParams;
           this.routeVersion.update((v) => v + 1);
@@ -570,6 +719,7 @@ export class Workspace {
           if (selected) {
             this.reselect = resourceIri(selected, this.api.profile.homeFolderId);
             this.reselectTab = infoTab(map.get(TAB_PARAM));
+            this.seeking = true;
           }
           const listingKey = nextParams.toString();
           if (listingKey === this.listingKey && !selected) return;
@@ -577,11 +727,11 @@ export class Workspace {
           this.listingKey = listingKey;
           this.search = map.get("search") || "";
           this.folder = resourceIri(map.get("folderId") || this.api.profile.homeFolderId, this.api.profile.homeFolderId);
-          this.sort = listingSort(map.get("sort"));
+          this.sort = addressSort(nextParams);
           const offset = Number(map.get("offset") || 0);
           this.offset.set(
             Number.isSafeInteger(offset) && offset >= 0
-              ? Math.floor(offset / 50) * 50
+              ? Math.floor(offset / pageSize) * pageSize
               : 0,
           );
           void this.load(false, announce);
@@ -600,7 +750,72 @@ export class Workspace {
     if (this.errorOrigin instanceof HTMLElement && this.errorOrigin.isConnected) this.errorOrigin.focus();
     this.errorOrigin = null;
   }
-  async load(refresh = false, announce = false) {
+  /** The listing on screen or on its way, together with the report of its folder. */
+  private arrival: Promise<unknown> = Promise.resolve();
+  private folderReport: Promise<void> = Promise.resolve();
+  load(refresh = false, announce = false): Promise<void> {
+    const loading = this.loadListing(refresh, announce);
+    this.arrival = loading.then(() => this.folderReport);
+    return loading;
+  }
+  /** Read the page of the listing the address names. */
+  private async readPage(signal: AbortSignal, offset = this.offset(), limit = pageSize): Promise<Listing> {
+    const { data } = await this.api.request<Listing>(
+      listingPath(this.params, this.api.profile.homeFolderId, this.sort, offset, limit),
+      "GET",
+      undefined,
+      undefined,
+      signal,
+    );
+    if (!validListing(data)) throw new Error(this.i18n.t("Errors.InvalidListing"));
+    return data;
+  }
+  /**
+   * Where the page to show instead begins, or null to show the one that was read. A page past the end, as a
+   * deletion can leave, gives way to the last one with items. An item an action has just made, moved or
+   * renamed takes the listing to the page that shows it.
+   */
+  private async betterPage(data: Listing, signal: AbortSignal): Promise<number | null> {
+    const offset = this.offset();
+    if (!data.resources.length && offset > 0)
+      return Math.min(offset - pageSize, Math.floor(Math.max(0, data.totalCount - 1) / pageSize) * pageSize);
+    const id = this.reselect;
+    if (
+      !this.seeking ||
+      id === null ||
+      !this.folderListing ||
+      data.totalCount <= data.resources.length ||
+      data.resources.some((r) => r["@id"] === id)
+    )
+      return null;
+    try {
+      for (let start = 0, request = 0; start < data.totalCount && request < seekRequests; start += seekSize, request++) {
+        const { resources } = await this.readPage(signal, start, seekSize);
+        const index = resources.findIndex((r) => r["@id"] === id);
+        if (index >= 0) return Math.floor((start + index) / pageSize) * pageSize;
+        if (resources.length < seekSize) break;
+      }
+    } catch {
+      // The page that was read is shown, and the notice still says where the item is.
+    }
+    return null;
+  }
+  /** Show another page of the same listing in place of this one, without a history entry or another load. */
+  private async turnTo(offset: number) {
+    const params = new URLSearchParams(this.params);
+    if (offset) params.set("offset", String(offset));
+    else params.delete("offset");
+    this.offset.set(offset);
+    this.params = params;
+    this.listingKey = params.toString();
+    await this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { offset: offset || null, [SELECTED_PARAM]: null, [TAB_PARAM]: null },
+      queryParamsHandling: "merge",
+      replaceUrl: true,
+    });
+  }
+  private async loadListing(refresh: boolean, announce: boolean) {
     if (!this.state.active) return;
     if (!refresh) this.pendingMoveSelection = [];
     this.listingGeneration++;
@@ -615,7 +830,8 @@ export class Workspace {
     this.refreshing.set(refresh);
     this.announcement.set("");
     this.error.set("");
-    this.selected.set(undefined);
+    // An item about to be selected again stays in the panel, with any description typed there.
+    if (this.reselect === null || this.selected()?.["@id"] !== this.reselect) this.selected.set(undefined);
     this.selectionIds.set([]);
     this.currentFolder.set(undefined);
     this.instances.set([]);
@@ -630,32 +846,29 @@ export class Workspace {
     }
     this.titles.name(this.pageName());
     this.menu.set(null);
+    this.shared.set(null);
     try {
-      const { data } = await this.api.request<Listing>(
-        listingPath(
-          this.params,
-          this.api.profile.homeFolderId,
-          this.sort,
-          this.offset(),
-        ),
-        "GET",
-        undefined,
-        undefined,
-        operation.signal,
-      );
+      let data = await this.readPage(operation.signal);
       if (!operation.current()) return;
-      if (!validListing(data)) throw new Error(this.i18n.t("Errors.InvalidListing"));
+      const page = await this.betterPage(data, operation.signal);
+      if (!operation.current()) return;
+      if (page !== null) {
+        await this.turnTo(page);
+        if (!operation.current()) return;
+        data = await this.readPage(operation.signal);
+        if (!operation.current()) return;
+      }
       this.now.set(Date.now());
       this.rows.set(data.resources);
       this.total.set(data.totalCount);
       this.shownOffset.set(this.offset());
       this.listingFailed.set(false);
       if (announce)
-        this.announcement.set(data.resources.length ? this.displaying() : this.i18n.t("Dashboard.NoItems"));
+        this.announcement.set(data.resources.length ? this.displaying() : this.i18n.t(this.emptyText));
       this.path.set(data.pathInfo || []);
       this.pathFolder = folder;
       this.titles.name(this.pageName());
-      void this.loadFolder();
+      this.folderReport = this.loadFolder();
       // Listings omit lifecycle actions. Enrich template links without blocking the table.
       void this.loadTemplateActions(data.resources);
       this.restoreSelection();
@@ -667,7 +880,9 @@ export class Workspace {
     } catch (e) {
       operation.fail(e);
       if (operation.current()) {
-        if (!refresh) {
+        this.selected.set(undefined);
+        // A refresh that fails leaves the items as they were, unless they are no longer the person's to see.
+        if (!refresh || outOfReach(e)) {
           this.rows.set([]);
           this.total.set(0);
           this.listingFailed.set(true);
@@ -675,7 +890,9 @@ export class Workspace {
         else if (this.pendingMoveSelection.length) {
           this.reselectFailedMoves(this.pendingMoveSelection);
         }
-        this.fail(e);
+        this.error.set(
+          readRefusal(e, this.i18n, refresh ? "Errors.FolderAccessLost" : "Errors.FolderAccessDenied"),
+        );
       }
     } finally {
       if (operation.current()) {
@@ -706,14 +923,41 @@ export class Workspace {
    * now in the place of the first, to the last row when none follows, and to Refresh when no row is
    * left.
    */
-  private refocusInPlaceOf(resources: Resource[]) {
+  private refocusInPlaceOf(resources: Pick<Resource, "@id">[]) {
     const ids = resources.map((r) => r["@id"]);
     const index = this.rows().findIndex((r) => ids.includes(r["@id"]));
     if (index < 0) return;
     this.refocus = () => {
       const rows = this.host.nativeElement.querySelectorAll<HTMLElement>(".explorer-item");
-      return rows[Math.min(index, rows.length - 1)] ?? this.host.nativeElement.querySelector<HTMLElement>(".table-toolbar > button");
+      return rows[Math.min(index, rows.length - 1)] ?? this.refreshButton();
     };
+  }
+  private rowElement(id: string) {
+    return this.host.nativeElement.querySelector<HTMLElement>(`[data-resource-id="${CSS.escape(id)}"]`);
+  }
+  /**
+   * Keep an item selected across the next load, on the tab it is on, and scroll to it. Focus lost with its
+   * row goes back to that row, wherever the listing now shows it, and otherwise to the row in its place.
+   */
+  private keep(id: string) {
+    const selected = this.selected()?.["@id"] === id;
+    this.reselect = id;
+    this.reselectTab = selected ? this.tab : "info";
+    this.refocusInPlaceOf([{ "@id": id }]);
+    const inPlace = this.refocus;
+    this.refocus = () => this.rowElement(id) ?? inPlace?.();
+  }
+  private refreshButton() {
+    return this.host.nativeElement.querySelector<HTMLElement>(".refresh-listing");
+  }
+  /**
+   * The translation key of a search's heading, which sets the query in quotation marks. A query that
+   * begins or ends with one is shown as typed, since marks around it would stand doubled.
+   */
+  get searchHeading(): string {
+    return /^["“”„]|["“”„]$/.test(this.params.get("search") ?? "")
+      ? "Dashboard.QuotedSearchResults"
+      : "Dashboard.SearchResults";
   }
   /**
    * The name the page title gives this listing, which is what the breadcrumb shows: the search,
@@ -724,7 +968,7 @@ export class Workspace {
   private pageName(): string | null {
     const t = this.i18n.t.bind(this.i18n);
     if (this.params.has("search"))
-      return t("Dashboard.SearchResults", { query: this.params.get("search") });
+      return t(this.searchHeading, { query: this.params.get("search") });
     if (this.params.has("sharing"))
       return t(this.params.get("sharing") === "shared-with-me" ? "Dashboard.SharedWithMe" : "Dashboard.SharedWithEveryone");
     if (this.params.has("viewMode")) return t("Dashboard.CommunityFolders");
@@ -743,7 +987,17 @@ export class Workspace {
    * select it again.
    */
   private restoreSelection() {
-    const id = this.reselect;
+    const id = this.reselect,
+      together = this.reselectAll;
+    this.reselectAll = [];
+    this.seeking = false;
+    if (together.length) {
+      const shown = together.filter((item) => this.rows().some((row) => row["@id"] === item));
+      const row = shown.length === 1 ? this.rows().find((r) => r["@id"] === shown[0]) : undefined;
+      if (row) void this.select(row);
+      else this.selectionIds.set(shown);
+      if (shown[0]) this.reveal(shown[0]);
+    }
     if (id === null) return;
     const tab = this.reselectTab;
     this.reselect = null;
@@ -751,20 +1005,17 @@ export class Workspace {
     const r = this.rows().find((row) => row["@id"] === id);
     if (r) {
       void this.select(r, tab);
-      afterNextRender(
-        () =>
-          this.host.nativeElement
-            .querySelector(`[data-resource-id="${CSS.escape(id)}"]`)
-            ?.scrollIntoView({ block: "nearest" }),
-        { injector: this.injector },
-      );
-    }
+      this.reveal(id);
+    } else this.selected.set(undefined);
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { [SELECTED_PARAM]: null, [TAB_PARAM]: null },
       queryParamsHandling: "merge",
       replaceUrl: true,
     });
+  }
+  private reveal(id: string) {
+    afterNextRender(() => this.rowElement(id)?.scrollIntoView({ block: "nearest" }), { injector: this.injector });
   }
   private returnBase?: {
     key: string;
@@ -860,6 +1111,7 @@ export class Workspace {
     if (event.navigationTrigger !== "imperative" || this.router.currentNavigation()?.extras.replaceUrl) return;
     const here = this.returnHere();
     if (here !== location.href) history.replaceState(history.state, "", here);
+    leaveListing(here);
   }
   private async loadFolder() {
     const operation = this.state.begin("folder");
@@ -880,12 +1132,19 @@ export class Workspace {
       if (operation.current()) this.fail(e);
     }
   }
-  @HostListener("window:beforeunload") cancelDepartingTemplateActions() {
+  @HostListener("window:beforeunload", ["$event"]) beforeUnload(event: BeforeUnloadEvent) {
+    // The browser asks whether to leave, and the page may stay.
+    if (this.unsaved) {
+      event.preventDefault();
+      event.returnValue = "";
+      return;
+    }
     // WebKit can tear down fetches before pagehide. Retire the background batch
     // while its network context is still alive, without changing navigation.
     this.stopTemplateActions();
   }
   @HostListener("window:pagehide") suspendTemplateActions() {
+    leaveListing(this.returnHere());
     this.documentActive = false;
     this.stopTemplateActions();
   }
@@ -1064,10 +1323,17 @@ export class Workspace {
       operation.finish();
     } catch (e) {
       operation.fail(e);
-      if (operation.current() && owner.latest() && !(keepError && this.error())) this.fail(e);
+      if (operation.current() && owner.latest() && !(keepError && this.error()))
+        this.error.set(readRefusal(e, this.i18n, "Errors.ItemAccessLost"));
     }
   }
   setSelection(ids: string[]) {
+    if (this.moving()) return;
+    const stays = ids.length === 1 && ids[0] === this.selected()?.["@id"];
+    if (stays) this.applySelection(ids);
+    else this.leaving(() => this.applySelection(ids));
+  }
+  private applySelection(ids: string[]) {
     if (this.moving()) return;
     this.selectionIds.set(ids);
     if (ids.length === 1) {
@@ -1091,7 +1357,9 @@ export class Workspace {
   }
   openItem(id: string) {
     const r = this.rows().find((r) => r["@id"] === id);
-    if (r) void this.act("open", r);
+    if (!r) return;
+    clearTimeout(this.pendingDetails);
+    void this.act("open", r);
   }
   startDrag(r: Resource, event?: CdkDragStart) {
     // CDK keeps the dragged row in the document, transparent and off screen, and moves it out of its
@@ -1102,10 +1370,14 @@ export class Workspace {
     this.dropTarget.set("");
     this.tooltips.suspend();
     this.menu.set(null);
-    if (!this.selectionIds().includes(r["@id"])) this.setSelection([r["@id"]]);
+    this.shared.set(null);
+    // Dragging an item selects it. A drag cannot stop for a question, so an item dragged while another's
+    // description is unsaved leaves the selection as it is.
+    const selected = this.selectionIds().includes(r["@id"]);
+    if (!selected && !this.unsaved) this.setSelection([r["@id"]]);
     clearTimeout(this.movedTimer);
     this.movedTarget.set("");
-    this.dragging.set([...this.selection()]);
+    this.dragging.set(selected || !this.unsaved ? [...this.selection()] : [r]);
   }
   dragMove(event: CdkDragMove) {
     // CDK reports the pointer in viewport coordinates, which elementFromPoint takes as they are.
@@ -1134,8 +1406,9 @@ export class Workspace {
   cutSelection() {
     if (this.canMoveSelection()) this.cutItems.set([...this.selection()]);
   }
-  async moveItems(resources: Resource[], target: string) {
+  async moveItems(resources: Resource[], target: string, pasted = false) {
     if (!this.state.active || this.moving() || !resources.length) return;
+    if (this.unsaved && (!(await this.mayLeaveDescription()) || !this.state.active || this.moving())) return;
     const operation = this.state.begin("move");
     let generation = this.listingGeneration;
     const current = () => operation.current() && generation === this.listingGeneration;
@@ -1149,6 +1422,10 @@ export class Workspace {
       );
       if (!current()) return;
       this.pendingMoveSelection = result.failed.map(f => f.resource["@id"]);
+      if (pasted && !result.failed.length) {
+        this.reselectAll = result.moved;
+        this.refocus = () => (result.moved[0] ? this.rowElement(result.moved[0]) : null);
+      }
       const reload = this.load(true);
       generation = this.listingGeneration;
       await reload;
@@ -1162,10 +1439,13 @@ export class Workspace {
       }
       // The refresh has selected again the items whose move failed. A move that moved nothing
       // reports only its failures.
-      if (result.moved.length)
+      const [only] = result.moved.length === 1 ? resources.filter((r) => r["@id"] === result.moved[0]) : [];
+      if (only) this.notify(this.placed("Explorer.MovedTo", this.title(only), result.target));
+      else if (result.moved.length)
         this.notify(
-          this.i18n.counted("Explorer.Moved", result.moved.length, {
+          this.i18n.counted("Explorer.MovedItemsTo", result.moved.length, {
             count: result.moved.length,
+            folder: this.folderName(result.target),
           }),
         );
       // The list names each artifact whose move failed and the message it failed with, which a
@@ -1199,33 +1479,47 @@ export class Workspace {
   get folderListing() {
     return !this.params.has("search") && !this.params.has("sharing") && !this.params.has("viewMode");
   }
-  explorerKeys(event: KeyboardEvent) {
+  /**
+   * Cut, paste and cancel a cut. Opening a folder removes the link that opened it, and focus with it, so
+   * the keys are taken from the whole page. Cut and Escape act on the listing alone. Fields, menus and
+   * dialogs keep the keys for themselves.
+   */
+  @HostListener("document:keydown", ["$event"]) explorerKeys(event: KeyboardEvent) {
     const target = event.target as Element;
-    if (target.closest("input,textarea,select")) return;
+    if (
+      !this.ready() ||
+      target.closest(`input,textarea,select,dialog,.sort-menu,${rowPopups}`) ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    const listing = target === document.body || !!target.closest("main");
     // Escape cancels a cut, unless it closes a menu, a dialog or a help first.
     if (event.key === "Escape") {
       if (
+        listing &&
         this.cutItems().length &&
-        !target.closest("details,dialog") &&
-        !document.querySelector('[role="tooltip"], .resource-menu')
+        !target.closest("details") &&
+        !document.querySelector(`[role="tooltip"],${rowPopups}`)
       )
         this.cutItems.set([]);
       return;
     }
     if (!(event.metaKey || event.ctrlKey)) return;
-    if (event.key.toLowerCase() === "x") {
+    if (event.key.toLowerCase() === "x" && listing) {
       event.preventDefault();
       this.cutSelection();
     }
-    if (
-      event.key.toLowerCase() === "v" &&
-      this.folderListing &&
-      this.cutItems().length &&
-      can(this.currentFolder(), "moveIntoFolder")
-    ) {
+    if (event.key.toLowerCase() === "v" && this.folderListing && this.cutItems().length) {
       event.preventDefault();
-      void this.moveItems(this.cutItems(), this.folder);
+      void this.paste();
     }
+  }
+  /** Move the cut items to the open folder, once its listing and what the person may do there have arrived. */
+  private async paste() {
+    const folder = this.folder;
+    await this.arrival;
+    if (!this.state.active || !this.folderListing || this.folder !== folder) return;
+    if (can(this.currentFolder(), "moveIntoFolder")) await this.moveItems(this.cutItems(), folder, true);
   }
   private async loadInstances(r: Resource) {
     const operation = this.state.begin("instances");
@@ -1336,6 +1630,8 @@ export class Workspace {
           (Array.isArray(rules["classes"]) ? rules["classes"].length : 0) +
           (Array.isArray(rules["valueSets"]) ? rules["valueSets"].length : 0);
       if (count > 0) parts.push(this.i18n.counted("Dashboard.ControlledTermSources", count));
+      const excludeCount = Array.isArray(rules["exclude"]) ? rules["exclude"].length : 0;
+      if (excludeCount > 0) parts.push(this.i18n.counted("Dashboard.ControlledTermExclusions", excludeCount));
     } else if (rawDatatype === "xsd:string") {
       if (rules["minLength"] != null || rules["maxLength"] != null) {
         parts.push(`${rules["minLength"] ?? 0}–${rules["maxLength"] ?? "∞"}`);
@@ -1344,21 +1640,56 @@ export class Workspace {
         parts.push(this.i18n.t("Dashboard.RulePattern"));
       }
     } else if (rawDatatype === "xsd:date" || rawDatatype === "xsd:time" || rawDatatype === "xsd:dateTime") {
+      const subKey = `Dashboard.TemporalSubtype.${rawDatatype.slice(4)}`;
+      const subtype = this.i18n.t(subKey);
+      if (subtype !== subKey) parts.push(subtype);
       const gran =
         typeof rules["granularity"] === "string"
           ? rules["granularity"]
           : typeof rules["temporalGranularity"] === "string"
             ? rules["temporalGranularity"]
             : "";
-      if (gran) parts.push(gran);
+      if (gran) {
+        const granKey = `Dashboard.Granularity.${gran}`;
+        const translated = this.i18n.t(granKey);
+        parts.push(translated !== granKey ? translated : gran);
+      }
       if (rules["timezoneEnabled"] === true) parts.push(this.i18n.t("Dashboard.RuleTimezone"));
     } else if (rawDatatype === "xsd:duration") {
+      const formatGran = (value: unknown) => {
+        if (typeof value !== "string" || !value) return "";
+        const granKey = `Dashboard.Granularity.${value}`;
+        const translated = this.i18n.t(granKey);
+        return translated !== granKey ? translated : value;
+      };
+      const coarsest = formatGran(rules["coarsestGranularity"]);
+      const finest = formatGran(rules["finestGranularity"]);
+      if (coarsest && finest) {
+        parts.push(coarsest === finest ? coarsest : `${coarsest}–${finest}`);
+      } else if (coarsest || finest) {
+        parts.push(coarsest || finest);
+      }
       if (rules["minValue"] != null || rules["maxValue"] != null) {
         parts.push(`${rules["minValue"] ?? "…"}–${rules["maxValue"] ?? "…"}`);
       }
     } else if (rawDatatype !== "xsd:boolean") {
+      const numericType = rawDatatype.startsWith("xsd:") ? rawDatatype.slice(4) : rawDatatype;
+      if (numericType) {
+        const numKey = `Dashboard.NumericSubtype.${numericType}`;
+        const translated = this.i18n.t(numKey);
+        parts.push(translated !== numKey ? translated : numericType);
+      }
       if (rules["minValue"] != null || rules["maxValue"] != null) {
         parts.push(`${rules["minValue"] ?? "−∞"}–${rules["maxValue"] ?? "∞"}`);
+      }
+      const decimals =
+        typeof rules["decimalPlaces"] === "number"
+          ? rules["decimalPlaces"]
+          : typeof rules["decimalPlace"] === "number"
+            ? rules["decimalPlace"]
+            : null;
+      if (decimals != null) {
+        parts.push(this.i18n.counted("Dashboard.RuleDecimalPlaces", decimals));
       }
       const unit =
         typeof rules["unit"] === "string" && rules["unit"]
@@ -1374,8 +1705,12 @@ export class Workspace {
   location(r: Resource): Resource[] {
     return r.pathInfo?.filter((p) => p["@id"] !== r["@id"]) ?? [];
   }
-  parentId(r: Resource): string | undefined {
-    return this.location(r).at(-1)?.["@id"];
+  parent(r: Resource): Resource | undefined {
+    return this.location(r).at(-1);
+  }
+  /** Whether the person can open a folder of a path. The server names the others too, such as All and Users. */
+  opens(folder: Resource) {
+    return folder.activeUserCanRead !== false;
   }
   copyId(value: string) {
     return this.copy(value, "Common.IdCopied");
@@ -1383,12 +1718,17 @@ export class Workspace {
   copyLink(value: string) {
     return this.copy(value, "Common.LinkCopied");
   }
+  /** Copy the path of the folder that holds an item, as the Info panel shows it. */
+  copyLocation(r: Resource) {
+    const names = this.location(r).map((p) => (this.title(p) === "/" ? this.i18n.t("Common.All") : this.title(p)));
+    return this.copy(names.join("/"), "Common.LocationCopied");
+  }
   private async copy(value: string, notice: string) {
     try {
       await navigator.clipboard.writeText(value);
       this.notify(this.i18n.t(notice));
-    } catch (e) {
-      this.fail(e);
+    } catch {
+      this.fail(new Error(this.i18n.t("Account.Profile.CopyFailed")));
     }
   }
   async toggleMenu(r: Resource, event: MouseEvent) {
@@ -1445,15 +1785,25 @@ export class Workspace {
       if (operation.current() && owner.latest() && this.menu() === r["@id"]) this.fail(e);
     }
   }
+  /** Open the pop-up that says who an item is shared with, or close it from the mark that opened it. */
+  toggleShared(resource: Resource, event: MouseEvent) {
+    const mark = event.currentTarget as HTMLElement;
+    this.shared.update((open) => (open?.mark === mark ? null : { resource, mark }));
+  }
+  /** Open an item's permissions from its pop-up. The dialog gives focus back to the item's mark. */
+  sharedPermissions({ resource, mark }: { resource: Resource; mark: HTMLElement }) {
+    this.shared.set(null);
+    this.menuTrigger = mark;
+    void this.act("permissions", resource);
+  }
   private navQueryCache?: {
     key: string;
     base: Record<string, string | null>;
     entries: Map<string, Record<string, string | null>>;
   };
   navigationQuery(destination: Record<string, string> = {}) {
-    // The listing preferences go wherever a link inside the Workspace goes, and so does the category
-    // filter, which the profile does not keep: a category can be deleted, and the next visit would
-    // then open on nothing. Location, search and paging do not.
+    // The listing preferences go wherever a link inside the Workspace goes. Location, search and
+    // paging do not.
     const baseKey = `${this.paramsKey}\0${this.grid() ? "g" : "l"}`;
     if (this.navQueryCache?.key !== baseKey) {
       this.navQueryCache = {
@@ -1499,16 +1849,56 @@ export class Workspace {
       replaceUrl: true,
     });
   }
+  /** Search, or with nothing to look for return to the shared items or the folder the search was made from. */
   submitSearch(query = this.search) {
     const search = query.trim();
     this.search = search;
+    if (!search && this.folderListing) return;
     const sharing = this.params.get("sharing");
+    const viewMode = this.params.get("viewMode");
+    const folder = this.folderListing ? this.folder : this.params.get(FROM_PARAM);
     void this.router.navigate(["/dashboard"], {
       queryParams: this.navigationQuery({
         ...(sharing ? { sharing } : {}),
-        ...(search ? { search } : sharing ? {} : { folderId: resourceSelector(this.folder) }),
+        ...(viewMode ? { viewMode } : {}),
+        ...(search ? { search } : {}),
+        ...(sharing || viewMode
+          ? {}
+          : search
+            ? folder && folder !== this.api.profile.homeFolderId
+              ? { [FROM_PARAM]: resourceSelector(folder) }
+              : {}
+            : { folderId: resourceSelector(folder ?? this.folder) }),
       }),
     });
+  }
+  /** The button that empties the search box also ends the search on show. */
+  clearSearch() {
+    if (this.params.has("search")) this.submitSearch("");
+  }
+  /**
+   * The query of the link that looks for the search on show among listed answers, or nothing when it
+   * cannot. Only value constraints and fields list answers, so a filter on type does not go along.
+   */
+  readonly answerQuery = computed(() => {
+    this.routeVersion();
+    const search = answerSearch(this.params.get("search"));
+    if (!search) return undefined;
+    const sharing = this.params.get("sharing");
+    const from = !sharing ? this.params.get(FROM_PARAM) : null;
+    const query = {
+      ...this.navigationQuery({
+        ...(sharing ? { sharing } : {}),
+        ...(from ? { [FROM_PARAM]: from } : {}),
+        search,
+      }),
+    };
+    delete query["resource_types"];
+    return query;
+  });
+  /** The answer search has no such link, so the one followed goes and hands its focus to Refresh. */
+  followAnswerLink() {
+    this.refocus = () => this.refreshButton();
   }
   private cachedFilters?: { key: string; value: ListingFilters };
   get filters(): ListingFilters {
@@ -1517,37 +1907,49 @@ export class Workspace {
       this.cachedFilters = { key, value: filtersFromParams(this.params) };
     return this.cachedFilters.value;
   }
+  /** Whether a filter can be what leaves the listing empty. */
+  get emptyText(): string {
+    const { types, modified } = this.filters;
+    return types.length || modified || this.version === "latest" ? "Dashboard.NoMatches" : "Dashboard.NoItems";
+  }
   changeFilters(filters: ListingFilters) {
-    this.remember(filterPreferences(filters));
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParamsHandling: "merge",
-      queryParams: filterQuery(filters),
+    this.leaving(() => {
+      this.remember(filterPreferences(filters));
+      void this.show(filterQuery(filters));
     });
   }
+  /** Change what the address says of the listing. */
+  private show(queryParams: Params) {
+    return this.router.navigate([], { relativeTo: this.route, queryParamsHandling: "merge", queryParams });
+  }
+  /** Sort by a column. Names begin at A and dates with the newest, and a second press turns the order round. */
   changeSort(field: string) {
-    this.setSort(this.sort === field ? "-" + field : field);
+    const first = field === "name" ? field : "-" + field;
+    this.setSort(this.sort !== first ? first : field === "name" ? "-" + field : field);
   }
   setFoldersFirst(first: boolean) {
-    this.remember({ foldersFirst: first });
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParamsHandling: "merge",
-      queryParams: { folders: first ? "first" : null, offset: null },
+    this.leaving(() => {
+      this.remember({ foldersFirst: first });
+      void this.show({ folders: first ? "first" : null, offset: null });
     });
   }
   get version() {
     return this.params.get("version") === "latest" ? "latest" : "all";
   }
+  /** The version chosen, from when the choice is taken until the address says it. */
+  private readonly choosing = signal<{ version: "latest" | "all" } | null>(null);
+  /** The version the controls show, which does not go back to the old one while the address changes. */
+  get shownVersion() {
+    return this.choosing()?.version ?? this.version;
+  }
   setVersion(version: string) {
-    this.remember({ version: version === "latest" ? "latest" : "all" });
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParamsHandling: "merge",
-      queryParams: {
-        version: version === "latest" ? "latest" : null,
-        offset: null,
-      },
+    const choice = { version: version === "latest" ? ("latest" as const) : ("all" as const) };
+    this.leaving(() => {
+      this.remember(choice);
+      this.choosing.set(choice);
+      void this.show({ version: choice.version === "latest" ? "latest" : null, offset: null }).finally(() =>
+        this.choosing.update((latest) => (latest === choice ? null : latest)),
+      );
     });
   }
   descriptionSaved(change: DescriptionChange) {
@@ -1579,26 +1981,25 @@ export class Workspace {
       }),
     );
   }
+  /** Whether the listing is a search, which can list its results by how well they match. */
+  get searching(): boolean {
+    return !!this.params.get("search")?.trim();
+  }
+  /** Sort the listing. The order chosen for a search is the search's own, and folders keep theirs. */
   setSort(sort: string) {
-    this.remember(sortPreferences(sort));
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParamsHandling: "merge",
-      queryParams: {
-        sort,
-        offset: null,
-      },
+    this.leaving(() => {
+      if (this.searching) return void this.show({ [SEARCH_SORT_PARAM]: sort === bestMatch ? null : sort, offset: null });
+      this.remember(sortPreferences(sort));
+      void this.show({ sort, offset: null });
     });
   }
   page(delta: number) {
-    // A page button still disabled once the page is drawn, as Next is on the last page, hands focus
-    // to the other one.
-    this.refocus = () =>
-      [...this.host.nativeElement.querySelectorAll<HTMLButtonElement>(".paging button")].find((button) => !button.disabled);
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParamsHandling: "merge",
-      queryParams: { offset: Math.max(0, this.offset() + delta * 50) },
+    this.leaving(() => {
+      // A page button still disabled once the page is drawn, as Next is on the last page, hands focus
+      // to the other one.
+      this.refocus = () =>
+        [...this.host.nativeElement.querySelectorAll<HTMLButtonElement>(".paging button")].find((button) => !button.disabled);
+      void this.show({ offset: Math.max(0, this.offset() + delta * pageSize) });
     });
   }
   /** Which rows the page shows, as "Displaying 1–50 of 120". */
@@ -1729,6 +2130,11 @@ export class Workspace {
     this.menuTrigger?.focus();
     this.menu.set(null);
     this.error.set("");
+    // Move takes the whole selection when the item is part of it.
+    if (id === "move" && this.selectionIds().length > 1 && this.selectedIdSet().has(r["@id"])) {
+      if (this.canMoveSelection()) this.openMove(this.selection());
+      return;
+    }
     if (!this.actions(r).find((a) => a.id === id)?.enabled) return;
     try {
       if (id === "open" || id === "populate") {
@@ -1744,7 +2150,10 @@ export class Workspace {
         window.open(this.openView(r), "_blank", "noopener,noreferrer");
         return;
       }
-      this.dialog.set({ action: id, resource: r, folder: this.folder });
+      const open = () => this.dialog.set({ action: id, resource: r, folder: this.folder });
+      // These leave the item in the Info panel, with whatever is typed there.
+      if (["download", "permissions"].includes(id)) open();
+      else this.leaving(open);
     } catch (e) {
       this.fail(e);
     }
@@ -1756,27 +2165,111 @@ export class Workspace {
     // so the dialog hands focus back there when it closes.
     menu?.querySelector<HTMLElement>("summary")?.focus();
     menu?.removeAttribute("open");
-    this.dialog.set({ action, folder: this.folder });
+    const folder = this.currentFolder();
+    this.leaving(() => this.dialog.set({ action, folder: this.folder, ...(folder ? { into: folder } : {}) }));
+  }
+  openPermissions(resource: Resource, from: "folder" | "panel") {
+    this.error.set("");
+    this.dialog.set({ action: "permissions", resource, folder: this.folder, from });
   }
   permissionsClosed(message?: string) {
     if (message) this.notify(message);
-    const resource = this.dialog()?.resource;
+    const { resource, from } = this.dialog() ?? {};
     if (resource) this.refocusInPlaceOf([resource]);
+    // The Info panel goes on showing its item, with whatever is typed there.
+    const shown = this.selected()?.["@id"];
+    if (shown) {
+      this.reselect = shown;
+      this.reselectTab = this.tab;
+    }
+    if (resource && from) {
+      const row = this.refocus;
+      this.refocus = () =>
+        this.host.nativeElement.querySelector<HTMLElement>(`.${from}-permissions`) ?? row?.() ?? this.refreshButton();
+    }
     this.dialog.set(null);
     void this.load();
   }
-  /**
-   * Close a dialog whose action succeeded and reload the listing. The action concerned `resources`
-   * when the selection bin deleted them, and the dialog's resource otherwise.
-   */
-  saved(resources?: Resource[]) {
-    const dialog = this.dialog(),
-      resource = dialog?.resource,
-      deleted = !!resources || dialog?.action === "delete";
-    if (dialog?.action === "delete" && resource) this.forgetCut([resource["@id"]]);
-    this.refocusInPlaceOf(resources ?? (resource ? [resource] : []));
+  /** What the page calls a folder: Home, All for the one that holds every other, or its name. */
+  folderName(folder: Resource): string {
+    if (folder["@id"] === this.api.profile.homeFolderId) return this.i18n.t("Common.Home");
+    const name = this.title(folder);
+    return name === "/" ? this.i18n.t("Common.All") : name;
+  }
+  /** A notice that names an item and the folder it is now in. */
+  private placed(key: string, name: string, folder: Resource): string {
+    return this.i18n.t(key, { name, folder: this.folderName(folder) });
+  }
+  /** Close a deletion dialog and restore focus if partial deletions removed its original trigger. */
+  closeDeletion(resources: Resource[]) {
     this.dialog.set(null);
-    this.notify(this.i18n.t(deleted ? "Common.Deleted" : "Common.Saved"));
+    this.deletionSelection.set(null);
+    afterNextRender(
+      () => {
+        if (!document.activeElement || document.activeElement === document.body) {
+          const surviving = resources.map((r) => this.rowElement(r["@id"])).find(Boolean);
+          const firstRow = this.host.nativeElement.querySelector<HTMLElement>(".explorer-item");
+          (surviving ?? firstRow ?? this.refreshButton())?.focus();
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+  /** Close the deletion dialog that deleted `resources`, and reload the listing they are gone from. */
+  deleted(resources: Resource[]) {
+    this.refocusInPlaceOf(resources);
+    this.dialog.set(null);
+    this.deletionSelection.set(null);
+    this.selectionIds.set([]);
+    this.notify(this.i18n.t("Common.Deleted"));
+    void this.load();
+  }
+  /**
+   * Close a dialog whose action succeeded, say what it did, and reload the listing. The item it made or
+   * changed is selected and scrolled to when the listing shows its folder. A copy, draft or move to
+   * another folder leaves the listing where it is, and the notice says where the item went.
+   */
+  saved(outcome?: ActionOutcome) {
+    const dialog = this.dialog(),
+      resource = dialog?.resource;
+    if (!dialog) return;
+    if (dialog.action === "delete" && resource) {
+      this.forgetCut([resource["@id"]]);
+      return this.deleted([resource]);
+    }
+    this.dialog.set(null);
+    // The dialog knows a new folder's own folder only by its identifier.
+    const folder = dialog.action === "new-folder" ? dialog.into : outcome?.folder;
+    const notice = (
+      { "new-folder": "Explorer.CreatedIn", copy: "Explorer.CreatedIn", draft: "Explorer.DraftedIn", move: "Explorer.MovedTo" } as Record<string, string>
+    )[dialog.action];
+    this.notify(
+      notice && folder && outcome?.name
+        ? this.placed(notice, outcome.name, folder)
+        : this.i18n.t(dialog.action === "publish" ? "Common.Published" : "Common.Saved"),
+    );
+    const here = !!folder && this.folderListing && folder["@id"] === this.folder;
+    if (dialog.action === "new-folder" && !here && outcome?.id) {
+      void this.router.navigate(["/dashboard"], {
+        queryParams: this.navigationQuery({
+          folderId: resourceSelector(dialog.folder),
+          [SELECTED_PARAM]: resourceSelector(outcome.id),
+        }),
+      });
+      return;
+    }
+    const stays = this.selected()?.["@id"];
+    if (notice && here && outcome?.id) {
+      this.keep(outcome.id);
+      this.seeking = true;
+    } else if (!notice && resource) {
+      this.keep(resource["@id"]);
+      this.seeking = true;
+    } else if (resource) {
+      // A move takes the item out of the folder, though not out of a search, and a copy leaves its source.
+      if (stays) this.keep(stays);
+      this.refocusInPlaceOf([resource]);
+    }
     void this.load();
   }
 }

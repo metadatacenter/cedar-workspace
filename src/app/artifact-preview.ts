@@ -28,7 +28,7 @@ import type {
   CedarEmbeddableValueConstraintDesignerElement,
   CevcdJsonObject,
 } from "cedar-embeddable-value-constraint-designer";
-import { Backend, refusedRead } from "./backend.service";
+import { Backend, HttpError, refusedRead } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
 import { CevcdLoader } from "./cevcd-loader";
 import { JsonSourcePolicy } from "./json-policy";
@@ -105,6 +105,20 @@ function copyCodedSourceMeta(
     target["links"] = entry["links"];
 }
 
+function isComposedCodedRules(rules: Record<string, unknown>): boolean {
+  const exclude = Array.isArray(rules["exclude"]) ? rules["exclude"] : [];
+  if (exclude.length > 0) return true;
+  const values = Array.isArray(rules["values"]) ? rules["values"] : [];
+  return values.some(
+    (entry) =>
+      entry &&
+      typeof entry === "object" &&
+      !Array.isArray(entry) &&
+      ((entry as Record<string, unknown>)["type"] === "intersection" ||
+        (entry as Record<string, unknown>)["type"] === "reference"),
+  );
+}
+
 /** Render a standalone Value Constraint as a transient TemplateField for `<cedar-embeddable-field>`. */
 export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
   const rules = artifact["_valueConstraints"];
@@ -146,10 +160,39 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
   };
 
   if (datatype === "iri") {
+    const values = Array.isArray(r["values"]) ? r["values"] : [];
+    const exclude = Array.isArray(r["exclude"]) ? r["exclude"] : [];
+    if (isComposedCodedRules(r)) {
+      const refId =
+        typeof artifact["@id"] === "string" && artifact["@id"]
+          ? artifact["@id"]
+          : "urn:cedar:workspace:value-constraint-preview:ref";
+      const refVersion =
+        typeof artifact["pav:version"] === "string" && artifact["pav:version"]
+          ? artifact["pav:version"]
+          : "0.0.1";
+      const vc: Record<string, unknown> = {
+        requiredValue: false,
+        ontologies: [],
+        valueSets: [],
+        classes: [],
+        branches: [],
+        values,
+      };
+      if (exclude.length > 0) vc["exclude"] = exclude;
+      if (r["includeInactive"] === true) vc["includeInactive"] = true;
+      return {
+        ...base,
+        "schema:schemaVersion": "1.7.0",
+        _ui: { inputType: "textfield" },
+        _valueConstraintRef: { id: refId, version: refVersion },
+        _valueConstraints: vc,
+        properties: PROPERTIES_IRI,
+      } as CeeJsonObject;
+    }
     const ontologies: Record<string, unknown>[] = [];
     const branches: Record<string, unknown>[] = [];
     const classes: Record<string, unknown>[] = [];
-    const values = Array.isArray(r["values"]) ? r["values"] : [];
     for (const raw of values) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
       const entry = raw as Record<string, unknown>;
@@ -175,6 +218,8 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
           name: entry["termBaseLabel"],
           maxDepth: typeof entry["termMaxDepth"] === "number" ? entry["termMaxDepth"] : 0,
         };
+        if (typeof entry["operator"] === "string" && entry["operator"])
+          out["operator"] = entry["operator"];
         copyCodedSourceMeta(entry, out);
         branches.push(out);
       } else if (entry["type"] === "class") {
@@ -190,17 +235,19 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
         classes.push(out);
       }
     }
+    const vc: Record<string, unknown> = {
+      requiredValue: false,
+      ontologies,
+      valueSets: [],
+      classes,
+      branches,
+    };
+    if (r["includeInactive"] === true) vc["includeInactive"] = true;
     return {
       ...base,
       "schema:schemaVersion": "1.6.0",
       _ui: { inputType: "textfield" },
-      _valueConstraints: {
-        requiredValue: false,
-        ontologies,
-        valueSets: [],
-        classes,
-        branches,
-      },
+      _valueConstraints: vc,
       properties: PROPERTIES_IRI,
     } as CeeJsonObject;
   }
@@ -339,7 +386,7 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
           </button>
         </div>
       }
-      <header class="dialog-heading" [inert]="loading()">
+      <header class="dialog-heading" role="none" [inert]="loading()">
         <p class="preview-facts">
           <span
             class="preview-kind"
@@ -379,12 +426,14 @@ export function previewValueConstraint(artifact: CeeJsonObject): CeeJsonObject {
             }
           </span>
         </p>
-        <h2>{{ name }}</h2>
-        @if (!loading() && !error()) {
-          <button class="try-out" type="button" (click)="toggleTryOut()">
-            {{ (trying() ? "Preview.Back" : "Preview.TryOut") | translate }}
-          </button>
-        }
+        <div class="preview-title">
+          <h2>{{ name }}</h2>
+          @if (!loading() && (!error() || (trying() && hasSource))) {
+            <button class="try-out" type="button" (click)="toggleTryOut()">
+              {{ (trying() ? "Preview.Back" : "Preview.TryOut") | translate }}
+            </button>
+          }
+        </div>
         <button
           class="dialog-close"
           type="button"
@@ -434,10 +483,14 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     template: CeeJsonObject;
     config: CeeConfig;
   };
+  private resolvedArtifact?: CeeJsonObject;
   private alive = true;
-  readonly state = new OperationCoordinator<"load" | "viewer">();
+  readonly state = new OperationCoordinator<"load" | "prepare" | "viewer">();
   private timer?: ReturnType<typeof setTimeout>;
   private originalFocus = document.activeElement as HTMLElement | null;
+  get hasSource() {
+    return !!this.source;
+  }
   get name() {
     return title(this.resource, this.i18n.t("Common.Untitled"));
   }
@@ -539,18 +592,96 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
       this.fail();
     }
   }
-  async toggleTryOut() {
-    if (!this.alive || !this.source || this.loading() || this.error()) return;
-    this.trying.update((value) => !value);
-    this.loading.set(true);
-    this.timer = setTimeout(this.fail, 30000);
-    try {
-      if (this.resource.resourceType === "value-constraint" && this.trying()) {
-        await this.loader.load();
-        if (!this.alive || this.error()) return;
+  private async resolveValueConstraintReferences(
+    artifact: CeeJsonObject,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const vc = artifact["_valueConstraints"];
+    if (!vc || typeof vc !== "object" || Array.isArray(vc)) return;
+    const rules = vc as Record<string, unknown>;
+    if (rules["datatype"] !== "iri") return;
+    const cache = new Map<string, Record<string, unknown>>();
+    const resolveList = async (
+      entries: unknown,
+      seen: Set<string>,
+      depth: number,
+    ): Promise<void> => {
+      if (!Array.isArray(entries) || depth > 8) return;
+      for (const raw of entries) {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+        const entry = raw as Record<string, unknown>;
+        if (entry["type"] === "intersection") {
+          await resolveList(entry["of"], seen, depth);
+          continue;
+        }
+        if (entry["type"] !== "reference" || entry["resolved"]) continue;
+        const id = typeof entry["id"] === "string" ? entry["id"] : "";
+        const version = typeof entry["version"] === "string" ? entry["version"] : "";
+        if (!id || !version) continue;
+        const key = `${id}\0${version}`;
+        if (seen.has(key)) continue;
+        let snapshot = cache.get(key);
+        if (!snapshot) {
+          const reply = await this.api.request<CeeJsonObject>(
+            `/value-constraints/${encodeURIComponent(resourcePathId(id))}?exact_version=${encodeURIComponent(version)}`,
+            "GET",
+            undefined,
+            undefined,
+            signal,
+          );
+          const refRules = reply.data?.["_valueConstraints"] as Record<string, unknown> | undefined;
+          if (!refRules || !Array.isArray(refRules["values"])) continue;
+          const nextSeen = new Set(seen);
+          nextSeen.add(key);
+          const refValues = JsonSourcePolicy.clone(refRules["values"]);
+          const refExclude = Array.isArray(refRules["exclude"])
+            ? JsonSourcePolicy.clone(refRules["exclude"])
+            : [];
+          await resolveList(refValues, nextSeen, depth + 1);
+          await resolveList(refExclude, nextSeen, depth + 1);
+          snapshot = {
+            values: refValues,
+            ...(refExclude.length > 0 ? { exclude: refExclude } : {}),
+            // A snapshot states this either way, so that it never depends on what a reader assumes.
+            includeInactive: refRules["includeInactive"] === true,
+          };
+          cache.set(key, snapshot);
+        }
+        entry["resolved"] = JsonSourcePolicy.clone(snapshot);
       }
+    };
+    await resolveList(rules["values"], new Set(), 0);
+    await resolveList(rules["exclude"], new Set(), 0);
+  }
+  async toggleTryOut() {
+    if (!this.alive || !this.source || this.loading()) return;
+    if (this.error() && !this.trying()) return;
+    const nextTrying = !this.trying();
+    this.trying.set(nextTrying);
+    this.error.set(null);
+    this.loading.set(true);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.fail(), 30000);
+    const operation = this.state.begin("prepare", ["viewer"]);
+    try {
+      if (this.resource.resourceType === "value-constraint" && nextTrying) {
+        const clone = this.resolvedArtifact
+          ? null
+          : JsonSourcePolicy.clone(this.source.artifact);
+        await Promise.all([
+          this.loader.load(),
+          clone
+            ? this.resolveValueConstraintReferences(clone, operation.signal)
+            : Promise.resolve(),
+        ]);
+        if (!operation.current() || !this.alive || this.error()) return;
+        if (clone) this.resolvedArtifact = clone;
+      }
+      operation.finish();
       this.mountViewer();
-    } catch {
+    } catch (e) {
+      if (!operation.current()) return;
+      operation.fail(e);
       this.fail();
     }
   }
@@ -560,7 +691,11 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     // copies of the artifact keep its exact numbers, which a structured clone turns into plain
     // objects.
     const source = this.source!;
-    const artifact = JsonSourcePolicy.clone(source.artifact);
+    const artifact = JsonSourcePolicy.clone(
+      this.resource.resourceType === "value-constraint" && this.trying()
+        ? (this.resolvedArtifact ?? source.artifact)
+        : source.artifact,
+    );
     const template = JsonSourcePolicy.clone(source.template);
     const config = structuredClone(source.config);
     if (this.resource.resourceType === "value-constraint" && !this.trying()) {
@@ -574,6 +709,48 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
         ...(config.terminologyBaseUrl
           ? { terminologyBaseUrl: config.terminologyBaseUrl }
           : {}),
+        loadValueConstraint: async (id, version) => {
+          try {
+            const query = version
+              ? `?exact_version=${encodeURIComponent(version)}`
+              : "";
+            const reply = await this.api.request<CeeJsonObject>(
+              `/value-constraints/${encodeURIComponent(resourcePathId(id))}${query}`,
+              "GET",
+              undefined,
+              undefined,
+              operation.signal,
+            );
+            const data = reply.data;
+            const vc = data?.["_valueConstraints"] as
+              | Record<string, unknown>
+              | undefined;
+            return {
+              id: typeof data?.["@id"] === "string" ? data["@id"] : id,
+              version:
+                typeof data?.["pav:version"] === "string"
+                  ? data["pav:version"]
+                  : (version ?? ""),
+              name:
+                typeof data?.["schema:name"] === "string"
+                  ? data["schema:name"]
+                  : undefined,
+              description:
+                typeof data?.["schema:description"] === "string"
+                  ? data["schema:description"]
+                  : null,
+              status:
+                typeof data?.["bibo:status"] === "string"
+                  ? data["bibo:status"]
+                  : null,
+              datatype:
+                typeof vc?.["datatype"] === "string" ? vc["datatype"] : undefined,
+            };
+          } catch (e) {
+            if (e instanceof HttpError && e.status === 404) return null;
+            throw e;
+          }
+        },
       };
       viewer.language = this.i18n.language;
       viewer.readOnly = true;
@@ -655,14 +832,17 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
 
   close() {
     this.dispose();
-    this.dialog.nativeElement.close();
+    if (this.dialog.nativeElement.open) this.dialog.nativeElement.close();
     this.closed.emit();
-    // A grid/list transition can replace the button that opened this dialog.
-    const trigger = document.querySelector<HTMLButtonElement>(
-      `button[data-preview-id="${CSS.escape(this.resource["@id"])}"]`,
-    );
-    if (trigger) trigger.focus();
-    else if (this.originalFocus?.isConnected) this.originalFocus.focus();
+    // Prefer the control that opened the dialog when still connected (for example, Info panel
+    // links); fall back to the row button if a grid/list switch replaced the original trigger.
+    if (this.originalFocus?.isConnected) this.originalFocus.focus();
+    else
+      document
+        .querySelector<HTMLButtonElement>(
+          `button[data-preview-id="${CSS.escape(this.resource["@id"])}"]`,
+        )
+        ?.focus();
   }
   private dispose() {
     this.alive = false;
@@ -671,6 +851,8 @@ export class ArtifactPreview implements AfterViewInit, OnDestroy {
     this.mount.nativeElement.replaceChildren();
   }
   ngOnDestroy() {
+    const dialog = this.dialog?.nativeElement;
     this.dispose();
+    if (dialog?.open) dialog.close();
   }
 }

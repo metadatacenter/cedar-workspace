@@ -12,6 +12,7 @@ import {
   input,
   output,
   signal,
+  untracked,
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
@@ -19,6 +20,7 @@ import { Backend, Reply, failureText } from "./backend.service";
 import { Resource, can } from "./resource";
 import { ServerLanguage } from "./server-text";
 import { returnFocus } from "./focus-return";
+import { ChangeUnderWay } from "./change-under-way";
 import { statusRegionDelay } from "./status-region";
 import { record } from "./access-validation";
 
@@ -74,7 +76,7 @@ const modification = ["pav:lastUpdatedOn", "oslc:modifiedBy", "lastUpdatedByUser
     @if (error()) {
       <p role="alert" [attr.lang]="error() | serverLanguage">{{ error() }}</p>
       @if (!snapshot() || state.reloadRequired()) {
-        <button type="button" [disabled]="busy()" (click)="load(true)">
+        <button type="button" [disabled]="busy()" (click)="retry()">
           {{ "Common.Retry" | translate }}
         </button>
       }
@@ -101,6 +103,7 @@ export class DescriptionEditor {
   private announcementTimer?: ReturnType<typeof setTimeout>;
   private readonly api = inject(Backend);
   private loaded = "";
+  private refreshing?: AbortController;
   private readonly i18n = inject(I18n);
   private readonly injector = inject(Injector);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
@@ -114,15 +117,35 @@ export class DescriptionEditor {
       this.draft() !== (this.snapshot()!.data["schema:description"] || "")
     );
   }
+  /** The save under way, whose refusal would leave the text here unsaved. */
+  readonly changing = new ChangeUnderWay();
+  /** Put the stored description back in the box, as the person agreed to lose what they typed. */
+  discard() {
+    this.draft.set(this.snapshot()?.data["schema:description"] || "");
+  }
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.state.dispose();
+      this.refreshing?.abort();
       clearTimeout(this.announcementTimer);
     });
     effect(() => {
       const r = this.resource();
       const key = JSON.stringify([r["@id"], this.editable]);
-      if (key === this.loaded) return;
+      if (key === this.loaded) {
+        const current = untracked(() => this.snapshot());
+        if (
+          this.editable &&
+          current &&
+          !untracked(() => this.busy()) &&
+          !untracked(() => this.dirty) &&
+          ((r["schema:description"] || "") !== (current.data["schema:description"] || "") ||
+            (!!r["pav:lastUpdatedOn"] && r["pav:lastUpdatedOn"] !== current.data["pav:lastUpdatedOn"]))
+        ) {
+          void this.refresh(r);
+        }
+        return;
+      }
       this.loaded = key;
       this.state.dispose();
       this.state = new RevisionCoordinator();
@@ -188,6 +211,35 @@ export class DescriptionEditor {
     }
   }
   /**
+   * Read a description that changed elsewhere, without taking the box away meanwhile. A save here
+   * also changes the listing, so this can run just after focus has gone back to the box. Text typed,
+   * or a save begun, before the reply arrives keeps the revision it began from. If the read fails,
+   * the revision held stays, and saving on it reports the conflict.
+   */
+  private async refresh(resource: Resource) {
+    const { state } = this,
+      held = this.snapshot();
+    this.refreshing?.abort();
+    const reading = (this.refreshing = new AbortController());
+    try {
+      const reply = await this.api.snapshot(resource, true, reading.signal);
+      if (
+        !reply.etag ||
+        reading.signal.aborted ||
+        state !== this.state ||
+        !state.active ||
+        held !== this.snapshot() ||
+        this.busy() ||
+        this.dirty
+      )
+        return;
+      this.snapshot.set({ ...reply, data: { ...resource, ...reply.data } });
+      this.draft.set(reply.data["schema:description"] || "");
+    } catch {
+      // The person asked for nothing here, so there is nothing to report.
+    }
+  }
+  /**
    * Return focus that saving or cancelling took. A save that succeeds, and a cancel, remove Cancel
    * and Save, and reading the description again disables it. Focus goes back to the control that
    * had it when that is still there and enabled, and otherwise to the description, or to Retry when
@@ -205,6 +257,13 @@ export class DescriptionEditor {
       this.injector,
     );
   }
+  async retry() {
+    if (!this.state.active || this.busy()) return;
+    const focused = document.activeElement,
+      state = this.state;
+    await this.load(!!this.snapshot());
+    this.refocus(focused, state);
+  }
   async cancel() {
     if (!this.state.active || this.busy()) return;
     const focused = document.activeElement,
@@ -218,6 +277,7 @@ export class DescriptionEditor {
     if (!snapshot || !this.editable || !this.dirty || this.busy()) return;
     const operation = this.state.write();
     if (!operation) return;
+    const ended = this.changing.begin();
     const focused = document.activeElement,
       state = this.state;
     this.busy.set(true);
@@ -253,6 +313,7 @@ export class DescriptionEditor {
       // The draft stays in the box, so a conflict says the edits were kept.
       if (operation.current()) this.error.set(failureText(e, this.i18n, true));
     } finally {
+      ended();
       if (operation.current()) this.busy.set(false);
     }
     this.refocus(focused, state);

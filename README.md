@@ -47,9 +47,16 @@ indexed search results. It refuses a bound in epoch milliseconds.
 The sort menu above the row actions offers Name, Last modified and Date created,
 with ascending/descending order and optional folders on top. Its state is shared
 with the column headers and stored in the URL; changing it resets pagination.
+Choosing Name begins at A, and choosing a date begins with the newest.
 Folders remain mixed by default. Folder grouping uses the server's compound
 `sort=foldersFirst,<field>` order before pagination, including search and shared
 views, and requires the corresponding microservice-library support.
+
+A search lists its best matches first. The request then names no field in `sort`, and the
+Resource Server ranks the results. The sort menu offers Best match, Name and the dates for
+a search. An order chosen for a search is kept in `search_sort`, apart from the `sort` that
+folders keep, and is not written to the profile. The address of a search made from a folder
+other than Home also names that folder in `from`. Emptying the search opens it again.
 
 The type, last-modified and version filters, the sort, folder grouping and the view are
 listing preferences. Every link inside the Workspace carries them, so opening a folder, a
@@ -61,6 +68,12 @@ writes names its sort, even the default one, so the way back from an editor retu
 listing it left rather than to the saved preferences. The write runs in the background. When it fails, the choice still holds for the rest of the visit, and only the
 next visit starts without it. The legacy Workbench keeps its own preferences in other
 profile fields, so the two applications do not share these choices.
+
+The results of a search for plain text offer a link that looks for the same text among the
+answers that value constraints and fields list. `answer-search.ts` writes that search as
+`[pv]"text"`, the Resource Server's syntax for it, and gives none for a search that already
+uses the query syntax. The link leaves the type filter behind, because only value constraints
+and fields list answers. It does not change the saved preferences.
 
 ## Grid selection and moves
 
@@ -76,13 +89,21 @@ buttons retain their own behavior. List links retain single-click navigation and
 row Enter retains selection.
 
 Drag selected items onto a folder or breadcrumb, use Move to choose a destination,
-or Cut and Paste (also Cmd/Ctrl+X and Cmd/Ctrl+V). Cut items stay dimmed until they
-are pasted, and Escape cancels a cut. The keyboard pastes only into a folder listing.
+or Cut and Paste (also Cmd/Ctrl+X and Cmd/Ctrl+V). Move beside Delete, and Move in the
+menu of a selected item, take the whole selection. Cut items stay dimmed until they
+are pasted, and Escape cancels a cut. The keyboard pastes only into a folder listing,
+from anywhere on the page. A paste made before the folder has arrived waits for it.
 Moves recheck server permissions and obtain each resource's ETag before writing. The server remains authoritative.
 Group moves are individual conditional requests: partial failures are named, successful
 items are refreshed, and failed items can be explicitly retried. Selected descendants
 travel with selected ancestors; cycles are rejected. Selection clears when the listing
-changes, so operations cannot accidentally include a hidden page.
+changes, so operations cannot accidentally include a hidden page. An item that was just
+created, copied, renamed or pasted is the exception. The listing selects it, turning to
+the page that shows it.
+
+A page past the end of its listing, as a deletion can leave, gives way to the last page
+that has items. A description typed in the Info panel and not saved is lost with the item
+it describes, so whatever takes the item out of the panel asks first.
 
 Angular CDK is MIT licensed. CDK provides dragging, and Workspace draws the
 selection marquee itself. No commercial file-manager dependency is used.
@@ -274,7 +295,14 @@ matrices cover rejection and recovery.
 
 `/categories` is Angular as well. It shows the category tree, and for the selected
 category its details, a field that adds a category beneath it, and who has a role on
-it. What it offers follows the capabilities `GET /categories/tree` states.
+it, directly or from a category above. A role from above is read-only, since it is
+changed on the category that gives it. What the page offers follows the capabilities
+`GET /categories/tree` states.
+The address names the selected category, so Back, a refresh and a shared link keep it.
+A change asked for during a read waits for it, and the page asks before it discards
+anything typed.
+`category-refusal.ts` words the server's refusals in the page's language, by their error
+code. A refusal it does not know keeps the server's English.
 
 Groups uses the same coordinator for directory loads, selection, membership, details,
 creation and deletion. Group and membership ETags remain independent. Incoming rosters

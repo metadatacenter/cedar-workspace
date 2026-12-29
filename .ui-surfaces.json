@@ -270,6 +270,23 @@
       "test": "browser/tests/surfaces.spec.mjs"
     },
     {
+      "id": "workspace.shared-with",
+      "name": "Shared With Pop-Up",
+      "section": "Menus",
+      "parent": "workspace.workspace",
+      "contract": "menu",
+      "scenario": "shared-with",
+      "selector": "cedar-shared-with",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/shared-with.ts",
+          "anchor": "Sharing.With"
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.mjs"
+    },
+    {
       "id": "workspace.workspace-view",
       "name": "Workspace",
       "section": "Resource Dialogs",
@@ -739,7 +756,7 @@
       "source": [
         {
           "file": "src/app/workspace.html",
-          "anchor": "<main tabindex=\"-1\" (keydown)=\"explorerKeys($event)\">"
+          "anchor": "<main tabindex=\"-1\">"
         }
       ],
       "test": "browser/tests/surfaces.spec.mjs"
@@ -846,6 +863,23 @@
         {
           "file": "src/app/workspace.html",
           "anchor": "<article class=\"version\">"
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.mjs"
+    },
+    {
+      "id": "workspace.download",
+      "name": "Download",
+      "section": "Resource Dialogs",
+      "parent": "workspace.artifact-menu",
+      "contract": "dialog",
+      "scenario": "download",
+      "selector": "cedar-download-dialog dialog",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/download-dialog.ts",
+          "anchor": "aria-labelledby=\"download-title\""
         }
       ],
       "test": "browser/tests/surfaces.spec.mjs"

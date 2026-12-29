@@ -38,11 +38,18 @@ header {
   font-size: var(--cedar-font-size-small);
   color: var(--cedar-text-primary);
 }
+header .dialog-close {
+  grid-column: 3;
+  justify-self: end;
+}
 header h2 {
   @include patterns.artifact-title;
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.preview-title {
+  display: contents;
 }
 section {
   flex: 0 1 auto;
@@ -52,6 +59,27 @@ section {
 @media (max-width: 600px) {
   .artifact-preview {
     width: calc(100vw - 2 * var(--cedar-space-2));
+  }
+  // Try out stays beside a name that leaves room for it on one line. A longer name takes the line up
+  // to Close, and Try out goes beneath it.
+  .preview-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--cedar-space-3);
+    grid-column: 1 / 3;
+    min-width: 0;
+  }
+  .preview-title h2 {
+    flex: 1 1 auto;
+    // Close stays beside the first line of the name, and is a little taller than it.
+    padding-block: var(--cedar-space-1);
+  }
+  .try-out {
+    margin-inline-start: auto;
+  }
+  header .dialog-close {
+    align-self: start;
   }
 }
 

@@ -226,6 +226,10 @@ test("every service address url-service.conf.json holds is read by the Workspace
   );
 });
 
+test("the metadata editor keeps its Download menu", () => {
+  assert.equal(output.cee.showDownloadMenu, true);
+});
+
 test("every key the Workspace writes for CEE is a key CEE accepts", async () => {
   const accepted = interfaceKeys(
     await readFile(

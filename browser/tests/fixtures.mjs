@@ -296,7 +296,18 @@ export const test = base.extend({
             { user: collaborator, administrator: false, member: true },
           ],
         };
+      else if (path.endsWith("/groups/membership/me")) {
+        const self = state.members.find(member => member.user["@id"] === owner["@id"]);
+        body = {groups: self ? [{"@id": group["@id"], member: self.member, administrator: self.administrator}] : []};
+      }
+      else if (path.endsWith("/groups/team/administrators"))
+        body = {
+          administrators: state.members.filter((member) => member.administrator)
+            .map(({ user: { firstName, lastName } }) => ({ firstName, lastName })),
+        };
       else if (path.endsWith("/groups/team/membership/me")) {
+        if (request.method() === "DELETE")
+          state.members = state.members.filter(member => member.user["@id"] !== owner["@id"]);
         const self = state.members.find(member => member.user["@id"] === owner["@id"]);
         body = {member: self?.member ?? false, administrator: self?.administrator ?? false};
       }
@@ -313,12 +324,15 @@ export const test = base.extend({
       else if (path.endsWith("/groups"))
         body = request.method() === "POST" ? group : { groups: [group] };
       else if (path.endsWith("/users")) {
-        // As the server does, find the users by name and page them.
+        // As the server does, find the users by name, its words in any order, and page them.
         const text = (url.searchParams.get("q") ?? "").toLowerCase();
+        const words = text.split(/[\s,]+/).filter(Boolean);
+        const matches = (name) =>
+          name.includes(text) || (words.length > 1 && words.every((word) => (" " + name).includes(" " + word)));
         const limit = Number(url.searchParams.get("limit") ?? 100);
         const offset = Number(url.searchParams.get("offset") ?? 0);
         const found = (state.users ?? [owner, collaborator]).filter((user) =>
-          `${user.firstName} ${user.lastName}`.toLowerCase().includes(text));
+          matches(`${user.firstName} ${user.lastName}`.toLowerCase()));
         const next = new URL(url);
         next.searchParams.set("offset", offset + limit);
         body = {
@@ -367,7 +381,7 @@ const category = (id, name, capabilities, children = []) => ({
   "@id": id,
   resourceType: "category",
   "schema:name": name,
-  currentUserPermissions: { owner: false, capabilities },
+  currentUserPermissions: { owner: false, role: capabilities === managed ? "manager" : "viewer", capabilities },
   children,
 });
 /** The categories the fixture serves. The person manages Biology and Assays, and only reads Archive. */
@@ -397,7 +411,14 @@ function categoryReply(state, request, path) {
   if (method === "POST") {
     const { node: parent } = find(tree, sent.parentCategoryId);
     if (parent.children.some((child) => child["schema:name"] === sent["schema:name"]))
-      return { status: 409, json: { errorKey: "categoryAlreadyPresent", message: "There is already a category with that name here." } };
+      return {
+        status: 409,
+        json: {
+          errorKey: "uniqueConstraintCollision",
+          message: "A sibling with the same name already exists",
+          parameters: { name: sent["schema:name"] },
+        },
+      };
     const made = category(sent["schema:name"].toLowerCase(), sent["schema:name"], managed);
     made["schema:description"] = sent["schema:description"] ?? "";
     parent.children.push(made);
@@ -472,6 +493,9 @@ export async function action(page, name) {
     .locator(".resource-menu")
     .getByRole("button", { name, exact: true })
     .click();
-  await expect(page.locator("dialog[open]")).toBeVisible();
-  await expect(page.locator("dialog[open] button").last()).toBeEnabled();
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog).toBeVisible();
+  // Rename and Move stay off until something changes, so the other buttons say that the dialog is ready.
+  await expect(dialog.locator('form[aria-busy="true"]')).toHaveCount(0);
+  await expect(dialog.locator('button:not([type="submit"])').last()).toBeEnabled();
 }

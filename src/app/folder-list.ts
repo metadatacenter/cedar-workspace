@@ -27,7 +27,8 @@ export class FolderList {
   readonly busy = input(false);
   /** Whether the host lets the person choose another folder or order at the moment. */
   readonly disabled = input(false);
-  readonly disabledId = input<string>();
+  /** Folders the person cannot open, such as those a Move would put inside themselves. */
+  readonly disabledIds = input<readonly string[]>([]);
   readonly openFolder = output<string>();
   readonly sortChange = output<FolderSort>();
   /**
@@ -43,12 +44,15 @@ export class FolderList {
     title(folder, this.i18n.t("Common.Untitled"));
 
   open(folder: Resource) {
-    if (!this.busy() && !this.disabled() && folder["@id"] !== this.disabledId())
+    if (!this.busy() && !this.disabled() && !this.disabledIds().includes(folder["@id"]))
       this.openFolder.emit(folder["@id"]);
   }
   changeSort(column: "name" | "lastUpdatedOnTS") {
-    if (!this.busy() && !this.disabled())
-      this.sortChange.emit(this.sort() === column ? `-${column}` : column);
+    if (this.busy() || this.disabled()) return;
+    // Names begin at A and dates with the newest, and a second press turns the order round.
+    const first: FolderSort = column === "name" ? column : `-${column}`;
+    const other: FolderSort = column === "name" ? `-${column}` : column;
+    this.sortChange.emit(this.sort() === first ? other : first);
   }
   direction(column: "name" | "lastUpdatedOnTS") {
     return this.sort() === column

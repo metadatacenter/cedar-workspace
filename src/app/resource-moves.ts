@@ -4,6 +4,7 @@ import { Backend, HttpError } from "./backend.service";
 import { I18n } from "./i18n";
 import { Resource, can, title } from "./resource";
 import { record, validAccessReport } from "./access-validation";
+import { refusedTakenName } from "./folder-name";
 export function validMoveShape(resources: Resource[], target: Resource) {
   const destination = resourceSelector(target["@id"]);
   return (
@@ -143,7 +144,14 @@ export class ResourceMoves {
           );
         moved.push(resource["@id"], ...within(resource).map((r) => r["@id"]));
       } catch (e) {
-        fail(resource, e instanceof Error ? e.message : String(e));
+        fail(
+          resource,
+          refusedTakenName(e)
+            ? this.i18n.t("Explorer.MoveNameTaken")
+            : e instanceof Error
+              ? e.message
+              : String(e),
+        );
         // Each move stands alone, so one refused or with an unknown outcome leaves the rest to go on;
         // the refreshed listing then shows where each item is. A session that has ended would refuse
         // every later move too, so the rest are not sent, and each says so.
@@ -154,6 +162,6 @@ export class ResourceMoves {
         }
       }
     }
-    return { moved, failed };
+    return { moved, failed, target };
   }
 }

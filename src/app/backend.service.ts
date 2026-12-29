@@ -1,4 +1,5 @@
 import { JsonSourcePolicy, parseJson } from "./json-policy";
+import { forgetListing } from "./listing-return";
 import { record } from "./access-validation";
 import { resourcePathId } from "./resource-address";
 import type { UserProfile } from "./account-types";
@@ -10,6 +11,7 @@ import { useDeploymentApi } from "./resource-address";
 interface Auth {
   initUserHandler(ok: (authenticated: boolean) => void, fail: (error?: unknown) => void): void;
   refreshToken(seconds: number, ok: () => void, fail: () => void): void;
+  checkSso?(ok: () => void, fail: () => void): void;
   getToken(): string;
   getParsedToken(): {
     sub: string;
@@ -42,6 +44,8 @@ export class HttpError extends Error {
     readonly objects: Readonly<Record<string, unknown>> = {},
     /** The server's finer error reason key (e.g. definitionWritesDisabled, valueConstraintBinding). */
     readonly reason?: string,
+    /** The values the refusal is about, such as how many subcategories keep a category. */
+    readonly parameters: Readonly<Record<string, unknown>> = {},
   ) {
     super(message);
   }
@@ -49,10 +53,14 @@ export class HttpError extends Error {
 /** Whether a request was refused because the user may not read what it asked for. */
 export const refusedRead = (error: unknown): boolean =>
   error instanceof HttpError && error.status === 403;
+/** Whether the server refused a read because the person may not see what it asked for. */
+export const refusedForAccess = (error: unknown): error is HttpError =>
+  error instanceof HttpError && error.status === 403 && /^noReadAccessTo/.test(error.code ?? "");
 /**
  * What to tell a person about a failed request. The transport's text says what happened. A conflict
  * met by an editor that keeps the person's edits on screen also says so, which only that editor
- * knows; an action that holds no edits, such as a move or a delete, says only what happened.
+ * knows; an action that holds no edits, such as a move or a delete, says only what happened. The server
+ * refuses to show an item in the terms of its permissions, so that is said in the page's language instead.
  */
 export function failureText(
   error: unknown,
@@ -63,6 +71,8 @@ export function failureText(
     return i18n.t(
       error.deleted ? "Errors.DeletedEditsKept" : "Errors.ChangedEditsKept",
     );
+  if (refusedForAccess(error))
+    return i18n.t(error.code === "noReadAccessToFolder" ? "Errors.FolderAccessDenied" : "Errors.ItemAccessDenied");
   return error instanceof Error ? error.message : String(error);
 }
 export interface Reply<T> {
@@ -156,12 +166,12 @@ export class Backend {
   }
   /**
    * Sign out. Before the sign-out is sent, the profile forgets its API keys and every request under way
-   * ends. The tab keeps its metadata drafts and dialog actions, which only the account that made them
-   * can take up when it signs in again. A sign-out that fails leaves the person signed in, with the
-   * API keys not restored. A page the browser restores after the sign-out began loads afresh.
+   * ends. A sign-out that fails leaves the person signed in, with the API keys not restored. A page
+   * the browser restores after the sign-out began loads afresh.
    */
   async logout() {
     this.visit.abort();
+    forgetListing();
     addEventListener("pageshow", this.restored);
     if (this.profile) this.profile.apiKeys = undefined;
     try {
@@ -189,11 +199,17 @@ export class Backend {
     const pending = this.refresh;
     if (pending && (pending.forced || !forced)) return pending.done;
     const start = () =>
-      new Promise<void>((resolve, reject) =>
-        this.auth.refreshToken(seconds, resolve, () =>
-          reject(new HttpError(401, this.i18n.t("Errors.SessionExpired"))),
-        ),
-      );
+      new Promise<void>((resolve, reject) => {
+        const expired = () =>
+          reject(new HttpError(401, this.i18n.t("Errors.SessionExpired")));
+        this.auth.refreshToken(seconds, resolve, () => {
+          if (typeof this.auth.checkSso === "function") {
+            this.auth.checkSso(resolve, expired);
+          } else {
+            expired();
+          }
+        });
+      });
     const entry = {
       forced,
       done: (pending ? pending.done.catch(() => undefined).then(start) : start()).finally(() => {
@@ -277,12 +293,14 @@ export class Backend {
         let reason: string | undefined;
         let validationReport: unknown;
         let objects: Record<string, unknown> = {};
+        let parameters: Record<string, unknown> = {};
         try {
           const data = await response.json();
           message = data.message || data.error || "";
           if (typeof data.errorKey === "string") code = data.errorKey;
           if (typeof data.errorReasonKey === "string") reason = data.errorReasonKey;
           if (record(data.objects)) objects = data.objects;
+          if (record(data.parameters)) parameters = data.parameters;
           validationReport =
             data.objects?.validationReport ?? data.validationReport;
         } catch {}
@@ -310,6 +328,7 @@ export class Backend {
           false,
           objects,
           reason,
+          parameters,
         );
       }
       return response;

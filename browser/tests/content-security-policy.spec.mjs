@@ -32,18 +32,23 @@ test("markup that reaches the page runs no script", async ({ page, api }) => {
   expect(await page.evaluate(() => window.__ran)).toBeUndefined();
 });
 
-test("a worker started from a blob: address runs, as CEE's pattern checks need", async ({ page, api }) => {
+test("a worker started from a blob: address is refused", async ({ page, api }) => {
   await recordViolations(page);
   await dashboard(page);
+  // An engine refuses the worker by throwing or by reporting an error on it.
   const answer = await page.evaluate(
     () =>
-      new Promise((resolve, reject) => {
+      new Promise((resolve) => {
         const source = URL.createObjectURL(new Blob(["postMessage('ready')"], { type: "text/javascript" }));
-        const worker = new Worker(source);
-        worker.onmessage = (event) => resolve(event.data);
-        worker.onerror = () => reject(new Error("The worker did not start"));
+        try {
+          const worker = new Worker(source);
+          worker.onmessage = (event) => resolve(event.data);
+          worker.onerror = () => resolve("refused");
+        } catch {
+          resolve("refused");
+        }
       }),
   );
-  expect(answer).toBe("ready");
-  expect(await page.evaluate(() => window.__violations)).toEqual([]);
+  expect(answer).toBe("refused");
+  await expect.poll(() => page.evaluate(() => window.__violations)).toEqual(["worker-src blob"]);
 });

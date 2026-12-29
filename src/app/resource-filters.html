@@ -24,14 +24,15 @@
         'Common.AllVersions') | translate}}</span
       >
       <select
+        #versionSelect
         data-cedar-select-icon
         [attr.aria-label]="'Common.Version' | translate"
-        [ngModel]="version()"
+        [value]="version()"
         (pointerdown)="close(false)"
-        (ngModelChange)="selectVersion($event)"
+        (change)="selectVersion(versionSelect)"
       >
-        <option value="latest">{{'Common.LatestVersion' | translate}}</option>
-        <option value="all">{{'Common.AllVersions' | translate}}</option>
+        <option value="latest" [selected]="version() === 'latest'">{{'Common.LatestVersion' | translate}}</option>
+        <option value="all" [selected]="version() === 'all'">{{'Common.AllVersions' | translate}}</option>
       </select>
       <cedar-icon name="chevron-down" size="small" />
     </span>
@@ -116,7 +117,6 @@
   <footer>
     <button type="button" (click)="clearDraft()">
       {{'Filters.ClearAll' | translate}}</button
-    ><span></span
     ><button type="button" (click)="close()">
       {{'Common.Cancel' | translate}}</button
     ><button

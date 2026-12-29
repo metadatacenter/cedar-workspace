@@ -73,6 +73,14 @@ describe("Revision coordinator", () => {
     expect(c.reloadRequired()).toBe(false);
     expect(c.write()).not.toBeNull();
   });
+  it("lets its screen say which failed writes need a read", () => {
+    const refused = new HttpError(409, "Taken", "taken");
+    const c = new RevisionCoordinator((error) => error !== refused);
+    defined(c.write(), "write").fail(refused);
+    expect(c.reloadRequired()).toBe(false);
+    defined(c.write(), "write").fail(uncertain);
+    expect(c.reloadRequired()).toBe(true);
+  });
   it("ignores the outcome of a superseded operation", () => {
     const c = new RevisionCoordinator();
     const first = defined(c.read(), "read");
