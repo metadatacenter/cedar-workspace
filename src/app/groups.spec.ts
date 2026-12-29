@@ -824,4 +824,34 @@ describe("Groups", () => {
       expect(host.error()).toBe("");
     });
   }
+  it("checks self-membership without requesting /users for known non-admin groups", async () => {
+    const otherGroup = { ...g, "@id": "https://group.example/groups/other", "schema:name": "Other" };
+    request
+      .mockResolvedValueOnce({ data: { groups: [g, otherGroup] } })
+      .mockResolvedValueOnce({ data: { groups: [{ "@id": g["@id"], member: true, administrator: false }] } });
+    await host.ngOnInit();
+    request.mockClear();
+
+    // Non-member group: never fires GET /groups/.../users (no 403).
+    request
+      .mockResolvedValueOnce({ data: otherGroup, etag: '"g1"' })
+      .mockResolvedValueOnce({ data: { member: false, administrator: false } });
+    await host.select(otherGroup);
+    expect(request.mock.calls.some(([url]) => String(url).endsWith("/users"))).toBe(false);
+    expect(host.restricted()).toBe(true);
+    expect(host.canAdmin).toBe(false);
+    expect(host.error()).toBe("");
+
+    request.mockClear();
+    // Non-admin member group: checks membership and administrators, never /users.
+    request
+      .mockResolvedValueOnce({ data: g, etag: '"g2"' })
+      .mockResolvedValueOnce({ data: { member: true, administrator: false } })
+      .mockResolvedValueOnce({ data: { administrators: [{ firstName: "Admin", lastName: "One" }] } });
+    await host.select(g);
+    expect(request.mock.calls.some(([url]) => String(url).endsWith("/users"))).toBe(false);
+    expect(host.restricted()).toBe(true);
+    expect(host.canAdmin).toBe(false);
+    expect(host.administratorNames()).toEqual(["Admin One"]);
+  });
 });

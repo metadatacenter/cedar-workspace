@@ -114,7 +114,7 @@ export class DescriptionEditor {
   get dirty() {
     return (
       !!this.snapshot() &&
-      this.draft() !== (this.snapshot()!.data["schema:description"] || "")
+      this.draft().trim() !== (this.snapshot()!.data["schema:description"] || "").trim()
     );
   }
   /** The save under way, whose refusal would leave the text here unsaved. */
@@ -139,7 +139,7 @@ export class DescriptionEditor {
           current &&
           !untracked(() => this.busy()) &&
           !untracked(() => this.dirty) &&
-          ((r["schema:description"] || "") !== (current.data["schema:description"] || "") ||
+          ((r["schema:description"] || "").trim() !== (current.data["schema:description"] || "").trim() ||
             (!!r["pav:lastUpdatedOn"] && r["pav:lastUpdatedOn"] !== current.data["pav:lastUpdatedOn"]))
         ) {
           void this.refresh(r);
@@ -283,7 +283,7 @@ export class DescriptionEditor {
     this.busy.set(true);
     this.error.set("");
     const announcementGeneration = this.clearAnnouncement();
-    const description = this.draft();
+    const description = this.draft().trim();
     const updated = { ...snapshot.data, "schema:description": description };
     const change: DescriptionChange = { "@id": this.resource()["@id"], "schema:description": description };
     try {
@@ -295,6 +295,7 @@ export class DescriptionEditor {
         snapshot.etag,
       );
       if (!operation.current()) return;
+      this.draft.set(description);
       this.snapshot.set({ data: updated, etag: reply.etag });
       operation.finish();
       // The snapshot is the stored document, whose keys include an instance's fields, so the listing

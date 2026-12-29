@@ -328,9 +328,8 @@ test("the notice keeps its size and covers no control wherever the dialog is scr
   for (let scrolled = 0; scrolled <= 320; scrolled += 40) {
     await page.evaluate((top) => {
       document.querySelector("cedar-permissions-dialog .permissions-body").scrollTop = top;
-      dispatchEvent(new Event("resize"));
     }, scrolled);
-    expect(await underNotice(page), `scrolled by ${scrolled}`).toEqual({ whole: true, controls: [] });
+    await expect.poll(() => underNotice(page), `scrolled by ${scrolled}`).toEqual({ whole: true, controls: [] });
     expect((await notice.boundingBox()).height, `scrolled by ${scrolled}`).toBe(height);
     places.add(await notice.evaluate((toast) => toast.style.top ? "between" : "at an end"));
   }

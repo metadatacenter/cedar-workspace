@@ -195,33 +195,9 @@ const selected = [];
 
 /**
  * Data tables that need scrolling in two dimensions, which may scroll sideways inside their own
- * container at 320 px rather than reflow.
+ * container at 320 px rather than reflow. None remain now that narrow listings fit within 320 px.
  */
-const tables = [
-  {
-    // A dialog opened over the listing leaves it as it is.
-    screens: [
-      "dashboard list",
-      "filter popover",
-      "Permissions",
-      "ownership confirmation",
-      "Move",
-      "Copy",
-      "Publish",
-      "Create Draft",
-      "New folder",
-      "rename",
-      "discard confirmation",
-      "deletion confirmation",
-      "selection deletion",
-      "OpenView confirmation",
-      "preview",
-    ],
-    target: "cedar-workspace.cedar-native-choices div.workspace div.table-scroll",
-    reason:
-      "The listing is a table of each item's name, last change, version and actions, which a narrow window scrolls inside its container.",
-  },
-];
+const tables = [];
 
 /**
  * What the checks find that is left as it is, each with the visible change that would remove it.

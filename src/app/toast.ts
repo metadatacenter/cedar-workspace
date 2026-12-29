@@ -1,4 +1,4 @@
-import { controlBoxes, covered } from "./covered-control";
+import { controlBoxes, covered, textBoxes } from "./covered-control";
 import { Tooltip } from "./tooltip";
 import {
   ChangeDetectionStrategy,
@@ -82,18 +82,30 @@ export class Toast {
       this.message();
       if (!toast || !this.clearsControls()) return;
       afterNextRender(() => this.place(toast), { injector });
+      // Scrolling inside a dialog body (such as refocusing an input) moves controls without
+      // firing window:scroll, so listen in the capture phase for any scrollable container.
+      const onScroll = () => this.place(toast);
+      document.addEventListener("scroll", onScroll, { capture: true, passive: true });
       // A dialog that grows or shrinks under the toast moves its controls.
       const dialog = toast.closest("dialog");
-      if (!dialog || typeof ResizeObserver === "undefined") return;
-      const resizes = new ResizeObserver(() => this.place(toast));
-      resizes.observe(dialog);
-      onCleanup(() => resizes.disconnect());
+      const resizes =
+        dialog && typeof ResizeObserver !== "undefined"
+          ? new ResizeObserver(() => this.place(toast))
+          : undefined;
+      if (dialog && resizes) resizes.observe(dialog);
+      onCleanup(() => {
+        document.removeEventListener("scroll", onScroll, true);
+        resizes?.disconnect();
+      });
     });
   }
   private place(toast: HTMLElement) {
     toast.removeAttribute("style");
     // The page behind a dialog cannot be used, so only the dialog's own controls count.
-    const controls = controlBoxes(toast.closest("dialog") ?? document, (control) => toast.contains(control));
+    const scope: ParentNode = toast.closest("dialog") ?? document;
+    const ignored = (el: HTMLElement) => toast.contains(el);
+    const controls = controlBoxes(scope, ignored);
+    const texts = textBoxes(scope, ignored);
     const at = (atTop: boolean) => {
       toast.classList.toggle("at-top", atTop);
       return toast.getBoundingClientRect();
@@ -101,28 +113,47 @@ export class Toast {
     const atTop = this.clearsControls() === "top";
     const other = at(!atTop);
     const first = at(atTop);
-    if (!covered(first, controls)) return;
-    if (!covered(other, controls)) {
+    const score = (box: { left: number; right: number; top: number; bottom: number }) => ({
+      controls: covered(box, controls),
+      texts: covered(box, texts),
+    });
+    const better = (
+      a: { controls: number; texts: number },
+      b: { controls: number; texts: number },
+    ) => a.controls < b.controls || (a.controls === b.controls && a.texts < b.texts);
+    const firstScore = score(first);
+    if (firstScore.controls === 0 && firstScore.texts === 0) return;
+    const otherScore = score(other);
+    if (otherScore.controls === 0 && otherScore.texts === 0) {
       toast.classList.toggle("at-top", !atTop);
       return;
     }
-    let least = covered(first, controls);
+    let bestScore = firstScore;
     let best: { left: number; top: number; maxWidth?: number } | undefined;
+    let preferOther = false;
+    if (better(otherScore, bestScore)) {
+      bestScore = otherScore;
+      preferOther = true;
+    }
+    const clear = () => bestScore.controls === 0 && bestScore.texts === 0;
     // From the one end to the other, first along the end of the line and then along its start.
     const distance = Math.abs(other.top - first.top);
     for (const left of [first.left, innerWidth - first.right])
-      for (let moved = 0; moved <= distance && least > 0; moved += 4) {
+      for (let moved = 0; moved <= distance && !clear(); moved += 4) {
         const y = atTop ? first.top + moved : first.top - moved;
-        const area = covered(
-          { left, right: left + first.width, top: y, bottom: y + first.height },
-          controls,
-        );
-        if (area < least) {
-          least = area;
+        const candidate = score({
+          left,
+          right: left + first.width,
+          top: y,
+          bottom: y + first.height,
+        });
+        if (better(candidate, bestScore)) {
+          bestScore = candidate;
           best = { left, top: y };
+          preferOther = false;
         }
       }
-    if (least > 0) {
+    if (!clear()) {
       const scan = (w: number, h: number, maxWidth?: number) => {
         if (w > innerWidth - 8 || h > innerHeight - 8) return;
         const maxTop = Math.max(4, innerHeight - h - 4);
@@ -135,42 +166,50 @@ export class Toast {
           ),
         ];
         for (const left of xs) {
-          for (let y = 4; y <= maxTop && least > 0; y += 4) {
-            const area = covered(
-              { left, right: left + w, top: y, bottom: y + h },
-              controls,
-            );
-            if (area < least) {
-              least = area;
+          for (let y = 4; y <= maxTop && !clear(); y += 4) {
+            const candidate = score({ left, right: left + w, top: y, bottom: y + h });
+            if (better(candidate, bestScore)) {
+              bestScore = candidate;
               best = { left, top: y, maxWidth };
+              preferOther = false;
             }
           }
-          if (least > 0) {
-            const area = covered(
-              { left, right: left + w, top: maxTop, bottom: maxTop + h },
-              controls,
-            );
-            if (area < least) {
-              least = area;
+          if (!clear()) {
+            const candidate = score({
+              left,
+              right: left + w,
+              top: maxTop,
+              bottom: maxTop + h,
+            });
+            if (better(candidate, bestScore)) {
+              bestScore = candidate;
               best = { left, top: maxTop, maxWidth };
+              preferOther = false;
             }
           }
         }
       };
       // In a short or zoomed window, scan the whole viewport first at the natural width.
       scan(first.width, first.height);
-      // If controls still leave no free spot (such as narrow 400% zoom), wrap narrower so the
-      // notice fits beside right-aligned controls without covering any of them.
-      if (least > 0) {
+      // Wrap narrower only when controls are still covered, or on short/narrow 400%-zoom viewports
+      // where a narrower box can tuck beside headings and buttons without changing normal phone height.
+      const allowWrap =
+        bestScore.controls > 0 ||
+        (bestScore.texts > 0 && (innerHeight <= 360 || innerWidth <= 360));
+      if (allowWrap) {
         for (const candidate of [220, 196, 176, 156, 136, 120]) {
           if (candidate >= first.width - 8 || candidate > innerWidth - 8) continue;
           toast.style.maxWidth = `${candidate}px`;
           const box = toast.getBoundingClientRect();
           scan(box.width, box.height, candidate);
-          if (least === 0) break;
+          if (clear()) break;
         }
         toast.style.maxWidth = "";
       }
+    }
+    if (preferOther) {
+      toast.classList.toggle("at-top", !atTop);
+      return;
     }
     if (!best) return;
     if (best.maxWidth !== undefined) toast.style.maxWidth = `${best.maxWidth}px`;

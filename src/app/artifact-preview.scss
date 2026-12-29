@@ -88,3 +88,15 @@ section {
   color: var(--cedar-text-muted);
   margin: 0 0 var(--cedar-space-3);
 }
+
+// A window too short for a fixed header and a useful preview body beneath it scrolls both together
+// (such as 400% zoom).
+@media (max-height: 360px) {
+  .artifact-preview[open] {
+    display: block;
+    overflow-y: auto;
+  }
+  section {
+    overflow: visible;
+  }
+}

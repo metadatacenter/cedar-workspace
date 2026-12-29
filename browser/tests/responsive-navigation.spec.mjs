@@ -386,3 +386,30 @@ for (const width of [900, 768, 375]) test(`the view switch stays beside the filt
   const box = await list.boundingBox();
   expect(box.x + box.width).toBeLessThanOrEqual(width);
 });
+
+test('selected row sticky actions cell keeps selected surface color even while hovered', async ({ page, api }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await listing(page, 'list');
+  const row = page.locator('[data-resource-id="record-1"]');
+  await row.locator('.resource-icon').click();
+  await expect(row).toHaveClass(/selected/);
+  await row.hover();
+  const colors = await row.evaluate((tr) => ({
+    rowBg: getComputedStyle(tr).backgroundColor,
+    pinnedVar: getComputedStyle(tr.querySelector('td:last-child')).getPropertyValue('--pinned-row').trim(),
+    selectedToken: getComputedStyle(document.documentElement).getPropertyValue('--cedar-surface-selected').trim(),
+  }));
+  expect(colors.pinnedVar).toBe(colors.selectedToken);
+});
+
+test('Hungarian Modified column header stays uncovered by the sticky actions header at 320 px', async ({ page, api }) => {
+  await page.addInitScript(() => localStorage.setItem('cedar.language', 'hu'));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await listing(page, 'list');
+  const boxes = await page.evaluate(() => {
+    const modified = document.querySelector('thead th:nth-child(2) button').getBoundingClientRect();
+    const actions = document.querySelector('thead th:last-child').getBoundingClientRect();
+    return { modifiedRight: Math.round(modified.right), actionsLeft: Math.round(actions.left) };
+  });
+  expect(boxes.modifiedRight).toBeLessThanOrEqual(boxes.actionsLeft);
+});

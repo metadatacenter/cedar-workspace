@@ -1345,6 +1345,33 @@ describe("Modern metadata host", () => {
     await Promise.resolve();
     expect(instanceDownloads).toBe(2);
   });
+  it("syncs host instanceName to CEE and dismisses an open CEE download menu before confirming", async () => {
+    await edit();
+    const typedCee = cee as unknown as { instanceName?: string | null };
+    expect(typedCee.instanceName).toBe("Saved metadata");
+
+    host.name = "  Updated Host Name  ";
+    host.changed();
+    expect(typedCee.instanceName).toBe("Updated Host Name");
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "cdk-overlay-backdrop cdk-overlay-backdrop-showing";
+    let backdropClicked = 0;
+    backdrop.addEventListener("click", () => {
+      backdropClicked++;
+      backdrop.remove();
+    });
+    const instanceButton = document.createElement("button");
+    instanceButton.setAttribute("data-download", "instance");
+    cee.append(backdrop, instanceButton);
+
+    const confirmSpy = vi.spyOn(TestBed.inject(Confirmation), "confirm");
+    confirmSpy.mockResolvedValueOnce(false);
+    instanceButton.click();
+    await Promise.resolve();
+    expect(backdropClicked).toBe(1);
+    expect(confirmSpy).toHaveBeenCalledOnce();
+  });
   it("automatically rechecks access on window focus after a 401 save refusal without losing edits", async () => {
     await edit();
     host.name = "Unsaved title";

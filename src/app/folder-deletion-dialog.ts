@@ -213,6 +213,20 @@ export interface DeletionOutcome {
         font-size: var(--cedar-font-size-small);
         margin: var(--cedar-space-1) 0 0 0;
       }
+      /* A window too short for a fixed header, footer and a useful body between them scrolls all
+         three together (such as 400% zoom). */
+      @media (max-height: 360px) {
+        dialog[open] {
+          display: block;
+          overflow-y: auto;
+        }
+        .deletion-body,
+        .deletion-inventory,
+        .outside-instances-list {
+          overflow: visible;
+          max-height: none;
+        }
+      }
     `,
   ],
 })

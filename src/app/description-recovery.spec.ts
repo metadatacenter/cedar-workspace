@@ -326,4 +326,27 @@ describe("a description that changed elsewhere", () => {
     expect(editor.error()).toBe("");
     fixture.destroy();
   });
+
+  it("ignores whitespace-only description edits and trims before PATCH", async () => {
+    const { fixture, editor, request } = await changed();
+    editor.snapshot.set({
+      data: { ...editor.snapshot()!.data, "schema:description": "" },
+      etag: '"e1"',
+    });
+    editor.draft.set("   \n\t  ");
+    expect(editor.dirty).toBe(false);
+    await editor.save();
+    expect(request).not.toHaveBeenCalledWith(expect.anything(), "PATCH", expect.anything(), expect.anything());
+
+    editor.draft.set("  trimmed text  ");
+    expect(editor.dirty).toBe(true);
+    await editor.save();
+    expect(request).toHaveBeenCalledWith(
+      expect.anything(),
+      "PATCH",
+      { "schema:description": "trimmed text" },
+      '"e1"',
+    );
+    fixture.destroy();
+  });
 });

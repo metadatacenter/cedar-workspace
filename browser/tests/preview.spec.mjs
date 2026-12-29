@@ -456,3 +456,24 @@ test('Tab and Shift+Tab go round the preview, through the editor, without leavin
   await page.keyboard.press('Tab');
   expect((await place()).id).toBe(start.id);
 });
+
+test('artifact preview dialog scrolls header and body together at 400% zoom (360 by 180)', async ({page, api}) => {
+  const {button} = await setup(page, 'template');
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false', {timeout: 20000});
+  await page.setViewportSize({width: 360, height: 180});
+  const metrics = await dialog.evaluate((el) => {
+    const body = el.querySelector('section');
+    return {
+      dialogOverflowY: getComputedStyle(el).overflowY,
+      dialogScrollHeight: el.scrollHeight,
+      dialogClientHeight: el.clientHeight,
+      sectionHeight: Math.round(body.getBoundingClientRect().height),
+    };
+  });
+  expect(['auto', 'scroll']).toContain(metrics.dialogOverflowY);
+  expect(metrics.dialogScrollHeight).toBeGreaterThan(metrics.dialogClientHeight);
+  expect(metrics.sectionHeight).toBeGreaterThan(100);
+});

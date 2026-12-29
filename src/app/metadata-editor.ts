@@ -408,6 +408,13 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     // made while the request was pending must remain untouched and dirty.
     if (this.name.trim() === typedName) this.name = savedName;
     this.baselineName = savedName;
+    this.syncEditorInstanceName();
+  }
+  private syncEditorInstanceName(name = this.chosenName()) {
+    const editor = this.editor?.nativeElement as
+      | (CedarEmbeddableEditorElement & { instanceName?: string | null })
+      | undefined;
+    if (editor) editor.instanceName = name;
   }
   private defaultName() {
     return this.i18n.t("Metadata.DefaultName", { template: this.templateName });
@@ -607,6 +614,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
           if (Object.keys(this.cee.currentMetadata ?? {}).length === 0) ceeRefused = true;
         },
       };
+      this.syncEditorInstanceName();
       if (saved)
         this.cee.templateAndInstanceObject = {
           templateObject: template,
@@ -632,6 +640,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
       ]);
       if (!operation.current()) return;
       this.attachEditorListeners(this.cee);
+      this.syncEditorInstanceName();
       this.refreshQuality();
       this.baseline = metadataKey(this.cee.currentMetadata);
       this.baselineDraft = this.draftProblemsKey();
@@ -774,26 +783,51 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
     if (!MetadataEditor.INSTANCE_DOWNLOAD_IDS.has(downloadId)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    this.dismissDownloadMenu(button);
     void this.confirmDirtyDownload(button, downloadId);
   };
+  private dismissDownloadMenu(button: HTMLButtonElement) {
+    const root = this.editor?.nativeElement.shadowRoot ?? this.editor?.nativeElement;
+    const backdrop = root?.querySelector<HTMLElement>(
+      ".cdk-overlay-backdrop.cdk-overlay-backdrop-showing",
+    );
+    if (backdrop) {
+      backdrop.click();
+      return;
+    }
+    const menu = button.closest<HTMLElement>('[role="menu"], .cdk-overlay-pane');
+    if (menu) {
+      menu.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }),
+      );
+    }
+  }
   private async confirmDirtyDownload(button: HTMLButtonElement, downloadId: string) {
     const decision = this.state.checkpoint();
     const accepted = await this.confirmation.confirm(
       this.i18n.t("Metadata.DownloadUnsaved"),
     );
     if (!accepted || !this.alive || !decision()) return;
+    this.syncEditorInstanceName();
     const root = this.editor?.nativeElement.shadowRoot ?? this.editor?.nativeElement;
-    let target: HTMLButtonElement | null =
-      button.isConnected || root?.contains(button) ? button : null;
+    const usable = (candidate: HTMLButtonElement | null): candidate is HTMLButtonElement =>
+      !!candidate &&
+      (candidate.isConnected || !!root?.contains(candidate)) &&
+      (typeof candidate.checkVisibility !== "function" || candidate.checkVisibility());
+    let target: HTMLButtonElement | null = usable(button) ? button : null;
     if (!target) {
       const trigger = root?.querySelector<HTMLButtonElement>(".download-trigger");
       if (trigger) {
         trigger.click();
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        if (!this.alive || !decision()) return;
-        target = root?.querySelector<HTMLButtonElement>(
-          `button[data-download="${downloadId}"]`,
-        ) ?? null;
+        for (let attempt = 0; attempt < 5 && !target; attempt++) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 10));
+          if (!this.alive || !decision()) return;
+          const found =
+            root?.querySelector<HTMLButtonElement>(
+              `button[data-download="${downloadId}"]`,
+            ) ?? null;
+          if (usable(found)) target = found;
+        }
       }
     }
     if (!target) return;
@@ -841,6 +875,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
   };
   readonly changed = () => {
     if (this.loading() || !this.alive) return;
+    this.syncEditorInstanceName();
     const metadata = this.cee.currentMetadata;
     const name = this.name;
     let key: string | undefined;
@@ -1126,6 +1161,7 @@ export class MetadataEditor implements AfterViewInit, OnDestroy {
         this.state.reloadRequired.set(true);
         throw new Error(this.i18n.t("Metadata.NoRevision"));
       }
+      this.syncEditorInstanceName();
       const snapshot = this.cee.captureSave();
       if (!snapshot)
         throw new Error(this.i18n.t("Metadata.UnreadableInstance"));

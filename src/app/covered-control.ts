@@ -39,8 +39,7 @@ function queryDeepControls(root: ParentNode): HTMLElement[] {
   return found;
 }
 
-/**
- * Where the controls of `within` show in the window, other than those `ignored` leaves out. One that
+/** Where the controls of `within` show in the window, other than those `ignored` leaves out. One that
  * is scrolled out of sight shows nowhere.
  */
 export function controlBoxes(within: ParentNode, ignored: (control: HTMLElement) => boolean): Box[] {
@@ -60,6 +59,38 @@ export function controlBoxes(within: ParentNode, ignored: (control: HTMLElement)
     })
     .filter(({ control, box }) => box.right > box.left && box.bottom > box.top && control.checkVisibility())
     .map(({ box }) => box);
+}
+
+/**
+ * Visible text line rectangles inside `within` (excluding `ignored` subtrees and visually hidden
+ * regions), clipped to their scroll containers. Used as a secondary tie-breaker so floating notices
+ * avoid covering headings, instructions, and table headers when open space exists.
+ */
+export function textBoxes(within: ParentNode, ignored: (element: HTMLElement) => boolean): Box[] {
+  if (typeof document.createTreeWalker !== "function" || typeof document.createRange !== "function")
+    return [];
+  const areas = new Map<Element, Box>();
+  const boxes: Box[] = [];
+  const range = document.createRange();
+  const walker = document.createTreeWalker(within, NodeFilter.SHOW_TEXT);
+  let node: Node | null;
+  while ((node = walker.nextNode())) {
+    if (!node.nodeValue || !node.nodeValue.trim()) continue;
+    const parent = node.parentElement;
+    if (!parent || ignored(parent)) continue;
+    if (parent.closest("script, style, template, .sr-only, [aria-hidden='true']")) continue;
+    if (typeof parent.checkVisibility === "function" && !parent.checkVisibility()) continue;
+    const parentRect = parent.getBoundingClientRect();
+    if (parentRect.width <= 1 || parentRect.height <= 1) continue;
+    const clip = shownIn(parent, areas);
+    if (clip.right <= clip.left || clip.bottom <= clip.top) continue;
+    range.selectNodeContents(node);
+    for (const rect of Array.from(range.getClientRects())) {
+      const box = common(clip, rect);
+      if (box.right > box.left && box.bottom > box.top) boxes.push(box);
+    }
+  }
+  return boxes;
 }
 
 /** How much of the controls at `boxes` something shown at `box` would cover. */

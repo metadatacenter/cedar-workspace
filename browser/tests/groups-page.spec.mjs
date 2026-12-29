@@ -47,7 +47,7 @@ async function serve(page, groups, rosters = {}) {
       return self
         ? answer({ administrators: roster(id).filter((entry) => entry.administrator).map(({ user }) => ({ firstName: user.firstName, lastName: user.lastName })) })
         : answer({}, 403);
-    if (own) return answer({ member: roster(id).some((entry) => entry.user["@id"] === me), administrator: false });
+    if (own) return answer({ member: Boolean(self), administrator: Boolean(self?.administrator) });
     if (part === "users") {
       if (request.method() === "PUT") {
         const people = Object.fromEntries([...roster(id).map((entry) => entry.user), alex, sam, ...state.people].map((user) => [user["@id"], user]));
@@ -377,6 +377,25 @@ test("only a member who does not run the group is offered to leave it", async ({
   await on.answer("Yes");
   await expect(on.runBy).toHaveText([/Sam Curator/]);
   await expect(on.leave).toBeVisible();
+});
+
+test("selecting a non-member or non-admin group never provokes a 403 on /users", async ({ page, api }) => {
+  const userRosterRequests = [];
+  page.on("request", (req) => {
+    if (req.method() === "GET" && /\/groups\/[^/]+\/users$/.test(req.url()))
+      userRosterRequests.push(req.url());
+  });
+  await serve(page, [g("joined", "Joined team"), g("other", "Other team")], {
+    joined: [member(alex), member(sam, true)],
+    other: [member(sam, true)],
+  });
+  const on = parts(page);
+  await page.goto("/groups?groupId=other");
+  await expect(page.locator(".groups-selected-message")).toContainText("You are not a member");
+  await page.goto("/groups?groupId=joined");
+  await expect(on.leave).toBeVisible();
+  await expect(on.runBy).toHaveText([/Sam Curator/]);
+  expect(userRosterRequests).toEqual([]);
 });
 
 test("leaving that is refused or slow says so, and a server without names keeps the page as it was", async ({ page, api }) => {

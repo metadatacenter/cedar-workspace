@@ -118,6 +118,23 @@ for (const width of [1440, 375]) {
   });
 }
 
+test('recursive delete dialog scrolls as a single container at 400% zoom (360 by 180)', async ({page, api}) => {
+  await page.setViewportSize({width: 360, height: 180});
+  const dialog = await openFolderDeletion(page);
+  const metrics = await dialog.evaluate((el) => {
+    const body = el.querySelector('.deletion-body');
+    return {
+      dialogOverflowY: getComputedStyle(el).overflowY,
+      dialogScrollHeight: el.scrollHeight,
+      dialogClientHeight: el.clientHeight,
+      bodyHeight: Math.round(body.getBoundingClientRect().height),
+    };
+  });
+  expect(['auto', 'scroll']).toContain(metrics.dialogOverflowY);
+  expect(metrics.dialogScrollHeight).toBeGreaterThan(metrics.dialogClientHeight);
+  expect(metrics.bodyHeight).toBeGreaterThan(40);
+});
+
 test('a non-owner receives a clear refusal with no deletion action available', async ({page, api}) => {
   const dialog = await openFolderDeletion(page, deletionOwnerRefusal);
   await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeDisabled();

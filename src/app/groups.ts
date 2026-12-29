@@ -731,7 +731,16 @@ export class Groups implements OnInit, OnDestroy {
         throw new Error(this.i18n.t("Groups.InvalidResponse"));
       let members: Member[] | null = null;
       let memberEtag: string | null = null;
+      let membership: CallerMembership | null = null;
+      const own = this.own();
       let restricted = !!detail.data.specialGroup;
+      // When the directory already told us the caller is not an administrator of this group,
+      // check self-membership first rather than provoking a guaranteed 403 on `/users`.
+      if (!restricted && own !== null && !own.get(g["@id"])?.administrator) {
+        membership = await this.readCallerMembership(g, operation.signal);
+        if (!operation.current()) return;
+        if (!membership?.administrator) restricted = true;
+      }
       if (!restricted) {
         try {
           const roster = await this.api.request<{ users: Member[] }>(
@@ -753,9 +762,11 @@ export class Groups implements OnInit, OnDestroy {
         }
       }
       // An authorized roster already establishes our relationship. Otherwise ask only about self.
-      const membership = members
-        ? this.ownMembership(members)
-        : await this.readCallerMembership(g, operation.signal);
+      if (members) {
+        membership = this.ownMembership(members);
+      } else if (membership === null) {
+        membership = await this.readCallerMembership(g, operation.signal);
+      }
       const administrators =
         !members && !detail.data.specialGroup && membership?.member && !membership.administrator
           ? await this.readAdministrators(g, operation.signal)

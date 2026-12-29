@@ -945,6 +945,30 @@ th:nth-child(2) {
     display: none;
   }
 }
+/* Below 372 px (including 320 px 400%-zoom viewports), let the sticky actions header shrink to
+   fit the row action controls and tighten table cell insets so localized column headers such as
+   Hungarian "Módosítva" stay uncovered without horizontal scrolling. */
+@media (max-width: 371px) {
+  .workspace {
+    @include name-gives-way(72px);
+  }
+  .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table {
+    th,
+    td {
+      padding-inline: var(--cedar-space-1);
+    }
+    th button,
+    th .column-label {
+      padding-inline: var(--cedar-space-1);
+    }
+    th:last-child {
+      width: auto;
+    }
+    .row-actions a {
+      margin: 0;
+    }
+  }
+}
 /* With the panel open or on a narrower phone, the table still scrolls sideways, and its last column, each row's actions
    and the heading's Sort options, stays at the listing's right edge while the other columns scroll
    beneath it. A pinned cell paints its row's background so that the columns beneath stay hidden,
@@ -971,10 +995,12 @@ th:nth-child(2) {
     tbody tr:hover > td:last-child {
       --pinned-row: var(--cedar-surface-subtle);
     }
-    tr:is(.selected, .explorer-drop-target) > td:last-child {
+    tbody tr:is(.selected, .explorer-drop-target) > td:last-child,
+    tbody tr:is(.selected, .explorer-drop-target):hover > td:last-child {
       --pinned-row: var(--cedar-surface-selected);
     }
-    tr.explorer-move-complete > td:last-child {
+    tbody tr.explorer-move-complete > td:last-child,
+    tbody tr.explorer-move-complete:hover > td:last-child {
       --pinned-row: var(--cedar-status-success-surface);
     }
     td:last-child {
