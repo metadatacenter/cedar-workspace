@@ -518,6 +518,8 @@ for (const size of [
       const notice = page.locator(".toast");
       await expect(notice).toContainText("Group members saved.");
       await expect(notice).toBeInViewport({ ratio: 1 });
+      await expect(notice.getByRole("button")).toBeInViewport({ ratio: 1 });
+      expect(await notice.evaluate((toast) => toast.scrollWidth <= toast.clientWidth + 1)).toBe(true);
       expect(await notice.evaluate((toast) => {
         const box = toast.getBoundingClientRect();
         return [...document.querySelectorAll("main button, main input, main textarea, main [tabindex='0']")]

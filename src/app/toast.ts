@@ -201,6 +201,8 @@ export class Toast {
           if (candidate >= first.width - 8 || candidate > innerWidth - 8) continue;
           toast.style.maxWidth = `${candidate}px`;
           const box = toast.getBoundingClientRect();
+          // Never squeeze a toast narrower than its own content and dismiss button.
+          if (toast.scrollWidth > toast.clientWidth + 1) break;
           scan(box.width, box.height, candidate);
           if (clear()) break;
         }

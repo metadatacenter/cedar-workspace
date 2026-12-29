@@ -2,6 +2,7 @@
 
 .toast {
   @include overlay-spacing.feedback;
+  box-sizing: border-box;
   position: fixed;
   z-index: var(--cedar-layer-overlay);
   right: var(--cedar-space-4);
@@ -25,6 +26,10 @@
     top: calc(var(--workspace-topbar-height) + var(--cedar-space-1));
     bottom: auto;
   }
+}
+span {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 button {
   color: inherit;
