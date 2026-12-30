@@ -92,6 +92,11 @@ export function actions(r: Resource, i18n: Pick<I18n, "t">, together?: MovedToge
             enabled: cap("publish"),
           },
           {
+            id: "renumber",
+            label: label("ResourceActions.RenumberDraft"),
+            enabled: cap("publish"),
+          },
+          {
             id: "draft",
             label: label("ResourceActions.CreateDraft"),
             enabled: cap("createDraft"),
@@ -125,6 +130,15 @@ export function actions(r: Resource, i18n: Pick<I18n, "t">, together?: MovedToge
       case "copy":
       case "download":
         return r.resourceType !== "folder";
+      case "renumber":
+        // The server lets the person who may publish a draft renumber it, and no other version has a
+        // number to change. Until the draft's report says what the person may do, the action is listed
+        // disabled, so that the answer for their own draft moves no action below it.
+        return (
+          versioned(r) &&
+          r["bibo:status"] === "bibo:draft" &&
+          (!r.currentUserPermissions || action.enabled)
+        );
       case "publish":
       case "draft":
         return ["template", "element", "field", "value-constraint"].includes(

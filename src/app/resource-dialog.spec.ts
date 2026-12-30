@@ -297,6 +297,7 @@ describe("Conditional action dialogs", () => {
     ["move", "ResourceActions.Move"],
     ["delete", "ResourceActions.Delete"],
     ["publish", "ResourceActions.Publish"],
+    ["renumber", "ResourceActions.RenumberDraft"],
     ["draft", "ResourceActions.CreateDraft"],
     ["make-open", "ResourceActions.MakeOpen"],
     ["make-not-open", "ResourceActions.MakeNotOpen"],

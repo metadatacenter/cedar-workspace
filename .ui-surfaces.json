@@ -422,6 +422,23 @@
       "test": "browser/tests/surfaces.spec.mjs"
     },
     {
+      "id": "workspace.renumber-draft",
+      "name": "Renumber draft",
+      "section": "Resource Dialogs",
+      "parent": "workspace.workspace-view",
+      "contract": "dialog",
+      "scenario": "renumber",
+      "selector": "cedar-resource-dialog dialog",
+      "states": ["open"],
+      "source": [
+        {
+          "file": "src/app/resource-dialog.html",
+          "anchor": "aria-labelledby=\"dialog-title\""
+        }
+      ],
+      "test": "browser/tests/surfaces.spec.mjs"
+    },
+    {
       "id": "workspace.create-draft",
       "name": "Create Draft",
       "section": "Resource Dialogs",

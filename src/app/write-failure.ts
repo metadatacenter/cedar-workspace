@@ -12,8 +12,8 @@ export function uncertainWrite(error: unknown): boolean {
 }
 
 /**
- * Whether the server refused to publish an artifact, or to create a draft of it, because only its owner
- * may, whatever role the caller holds. Nothing was written, so the outcome is known and nothing needs
+ * Whether the server refused to publish an artifact, to renumber it or to create a draft of it, because
+ * only its owner may, whatever role the caller holds. Nothing was written, so the outcome is known and nothing needs
  * recovering.
  */
 export function refusedToNonOwner(error: unknown): boolean {
@@ -22,6 +22,28 @@ export function refusedToNonOwner(error: unknown): boolean {
     error.status === 403 &&
     error.code === "versioningOnlyByOwner"
   );
+}
+
+/** Whether the server refused to renumber a draft to a version not above that of the version before it. */
+export function refusedVersionOrder(error: unknown): boolean {
+  return (
+    error instanceof HttpError &&
+    error.status === 400 &&
+    error.reason === "versionNotAbovePredecessor"
+  );
+}
+
+/**
+ * The translation key that says why a draft could not be renumbered, for the two refusals that come
+ * from its place among its versions, and otherwise nothing.
+ */
+export function renumberingRefusal(error: unknown): string {
+  if (!(error instanceof HttpError)) return "";
+  if (error.status === 400 && error.code === "publishedArtifactCanNotBeChanged")
+    return "ResourceDialog.RenumberPublished";
+  if (error.status === 409 && error.code === "versioningOnlyOnLatest")
+    return "ResourceDialog.RenumberNotLatest";
+  return "";
 }
 
 /** The reasons the server gives for a write refused by a deployment-level value-constraint switch. */

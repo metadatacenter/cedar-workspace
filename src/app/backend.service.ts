@@ -256,6 +256,7 @@ export class Backend {
           !pathname.includes("/users/") &&
           !pathname.endsWith("/permissions") &&
           !pathname.endsWith("/publication") &&
+          !pathname.endsWith("/version") &&
           !pathname.endsWith("/annotations");
         headers["Content-Type"] = mergePatch
           ? "application/merge-patch+json"

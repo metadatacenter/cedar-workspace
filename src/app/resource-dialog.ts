@@ -5,7 +5,12 @@ import {
   resourcePathId,
 } from "./resource-address";
 import { OperationCoordinator } from "./operation-coordinator";
-import { refusedToNonOwner, writeRequiresRecovery } from "./write-failure";
+import {
+  refusedToNonOwner,
+  refusedVersionOrder,
+  renumberingRefusal,
+  writeRequiresRecovery,
+} from "./write-failure";
 import {
   ActionJournalStore,
   actionJournalScope,
@@ -57,6 +62,7 @@ import {
   can,
   openThroughAFolder,
   openThroughText,
+  previousVersions,
 } from "./resource";
 import { I18n } from "./i18n";
 import { ServerLanguage } from "./server-text";
@@ -76,6 +82,8 @@ const recoveryCapabilities: Readonly<Record<string, string>> = {
   delete: "deleteResource",
   "make-open": "enableOpenView",
   "make-not-open": "disableOpenView",
+  // The server allows a renumbering to whoever may publish the draft.
+  renumber: "publish",
 };
 
 @Component({
@@ -143,7 +151,11 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   readonly reloadRequired = signal(false);
   readonly inspectionRequired = signal(false);
   private get conditional() {
-    return ["rename", "move", "delete", "make-open", "make-not-open"].includes(this.action);
+    return ["rename", "renumber", "move", "delete", "make-open", "make-not-open"].includes(this.action);
+  }
+  /** Whether the action is sent with the revision the dialog read. */
+  private get revisioned() {
+    return this.conditional || this.action === "publish";
   }
   private readonly injector = inject(Injector);
   readonly error = signal("");
@@ -156,6 +168,8 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   private attempted = false;
   /** A name the server refused, and why. It applies until the person changes the name. */
   private refusedName: { name: string; reason: string } | null = null;
+  /** A version the server found not above the draft's predecessor, which rules out every lower one too. */
+  private refusedVersion: Version | null = null;
   /** How many instances the template to delete has, which the server keeps it for. */
   readonly instances = signal(0);
   name = "";
@@ -171,8 +185,11 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   /** The name the dialog last suggested for a copy, and the destination it was made for. */
   private suggested = { name: "", folder: "" };
   private initialValues: string | null = null;
-  /** The name and description the item had when the dialog last read it. */
-  private stored: { name: string; description: string } | null = null;
+  /**
+   * The name, description and version the item had when the dialog last read it. A version that cannot
+   * be read is null.
+   */
+  private stored: { name: string; description: string; version: Version | null } | null = null;
   private etag: string | null = null;
   private alive = true;
   // New folder, Copy and Create Draft mint the identity they create at the first submit and send it
@@ -194,6 +211,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           move: "move",
           delete: "delete",
           publish: "publish",
+          renumber: "edit",
           draft: "new-record",
           "make-open": "globe",
           "make-not-open": "lock",
@@ -210,6 +228,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         move: "ResourceDialog.Headings.Move",
         delete: "ResourceDialog.Headings.Delete",
         publish: "ResourceDialog.Headings.Publish",
+        renumber: "ResourceDialog.Headings.RenumberDraft",
         draft: "ResourceDialog.Headings.Draft",
         "make-open": "ResourceDialog.Headings.MakeOpen",
         "make-not-open": "ResourceDialog.Headings.MakeNotOpen",
@@ -229,6 +248,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           move: "ResourceActions.Move",
           delete: "ResourceActions.Delete",
           publish: "ResourceActions.Publish",
+          renumber: "ResourceActions.RenumberDraft",
           draft: "ResourceActions.CreateDraft",
           "make-open": "ResourceActions.MakeOpen",
           "make-not-open": "ResourceActions.MakeNotOpen",
@@ -248,10 +268,13 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
   }
   /**
    * Whether the action would change nothing: a Rename that leaves the name and description as they are,
-   * or a Move to the folder that already holds every item. After an attempt whose outcome is not known
-   * the stored state may already be the one asked for, and the action can still be sent to settle it.
+   * a renumbering to the version the draft has, or a Move to the folder that already holds every item.
+   * After an attempt whose outcome is not known the stored state may already be the one asked for, and
+   * the action can still be sent to settle it. Reloading settles a renumbering itself.
    */
   get unchanged(): boolean {
+    if (this.action === "renumber")
+      return !!this.stored?.version && compareVersions(this.version, this.stored.version) === 0;
     if (this.attempted || !this.stored) return false;
     if (this.action === "rename")
       return (
@@ -303,9 +326,9 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     const values = this.values();
     const resource = this.resource;
     const action = this.action;
-    // Publishing and drafting ask only for a version, which is quick to choose again.
+    // Publishing, renumbering and drafting ask only for a version, which is quick to choose again.
     if (
-      !["publish", "draft"].includes(this.action) &&
+      !["publish", "renumber", "draft"].includes(this.action) &&
       this.initialValues !== null &&
       this.values() !== this.initialValues &&
       !(await this.confirmation.confirm(
@@ -330,6 +353,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     const draft = { name: this.name, description: this.description, version: this.version };
     const destination = recovering ? this.target : this.folder;
     const operation = this.state.begin("load", ["browse"]);
+    let storedVersion: Version | null = null;
     this.busy.set(true);
     this.etag = null;
     this.error.set("");
@@ -345,20 +369,26 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         if (current)
           this.version =
             this.action === "draft" ? stepVersion(current, 2, 1) : current;
-        if (
-          ["rename", "move", "delete", "make-open", "make-not-open", "publish"].includes(
-            this.action,
-          )
-        ) {
+        if (this.revisioned) {
           const reply = await this.api.snapshot(
             r,
-            this.action === "delete" || this.action === "rename" || this.action === "publish",
+            ["delete", "rename", "publish", "renumber"].includes(this.action),
             operation.signal,
           );
           if (!operation.current()) return;
           // The read must be of this item and carry its revision, which the action is sent with.
           if (reply.data?.["@id"] !== r["@id"] || !reply.etag?.trim())
             throw new Error(this.i18n.t("ResourceDialog.NoRevision"));
+          if (this.action === "renumber") {
+            storedVersion = parseVersion(reply.data["pav:version"]);
+            // The draft already has the version asked for, so the attempt whose reply was lost took effect.
+            if (recovering && storedVersion && compareVersions(storedVersion, draft.version) === 0) {
+              operation.finish();
+              this.saved.emit(this.outcome());
+              return;
+            }
+            if (storedVersion) this.version = storedVersion;
+          }
           if (recovering && this.conditional) {
             const report = await this.api.report(r, operation.signal);
             if (!operation.current()) return;
@@ -398,7 +428,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         this.state.report.some((entry) => entry.status === "pending"),
       );
       this.initialValues = this.values();
-      this.stored = { name: this.name, description: this.description };
+      this.stored = { name: this.name, description: this.description, version: storedVersion };
       if (recovering) Object.assign(this, draft);
       if (this.alive) {
         this.preparing.set(false);
@@ -585,8 +615,9 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     return this.namesFolder ? refusedFolderName(e, this.i18n) : "";
   }
   /**
-   * The resource server refuses a draft that does not raise the version and a
-   * publication that lowers it. Below 0.0.1 is refused here even when the current
+   * The resource server refuses a draft that does not raise the version, a
+   * publication that lowers it and a renumbering that does not leave the draft
+   * above the version before it. Below 0.0.1 is refused here even when the current
    * version cannot be read, since no artifact is numbered lower.
    */
   get versionError() {
@@ -594,6 +625,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       return this.i18n.t("ResourceDialog.VersionNotBefore", {
         version: formatVersion(FIRST_VERSION),
       });
+    if (this.action === "renumber") return this.renumberingError;
     const current = parseVersion(this.resource?.["pav:version"]);
     if (!current) return "";
     const order = compareVersions(this.version, current);
@@ -602,6 +634,23 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       return this.i18n.t("ResourceDialog.VersionAfter", { version });
     if (this.action === "publish" && order < 0)
       return this.i18n.t("ResourceDialog.VersionNotBefore", { version });
+    return "";
+  }
+  /**
+   * A draft can be renumbered up or down while it stays above the version before it. The history lists
+   * only the versions the person may read, so the closest one listed can be older than the draft's
+   * predecessor. The server then has the last word.
+   */
+  private get renumberingError() {
+    const previous = parseVersion(
+      this.resource && previousVersions(this.resource)[0]?.["pav:version"],
+    );
+    if (previous && compareVersions(this.version, previous) <= 0)
+      return this.i18n.t("ResourceDialog.VersionAfter", { version: formatVersion(previous) });
+    if (this.refusedVersion && compareVersions(this.version, this.refusedVersion) <= 0)
+      return this.i18n.t("ResourceDialog.VersionNotAbovePrevious", {
+        version: formatVersion(this.refusedVersion),
+      });
     return "";
   }
   async submit() {
@@ -627,12 +676,7 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
     let attempted = false;
     let created: unknown;
     try {
-      if (
-        ["rename", "move", "delete", "make-open", "make-not-open", "publish"].includes(
-          this.action,
-        ) &&
-        !this.etag
-      )
+      if (this.revisioned && !this.etag)
         throw new Error(this.i18n.t("ResourceDialog.NoRevision"));
       this.sentVersion = this.version;
       if (journaled) this.retain(true);
@@ -695,6 +739,14 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
             this.etag,
           );
           break;
+        case "renumber":
+          await this.api.request(
+            this.api.path(this.resource!) + "/version",
+            "PATCH",
+            { newVersion: formatVersion(this.version) },
+            this.etag,
+          );
+          break;
         case "draft":
           created = (
             await this.api.request("/command/create-draft-artifact", "POST", {
@@ -746,16 +798,22 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
         // Nothing moved, and another folder can be chosen at once.
         this.attempted = false;
         this.error.set(this.i18n.t("ResourceDialog.NameTakenThere", { name: this.name.trim() }));
+      } else if (operation.current() && this.action === "renumber" && refusedVersionOrder(e)) {
+        // Nothing was written, and another version can be sent at once.
+        this.refusedVersion = this.version;
       } else if (operation.current() && this.ownerOnly(e)) {
-        // Only the owner may publish an artifact or create a draft of it. Nothing happened, so nothing is
-        // kept for a later attempt to settle, and the identity this attempt was sent under is discarded.
+        // Only the owner may publish an artifact, renumber it or create a draft of it. Nothing happened, so
+        // nothing is kept for a later attempt to settle, and the identity this attempt was sent under is
+        // discarded.
         this.forget();
         this.identity = null;
         this.error.set(
           this.i18n.t(
             this.action === "publish"
               ? "ResourceDialog.PublishOnlyByOwner"
-              : "ResourceDialog.DraftOnlyByOwner",
+              : this.action === "renumber"
+                ? "ResourceDialog.RenumberOnlyByOwner"
+                : "ResourceDialog.DraftOnlyByOwner",
           ),
         );
       } else if (operation.current()) {
@@ -771,7 +829,9 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
           !!this.identity &&
           e instanceof HttpError &&
           [409, 412, 428].includes(e.status);
+        const renumbering = this.action === "renumber" ? renumberingRefusal(e) : "";
         if (occupied) this.error.set("");
+        else if (renumbering) this.error.set(this.i18n.t(renumbering));
         else this.fail(e);
       }
     } finally {
@@ -805,9 +865,9 @@ export class ResourceDialog implements OnInit, AfterViewInit, OnDestroy {
       (this.action === "publish" || !!this.identity)
     );
   }
-  /** Whether this Publish or Create Draft was refused because the person is not the artifact's owner. */
+  /** Whether the server refused this version action because the person is not the artifact's owner. */
   private ownerOnly(error: unknown) {
-    return ["publish", "draft"].includes(this.action) && refusedToNonOwner(error);
+    return ["publish", "renumber", "draft"].includes(this.action) && refusedToNonOwner(error);
   }
   /** Retry offers a lookup only where one can settle the outcome. */
   get settles() {

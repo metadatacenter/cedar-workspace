@@ -98,7 +98,9 @@
           @if(currentSources.includes('HHEARVS')){ <p>{{ 'ResourceDialog.HHEARVSCoverage' | translate }}</p> }
         </div>
       }
-      } @if(['publish','draft'].includes(action)){<div class="field"
+      } @if(action==='renumber'){
+      <p>{{'ResourceDialog.ChooseDraftVersion' | translate}}</p>
+      } @if(['publish','renumber','draft'].includes(action)){<div class="field"
         ><span id="version-label" class="field-label">{{'Common.Version' | translate}}</span><cedar-version-picker
           labelledBy="version-label"
           [describedBy]="versionError ? 'version-error' : ''"

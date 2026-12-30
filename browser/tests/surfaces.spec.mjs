@@ -140,6 +140,7 @@ for (const [key, label] of Object.entries({
   download: "Download",
   move: "Move",
   publish: "Publish",
+  renumber: "Renumber draft",
   draft: "Create Draft",
   delete: "Delete",
   "make-open": "Enable OpenView",
@@ -444,7 +445,7 @@ async function checkDialogSpacing(dialog) {
 }
 
 const stackedDialogs = new Set([
-  'new-folder', 'rename', 'copy', 'move', 'publish', 'draft', 'delete', 'make-open', 'download', 'compare-versions',
+  'new-folder', 'rename', 'copy', 'move', 'publish', 'renumber', 'draft', 'delete', 'make-open', 'download', 'compare-versions',
   'selection-delete-simple', 'selection-delete', 'confirmation', 'recursive-delete-owner', 'recursive-delete-confirmation',
   'recursive-delete-permissions', 'recursive-delete-references',
   'delete-group', 'group-administrator', 'transfer-ownership', 'delete-api-key', 'discard-metadata',

@@ -133,7 +133,7 @@ it("says an item was deleted, that a change was saved, and where an item went", 
   };
   expect(said("delete")).toBe("Deleted.");
   expect(said("publish")).toBe("Published.");
-  for (const action of ["rename", "make-open", "make-not-open"])
+  for (const action of ["rename", "renumber", "make-open", "make-not-open"])
     expect(said(action), action).toBe("Saved.");
   const went = (action: string, name: string, folder = resource("Reports", "folder")) => {
     m.host.dialog.set({ action, resource: resource("a"), folder: "home" });

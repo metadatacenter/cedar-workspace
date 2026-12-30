@@ -10,11 +10,12 @@ import { jsonObject } from "../testing/json-object";
 // The deployment's base is module state that outlives a test.
 afterEach(() => useDeploymentDomain(null));
 
-for (const action of ["rename", "new-folder", "copy", "draft", "publish"])
+for (const action of ["rename", "renumber", "new-folder", "copy", "draft", "publish"])
   for (const status of [0, 200, 400, 401, 403, 408, 409, 412, 422, 428, 500])
     it(`${action} ${status}: preserves intent and requires the appropriate recovery`, async () => {
       useDeploymentDomain("example");
       const r = resource("item");
+      if (action === "renumber") r.currentUserPermissions = {availableActions: ["publish"]};
       const request = vi.fn().mockResolvedValue({data: {resources: [], totalCount: 0}});
       const snapshot = vi.fn().mockResolvedValue({data: r, etag: '"old"'});
       const report = vi.fn().mockResolvedValue({data: r});
@@ -23,7 +24,7 @@ for (const action of ["rename", "new-folder", "copy", "draft", "publish"])
       host.action = action; host.resource = r; host.folder = "home";
       await host.load();
       host.target = "home"; host.targetResource = {...resource("home", "folder"), currentUserPermissions: {capabilities: ["copyIntoFolder"]}};
-      host.name = "My draft"; host.description = "Keep this";
+      host.name = "My draft"; host.description = "Keep this"; host.version = [2, 0, 0];
       request.mockClear().mockRejectedValue(new HttpError(status, "Rejected"));
       await host.submit();
       const recovery = ![400, 422].includes(status);
@@ -37,7 +38,7 @@ for (const action of ["rename", "new-folder", "copy", "draft", "publish"])
         expect(host.description).toBe("Keep this");
         snapshot.mockResolvedValue({data: {...r, "schema:description": "Remote"}, etag: '"new"'});
         await host.load();
-        if (action === "rename") {
+        if (action === "rename" || action === "renumber") {
           expect(host.reloadRequired()).toBe(false);
           request.mockResolvedValue({});
           await host.submit();

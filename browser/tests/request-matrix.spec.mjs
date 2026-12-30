@@ -130,6 +130,15 @@ const SITES = {
     before: (page, t) => resourceAction(page, t, "ResourceActions.Publish"),
     act: submitDialog,
   },
+  "renumbering a draft": {
+    conditional: true,
+    request: (method, path) => method === "PATCH" && path.endsWith("/templates/template/version"),
+    before: (page, t) => resourceAction(page, t, "ResourceActions.RenumberDraft"),
+    act: async (page) => {
+      await page.locator("dialog[open] cedar-version-picker input").first().fill("2");
+      await submitDialog(page);
+    },
+  },
   "deleting": {
     conditional: true,
     request: (method, path) => method === "DELETE" && path.includes("/templates/template"),

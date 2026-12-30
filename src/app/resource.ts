@@ -125,6 +125,17 @@ export const versioned = (r: Resource) =>
   r.resourceType === "element" ||
   r.resourceType === "field" ||
   r.resourceType === "value-constraint";
+/**
+ * The versions older than this one, newest first.
+ *
+ * The report lists the whole version history, newest first and including this
+ * version, so the previous ones are those after it.
+ */
+export function previousVersions(r: Resource): Resource[] {
+  const versions = r.versions ?? [];
+  const here = versions.findIndex((v) => v["@id"] === r["@id"]);
+  return here < 0 ? [] : versions.slice(here + 1);
+}
 const titleCase = new TitleCasePipe();
 // A version's publication status, translated when Workspace knows it.
 export function statusText(r: Resource, i18n: Pick<I18n, "known">): string {

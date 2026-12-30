@@ -414,6 +414,19 @@ describe("Backend identities and requests", () => {
     await api.request("/folders/f", "PUT", { a: 1 }, null);
     expect(sent(1).headers).not.toHaveProperty("If-Match");
   });
+  it.each([
+    ["/templates/t/publication", "application/json"],
+    ["/templates/t/version", "application/json"],
+    ["/templates/t", "application/merge-patch+json"],
+  ])("sends a PATCH of %s as %s with its revision", async (path, type) => {
+    await api.request(path, "PATCH", { newVersion: "1.1.0" }, '"revision"');
+    expect(sent()).toMatchObject({
+      url: "https://resource.example" + path,
+      method: "PATCH",
+      body: '{"newVersion":"1.1.0"}',
+    });
+    expect(headers(fetcher, 0)).toMatchObject({ "Content-Type": type, "If-Match": '"revision"' });
+  });
   it("gives up after one refreshed retry is refused", async () => {
     const refresh = vi.fn((_seconds: number, ok: () => void) => ok());
     api["auth"].refreshToken = refresh;

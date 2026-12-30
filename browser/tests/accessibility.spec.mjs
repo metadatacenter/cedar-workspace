@@ -305,6 +305,14 @@ const states = {
       page.locator("dialog[open]").getByRole("textbox", { name: "Patch", exact: true }),
     ).toBeVisible();
   },
+  "renumber draft dialog": async (page) => {
+    await dashboard(page);
+    await action(page, "Renumber draft");
+    // A version below 0.0.1 shows the dialog with its error.
+    const dialog = page.locator("dialog[open]");
+    await dialog.getByRole("textbox", { name: "Major", exact: true }).fill("0");
+    await expect(dialog.getByRole("alert")).toHaveText("Use version 0.0.1 or later.");
+  },
 };
 /**
  * The states a narrow window rearranges, scanned again at the narrow width the visual suite takes.

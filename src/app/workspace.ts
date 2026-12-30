@@ -81,6 +81,7 @@ import {
   versioned,
   listingPath,
   pageSize,
+  previousVersions,
   resourceIcon,
   resourceLink,
   collections,
@@ -2044,17 +2045,7 @@ export class Workspace {
     if (r.everybodyPermission === "write") return "Dashboard.EveryoneCanEdit";
     return null;
   }
-  /**
-   * The versions older than this one, newest first.
-   *
-   * The report lists the whole version history, newest first and including this
-   * version, so the previous ones are those after it.
-   */
-  previousVersions(r: Resource): Resource[] {
-    const versions = r.versions ?? [];
-    const here = versions.findIndex((v) => v["@id"] === r["@id"]);
-    return here < 0 ? [] : versions.slice(here + 1);
-  }
+  readonly previousVersions = previousVersions;
   /** The version after this one, which the latest has none of; the report lists versions newest first. */
   nextVersion(r: Resource): Resource | undefined {
     const versions = r.versions ?? [];

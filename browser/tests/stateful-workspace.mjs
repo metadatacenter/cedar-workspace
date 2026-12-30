@@ -5,7 +5,9 @@ const collections = { folder: "folders", template: "templates", element: "templa
 /**
  * A server that keeps its items, for tests that follow what an action leaves behind. `items` lists each
  * item's id, type, name and folder. Home holds what names no folder. The state is open to the test: an
- * item can be renamed, closed to the person or refused while the page is open.
+ * item can be renamed, closed to the person or refused while the page is open. An item can also name its
+ * `version`, its `status` and the `actions` its permissions offer, and items of one `series` are
+ * versions of the same artifact, listed newest first in each one's report.
  */
 export async function statefulWorkspace(page, items) {
   const state = { items: new Map(), requests: [], refuse: null, hold: null };
@@ -26,9 +28,19 @@ export async function statefulWorkspace(page, items) {
     "schema:description": item.description,
     ...(item.modified ? { "pav:lastUpdatedOn": item.modified } : {}),
     ...(item.instances ? { numberOfInstances: item.instances } : {}),
-    currentUserPermissions: { owner: true, capabilities: item.capabilities },
+    ...(item.version ? { "pav:version": item.version } : {}),
+    ...(item.status ? { "bibo:status": "bibo:" + item.status } : {}),
+    currentUserPermissions: {
+      owner: item.owner ?? true,
+      capabilities: item.capabilities,
+      ...(item.actions ? { availableActions: item.actions } : {}),
+    },
   });
-  const report = (item) => ({ ...describe(item), pathInfo: path(item).map(describe) });
+  const report = (item) => ({
+    ...describe(item),
+    pathInfo: path(item).map(describe),
+    ...(item.series ? { versions: [...state.items.values()].filter((other) => other.series === item.series).map(describe) } : {}),
+  });
   const refusal = (status, errorKey, message, parameters = {}) => ({ status, json: { errorKey, message, parameters } });
   const taken = (item, folder, name) =>
     [...state.items.values()].some((other) => other !== item && other.folder === folder && other.name === name);
@@ -45,7 +57,7 @@ export async function statefulWorkspace(page, items) {
     const request = route.request(), url = new URL(request.url()), method = request.method();
     const [collection, id, part] = decodeURIComponent(url.pathname).replace(/^.*\/api\/resource\//, "").split("/");
     const body = request.postDataJSON();
-    state.requests.push({ method, path: url.pathname, query: url.searchParams, body });
+    state.requests.push({ method, path: url.pathname, query: url.searchParams, body, revision: request.headers()["if-match"], type: request.headers()["content-type"] });
     const answer = (json, status = 200) =>
       route.fulfill({ status, json, headers: { ETag: `"${state.items.get(id)?.revision ?? 1}"` } });
     if (state.hold) await state.hold({ method, collection, id, part });
@@ -79,6 +91,12 @@ export async function statefulWorkspace(page, items) {
     if (!item || collections[item.type] !== collection) return route.fallback();
     if (part === "contents") return answer({ ...listing([...state.items.values()].filter((r) => r.folder === id), url.searchParams), pathInfo: path(item).map(describe) });
     if (part === "publication") return answer(describe(item));
+    if (part === "version") {
+      if (request.headers()["if-match"] !== `"${item.revision}"`)
+        return route.fulfill(refusal(412, "artifactHasMovedOn", "The artifact has changed since it was read"));
+      Object.assign(item, { version: body.newVersion, revision: item.revision + 1 });
+      return answer(describe(item));
+    }
     if (method === "PATCH") {
       const name = body["schema:name"] ?? item.name;
       if (item.type === "folder" && taken(item, item.folder, name)) return route.fulfill(refusal(409, "nodeAlreadyPresent", "There is already a resource with the same name in the requested folder!", { name }));
