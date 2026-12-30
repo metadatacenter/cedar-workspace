@@ -903,13 +903,8 @@ th:nth-child(2) {
     @include name-gives-way;
   }
 }
-/* From 372 px, a phone has room for the name, the modification date and the row's actions. The Info panel
-   gives the version, which the listing leaves out there. A phone has no pointer to show a shortened name
-   in full, so the name wraps. */
-@media (max-width: 760px) {
-  .workspace {
-    @include name-gives-way(112px);
-  }
+/* A name that takes as many lines as it needs. */
+@mixin name-wraps {
   .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table > tbody > tr > td:first-child {
     a,
     .explorer-name {
@@ -941,6 +936,15 @@ th:nth-child(2) {
       }
     }
   }
+}
+/* From 372 px, a phone has room for the name, the modification date and the row's actions. The Info panel
+   gives the version, which the listing leaves out there. A phone has no pointer to show a shortened name
+   in full, so the name wraps. */
+@media (max-width: 760px) {
+  .workspace {
+    @include name-gives-way(112px);
+  }
+  @include name-wraps;
   .table-scroll:not(.explorer-grid) > .explorer-scroll-content > table > * > tr > :nth-child(3) {
     display: none;
   }
@@ -1042,6 +1046,17 @@ th:nth-child(2) {
   .workspace {
     @include pinned-actions;
   }
+}
+/* Text that a browser enlarges on its own outgrows the name's column, so there the name wraps, in a
+   column wide enough for its longer words, and the row's actions stay in view. A width in em follows
+   the enlarged text and a width in pixels does not, so neither range holds any window at the text's
+   ordinary size or under page zoom. At 200% the two cover every window from 761 to 2200 pixels. */
+@media (min-width: 761px) and (max-width: 47.5em), (min-width: 1101px) and (max-width: 68.75em) {
+  :is(.workspace, .workspace.right-collapsed) {
+    @include name-gives-way(7em);
+    @include pinned-actions;
+  }
+  @include name-wraps;
 }
 th:last-child {
   width: 130px;

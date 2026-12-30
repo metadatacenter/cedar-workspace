@@ -22,6 +22,8 @@ const firefoxLaunch =
     : {};
 const port = Number(process.env.PORT || 4797);
 const fullTrace = process.env.CEDAR_TEST_TRACE === "on";
+// Firefox alone applies text-only zoom on request.
+const FIREFOX_ONLY = "**/text-zoom.spec.mjs";
 export default defineConfig({
   reporter: [[process.env.CI ? "line" : "list"], ["json", { outputFile: `test-reports/cedar-playwright-${process.pid}.json` }]],
   testDir: "./tests",
@@ -33,6 +35,7 @@ export default defineConfig({
   projects: [
     {
       name: "",
+      testIgnore: FIREFOX_ONLY,
       use: {
         browserName: "chromium",
         // Complete raster tiles keep the existing zero-difference pixel baselines stable.
@@ -41,6 +44,7 @@ export default defineConfig({
     },
     ...["firefox", "webkit"].map((browserName) => ({
       name: browserName,
+      testIgnore: browserName === "firefox" ? [] : FIREFOX_ONLY,
       // Chromium alone exposes CDP's continuous synthetic touch input.
       grepInvert: new RegExp(CHROMIUM_ONLY),
       use: {
