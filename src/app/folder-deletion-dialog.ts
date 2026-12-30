@@ -214,11 +214,15 @@ export interface DeletionOutcome {
         margin: var(--cedar-space-1) 0 0 0;
       }
       /* A window too short for a fixed header, footer and a useful body between them scrolls all
-         three together (such as 400% zoom). */
+         three together (such as 400% zoom). The block layout drops the stack's gap, so the footer
+         keeps it as a margin, and a focused action's ring stays clear of the text above it. */
       @media (max-height: 360px) {
         dialog[open] {
           display: block;
           overflow-y: auto;
+        }
+        footer {
+          margin-block-start: var(--cedar-space-3);
         }
         .deletion-body,
         .deletion-inventory,

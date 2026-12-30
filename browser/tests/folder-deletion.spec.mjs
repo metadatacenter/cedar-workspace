@@ -135,6 +135,22 @@ test('recursive delete dialog scrolls as a single container at 400% zoom (360 by
   expect(metrics.bodyHeight).toBeGreaterThan(40);
 });
 
+test('the focus ring on Refresh inventory clears the line above it at 400% zoom (320 by 225)', async ({page, api}) => {
+  await page.setViewportSize({width: 320, height: 225});
+  const dialog = await openFolderDeletion(page);
+  const refresh = dialog.getByRole('button', {name: 'Refresh inventory', exact: true});
+  await dialog.getByRole('button', {name: 'Cancel', exact: true}).focus();
+  await page.keyboard.press('Tab');
+  await expect(refresh).toBeFocused();
+  const {ringTop, lineBottom} = await refresh.evaluate(button => {
+    const style = getComputedStyle(button);
+    const reach = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    const above = button.closest('footer').previousElementSibling;
+    return {ringTop: button.getBoundingClientRect().top - reach, lineBottom: above.getBoundingClientRect().bottom};
+  });
+  expect(ringTop).toBeGreaterThanOrEqual(lineBottom);
+});
+
 test('a non-owner receives a clear refusal with no deletion action available', async ({page, api}) => {
   const dialog = await openFolderDeletion(page, deletionOwnerRefusal);
   await expect(dialog.getByRole('button', {name: 'Delete', exact: true})).toBeDisabled();
