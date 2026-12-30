@@ -555,15 +555,6 @@ const narrowAccess = (target, text, measured) => ({
   reason:
     "In a narrow window the Permissions dialog's body scrolls, and axe cannot tell whether the dialog's surface lies under text scrolled out of view. Scrolled into view, nothing lies over it, and it meets 4.5:1 against the dialog.",
 });
-/** A popup button's `aria-controls`, which axe asks to have checked against the popup. */
-const popupButton = (label, popup, states) => ({
-  rule: "aria-valid-attr-value",
-  target: `button[aria-label="${label}"]`,
-  text: label,
-  states,
-  measured: `dialog #resource-filters-0-${popup}`,
-  reason: `axe cannot tell whether a popup button's aria-controls names its popup. The ${label} chip names its open dialog.`,
-});
 
 /**
  * Results axe could not decide, each settled by a measurement this spec repeats. axe gives up on
@@ -641,15 +632,6 @@ const settled = [
   // Text axe cannot see whole behind its background.
   {
     rule: "color-contrast",
-    target: "section:nth-child(4) > p",
-    text: "Choose one user or group",
-    states: ["permissions"],
-    measured: "7.45:1",
-    reason:
-      "The Permissions dialog's body can scroll, and axe cannot tell whether the dialog's surface lies under all of this paragraph. Nothing lies over it, and it meets 4.5:1 against the dialog.",
-  },
-  {
-    rule: "color-contrast",
     target: "span",
     text: "Make Sam Curator the owner",
     states: ["owner confirmation"],
@@ -691,9 +673,6 @@ const settled = [
     measured: "16.10:1",
     reason: "As the role select in the permissions dialog.",
   },
-  // A popup button that names its popup.
-  popupButton("Type", "type", typeFilterStates),
-  popupButton("Last modified", "date", ["date filter"]),
 ];
 
 /** Fail on any undecided result `state` leaves that the settled list does not name, and measure the rest. */
