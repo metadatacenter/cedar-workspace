@@ -9,7 +9,7 @@ const items = [
   { id: "study-1", name: "Study first edition", series: "study", version: "1.0.0", status: "published", actions: ["createDraft"] },
   { id: "fresh", name: "Fresh", version: "0.0.1", ...publishable },
 ];
-const dialog = (page) => page.getByRole("dialog", { name: "Renumber draft", exact: true });
+const dialog = (page) => page.getByRole("dialog", { name: "Renumber Draft", exact: true });
 const button = (page, name) => dialog(page).getByRole("button", { name, exact: true });
 const part = (page, name) => dialog(page).getByRole("textbox", { name, exact: true });
 const alert = (page) => dialog(page).getByRole("alert");
@@ -23,7 +23,7 @@ async function ready(page) {
   await expect(button(page, "Cancel")).toBeEnabled();
 }
 async function renumber(page, name) {
-  await choose(page, name, "Renumber draft");
+  await choose(page, name, "Renumber Draft");
   await ready(page);
 }
 /** Refuse the next renumbering, and answer the ones after it. */
@@ -35,7 +35,7 @@ function refuseOnce(server, status, json) {
   };
 }
 
-test("Renumber draft is offered on a head draft its owner can publish, and nowhere else", async ({ page, api }) => {
+test("Renumber Draft is offered on a head draft its owner can publish, and nowhere else", async ({ page, api }) => {
   await statefulWorkspace(page, [
     ...items,
     { id: "constraint", type: "field", name: "Field draft", version: "0.2.0", ...publishable },
@@ -52,10 +52,10 @@ test("Renumber draft is offered on a head draft its owner can publish, and nowhe
     const report = page.waitForResponse((response) => response.request().method() === "GET" && /\/(report|folders\/folder)$/.test(new URL(response.url()).pathname));
     await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
     await report;
-    if (offered) await expect(menuItem(page, "Renumber draft")).toBeEnabled();
+    if (offered) await expect(menuItem(page, "Renumber Draft")).toBeEnabled();
     else {
       await expect(menuItem(page, "Delete")).toBeEnabled();
-      await expect(menuItem(page, "Renumber draft")).toHaveCount(0);
+      await expect(menuItem(page, "Renumber Draft")).toHaveCount(0);
     }
     await page.keyboard.press("Escape");
   }
@@ -68,18 +68,18 @@ test("a draft is renumbered down as far as the version before it allows, and sho
   await expect(part(page, "Major")).toHaveValue("2");
   // The version it has is not a change.
   await expect(alert(page)).toHaveCount(0);
-  await expect(button(page, "Renumber draft")).toBeDisabled();
+  await expect(button(page, "Renumber Draft")).toBeDisabled();
   for (const refused of ["1.0.0", "0.9.0"]) {
     await setVersion(page, refused);
     await expect(alert(page)).toHaveText("Use a version later than 1.0.0.");
     await expect(part(page, "Major")).toHaveAttribute("aria-invalid", "true");
     await expect(part(page, "Major")).toHaveAccessibleDescription("Use a version later than 1.0.0.");
-    await button(page, "Renumber draft").click();
+    await button(page, "Renumber Draft").click();
   }
   expect(server.writes()).toEqual([]);
   await setVersion(page, "1.1.0");
   await expect(alert(page)).toHaveCount(0);
-  await button(page, "Renumber draft").click();
+  await button(page, "Renumber Draft").click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(notice(page)).toHaveText("Saved.");
   expect(server.writes().map(({ method, path, body, revision, type }) => ({ method, path, body, revision, type }))).toEqual([
@@ -105,7 +105,7 @@ test("a draft with no version before it takes any version from 0.0.1, typed or p
   await expect(alert(page)).toHaveText("Use version 0.0.1 or later.");
   // An emptied box is no version, and letters are not taken.
   await part(page, "Patch").fill("");
-  await expect(button(page, "Renumber draft")).toBeDisabled();
+  await expect(button(page, "Renumber Draft")).toBeDisabled();
   await part(page, "Patch").pressSequentially("x4");
   await expect(part(page, "Patch")).toHaveValue("4");
   // Firefox empties the clipboard of a paste a script makes, so a plain event carries the text.
@@ -118,19 +118,19 @@ test("a draft with no version before it takes any version from 0.0.1, typed or p
   await paste("3.2.1");
   await expect(part(page, "Major")).toHaveValue("3");
   await expect(part(page, "Patch")).toHaveValue("1");
-  await button(page, "Renumber draft").click();
+  await button(page, "Renumber Draft").click();
   await expect(row(page, "Fresh")).toContainText("3.2.1");
   expect(server.writes().map(({ body }) => body)).toEqual([{ newVersion: "3.2.1" }]);
 });
 
-test("Renumber draft works from the keyboard, and Escape closes it without asking", async ({ page, api }) => {
+test("Renumber Draft works from the keyboard, and Escape closes it without asking", async ({ page, api }) => {
   const server = await statefulWorkspace(page, items);
   await open(page);
   const trigger = page.getByRole("button", { name: "Actions for Study", exact: true });
   const start = async () => {
     await trigger.focus();
     await page.keyboard.press("Enter");
-    await menuItem(page, "Renumber draft").focus();
+    await menuItem(page, "Renumber Draft").focus();
     await page.keyboard.press("Enter");
     await ready(page);
     await expect(button(page, "Close dialog")).toBeFocused();
@@ -148,7 +148,7 @@ test("Renumber draft works from the keyboard, and Escape closes it without askin
   expect(server.writes()).toEqual([]);
   await start();
   await page.keyboard.press("ArrowUp");
-  await expect(button(page, "Renumber draft")).toBeEnabled();
+  await expect(button(page, "Renumber Draft")).toBeEnabled();
   await page.keyboard.press("Enter");
   await expect(row(page, "Study")).toContainText("3.0.0");
   expect(server.writes()).toHaveLength(1);
@@ -161,13 +161,13 @@ test("a draft changed since it was read is reloaded, and then takes the version 
   // Someone else changes the draft while the dialog is open.
   Object.assign(server.items.get("study-2"), { revision: 7, version: "2.5.0" });
   await setVersion(page, "3.0.0");
-  await button(page, "Renumber draft").click();
+  await button(page, "Renumber Draft").click();
   await expect(alert(page)).toHaveText("This item changed since it was read. Refresh, then try again.");
-  await expect(button(page, "Renumber draft")).toBeDisabled();
+  await expect(button(page, "Renumber Draft")).toBeDisabled();
   await button(page, "Retry").click();
   await expect(alert(page)).toHaveCount(0);
   await expect(part(page, "Major")).toHaveValue("3");
-  await button(page, "Renumber draft").click();
+  await button(page, "Renumber Draft").click();
   await expect(row(page, "Study")).toContainText("3.0.0");
   expect(server.writes().map(({ revision }) => revision)).toEqual(['"1"', '"7"']);
 });
@@ -178,13 +178,13 @@ test("a draft that has gained a successor says so, and Retry finds that it can n
   await renumber(page, "Study");
   refuseOnce(server, 409, { errorKey: "versioningOnlyOnLatest", message: "Versioning is only possible on the latest version" });
   await setVersion(page, "3.0.0");
-  await button(page, "Renumber draft").click();
+  await button(page, "Renumber Draft").click();
   await expect(alert(page)).toHaveText("This draft was not renumbered. A newer version exists, or another change to its versions is in progress.");
   server.items.get("study-2").actions = [];
   server.items.get("study-2").capabilities = ["readResource"];
   await button(page, "Retry").click();
   await expect(alert(page)).toHaveText("The current resource permissions do not allow this operation.");
-  await expect(button(page, "Renumber draft")).toBeDisabled();
+  await expect(button(page, "Renumber Draft")).toBeDisabled();
   await button(page, "Cancel").click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(row(page, "Study")).toContainText("2.0.0");
@@ -202,7 +202,7 @@ for (const [name, status, json, text] of [
     await renumber(page, "Study");
     refuseOnce(server, status, json);
     await setVersion(page, "3.0.0");
-    await button(page, "Renumber draft").click();
+    await button(page, "Renumber Draft").click();
     await expect(alert(page)).toHaveText(text);
     await expect(button(page, "Retry")).toHaveCount(0);
     await expect(part(page, "Major")).toHaveValue("3");
@@ -214,13 +214,13 @@ test("a version not above one the person cannot see is refused beside the versio
   await renumber(page, "Fresh");
   refuseOnce(server, 400, { errorKey: "invalidInput", errorReasonKey: "versionNotAbovePredecessor" });
   await setVersion(page, "0.4.0");
-  await button(page, "Renumber draft").click();
+  await button(page, "Renumber Draft").click();
   const refusal = "Version 0.4.0 is not later than the published version before this draft. Use a later version.";
   await expect(alert(page)).toHaveText(refusal);
   await expect(part(page, "Minor")).toHaveAccessibleDescription(refusal);
   await expect(button(page, "Retry")).toHaveCount(0);
   await part(page, "Minor").fill("5");
   await expect(alert(page)).toHaveCount(0);
-  await button(page, "Renumber draft").click();
+  await button(page, "Renumber Draft").click();
   await expect(row(page, "Fresh")).toContainText("0.5.0");
 });

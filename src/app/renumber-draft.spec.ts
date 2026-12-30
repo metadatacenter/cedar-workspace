@@ -12,7 +12,7 @@ import type { Version } from "./version-picker";
 import { actions } from "./workspace";
 
 /**
- * Renumber draft changes the version a draft carries. The server allows it to whoever may publish the
+ * Renumber Draft changes the version a draft carries. The server allows it to whoever may publish the
  * draft, takes any version above that of the version before it, and refuses a stale revision.
  */
 const id = "https://repo.example/templates/10000000-0000-4000-8000-000000000001";
@@ -69,7 +69,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-describe("The Renumber draft action", () => {
+describe("The Renumber Draft action", () => {
   const i18n = { t: (key: string) => key };
   const offered = (r: Resource) => actions(r, i18n).find((a) => a.id === "renumber");
 
@@ -174,11 +174,11 @@ describe("The versions a draft can take", () => {
   });
 });
 
-describe("The Renumber draft dialog", () => {
+describe("The Renumber Draft dialog", () => {
   it("reads the content revision, and says what it does", async () => {
     const { dialog } = await open(successor());
     expect(snapshot).toHaveBeenCalledExactlyOnceWith(expect.anything(), true, expect.any(AbortSignal));
-    expect(dialog.heading).toBe("Renumber draft");
+    expect(dialog.heading).toBe("Renumber Draft");
     expect(dialog.headingIcon).toBe("edit");
     expect(dialog.submitLabel).toBe("ResourceActions.RenumberDraft");
   });

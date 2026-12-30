@@ -140,7 +140,7 @@ for (const [key, label] of Object.entries({
   download: "Download",
   move: "Move",
   publish: "Publish",
-  renumber: "Renumber draft",
+  renumber: "Renumber Draft",
   draft: "Create Draft",
   delete: "Delete",
   "make-open": "Enable OpenView",

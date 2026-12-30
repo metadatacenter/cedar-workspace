@@ -395,7 +395,7 @@
     "Move": "Move",
     "Rename": "Rename",
     "Publish": "Publish",
-    "RenumberDraft": "Renumber draft",
+    "RenumberDraft": "Renumber Draft",
     "CreateDraft": "Create Draft",
     "Delete": "Delete",
     "MakeOpen": "Enable OpenView",
@@ -419,7 +419,7 @@
       "Move": "Move",
       "Delete": "Delete",
       "Publish": "Publish",
-      "RenumberDraft": "Renumber draft",
+      "RenumberDraft": "Renumber Draft",
       "Draft": "Create Draft",
       "MakeOpen": "Enable OpenView",
       "MakeNotOpen": "Disable OpenView"

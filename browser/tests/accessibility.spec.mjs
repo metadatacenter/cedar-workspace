@@ -307,7 +307,7 @@ const states = {
   },
   "renumber draft dialog": async (page) => {
     await dashboard(page);
-    await action(page, "Renumber draft");
+    await action(page, "Renumber Draft");
     // A version below 0.0.1 shows the dialog with its error.
     const dialog = page.locator("dialog[open]");
     await dialog.getByRole("textbox", { name: "Major", exact: true }).fill("0");

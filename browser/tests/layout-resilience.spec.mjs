@@ -73,9 +73,9 @@ const screens = {
     await action(page, "Publish");
     await expect(page.locator("dialog[open]").getByRole("textbox", { name: "Patch", exact: true })).toBeVisible();
   },
-  "Renumber draft": async (page) => {
+  "Renumber Draft": async (page) => {
     await dashboard(page);
-    await action(page, "Renumber draft");
+    await action(page, "Renumber Draft");
     await expect(page.locator("dialog[open]").getByRole("textbox", { name: "Patch", exact: true })).toBeVisible();
   },
   "Create Draft": async (page) => {
@@ -350,7 +350,7 @@ const fields = {
       "Move",
       "Copy",
       "Publish",
-      "Renumber draft",
+      "Renumber Draft",
       "Create Draft",
       "New folder",
       "rename",

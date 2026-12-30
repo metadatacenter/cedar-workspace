@@ -423,7 +423,7 @@
     },
     {
       "id": "workspace.renumber-draft",
-      "name": "Renumber draft",
+      "name": "Renumber Draft",
       "section": "Resource Dialogs",
       "parent": "workspace.workspace-view",
       "contract": "dialog",
