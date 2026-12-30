@@ -228,6 +228,89 @@ for (const [screen, open] of Object.entries(screens)) {
     });
 }
 
+/**
+ * Text at twice its size in boxes that keep theirs, as a browser's text-only zoom draws it. A box
+ * whose height is fixed in pixels cuts its text, and the resize check reads neither a select's nor a
+ * clamped name's.
+ */
+async function enlargeText(page) {
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    const tokens = getComputedStyle(root);
+    for (const name of [
+      "--cedar-font-size",
+      "--cedar-font-size-small",
+      "--cedar-control-line-height-default",
+      "--cedar-control-line-height-authoring",
+    ])
+      root.style.setProperty(name, `${2 * parseFloat(tokens.getPropertyValue(name))}px`);
+  });
+}
+
+test("a resource card shows both lines of its name when only text is enlarged", async ({ page, api }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await screens["dashboard grid"](page);
+  const name = page.locator(".explorer-grid .explorer-name").first();
+  const drawn = await name.evaluate((box) => {
+    // Set on the name alone, because the browser enlarges a line and leaves a height in pixels.
+    const { fontSize, lineHeight } = getComputedStyle(box);
+    box.style.fontSize = `${2 * parseFloat(fontSize)}px`;
+    box.style.lineHeight = `${2 * parseFloat(lineHeight)}px`;
+    return { shown: box.clientHeight, needed: box.scrollHeight };
+  });
+  expect(drawn.needed, "name's text against its box").toBeLessThanOrEqual(drawn.shown + 1);
+});
+
+for (const [screen, selector] of [
+  ["dashboard list", ".version-filter select"],
+  ["Permissions", "dialog select"],
+])
+  test(`the select in ${screen} is as tall as its text when only text is enlarged`, async ({ page, api }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await screens[screen](page);
+    await enlargeText(page);
+    const drawn = await page
+      .locator(selector)
+      .first()
+      .evaluate((box) => {
+        const style = getComputedStyle(box);
+        return {
+          // A select reports its line height as normal, which its font draws at about 1.17.
+          line: 1.15 * parseFloat(style.fontSize),
+          room: box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+        };
+      });
+    expect(drawn.room, "room for a line of text").toBeGreaterThanOrEqual(drawn.line);
+  });
+
+for (const screen of ["categories", "Permissions"])
+  test(`${screen} keeps each role clear of the word Owner in a 320 px window`, async ({ page, api }) => {
+    await page.setViewportSize(VIEWPORTS.reflow);
+    await screens[screen](page);
+    const rows = await page.locator(".access-row:has(select)").evaluateAll((elements) =>
+      elements.map((row) => {
+        // The word is generated content that ends before the checkbox, so it is measured in a copy.
+        const owner = row.querySelector(".owner-cell");
+        return {
+          select: row.querySelector("select").getBoundingClientRect().right,
+          needed: (() => {
+            const word = document.createElement("span");
+            word.textContent = owner.dataset.label;
+            word.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+            word.style.fontSize = getComputedStyle(owner, "::before").fontSize;
+            owner.append(word);
+            const width = word.getBoundingClientRect().width;
+            word.remove();
+            return width;
+          })(),
+          checkbox: owner.querySelector("[role=checkbox], input").getBoundingClientRect().left,
+        };
+      }),
+    );
+    expect(rows.length, "rows with a role to choose").toBeGreaterThan(0);
+    for (const row of rows) expect(row.select, "role's right edge against the word").toBeLessThanOrEqual(row.checkbox - row.needed);
+  });
+
 /** Each screen with placeholders, the dialogs and tabs that hold the rest among them, and what each shows. */
 const fields = {
   "dashboard list": [screens["dashboard list"], ["Search", "No description"]],

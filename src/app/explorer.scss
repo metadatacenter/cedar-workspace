@@ -170,6 +170,9 @@ body.explorer-dragging.explorer-can-drop * {
 }
 .explorer-grid .explorer-name {
   @include patterns.resource-card-name;
+  // The clamp alone holds a name to two lines. A height in pixels would cut the second one when a
+  // browser enlarges only the text.
+  max-height: none;
   min-width: 0;
 }
 // Without a mark, the name's box is as wide as the card.
@@ -238,7 +241,6 @@ body.explorer-dragging.explorer-can-drop * {
 }
 .explorer-grid .explorer-schema .explorer-name {
   line-height: var(--cedar-control-line-height-authoring);
-  max-height: calc(2 * var(--cedar-control-line-height-authoring));
 }
 .explorer-grid .explorer-schema td:nth-child(2) {
   line-height: spacing.$card-meta-line-height;

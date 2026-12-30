@@ -164,6 +164,8 @@ footer > :first-child {
   border-radius: 0;
   // Reserve the chevron on the native select. The compact toolbar sets its own inset.
   @include spacing.apply(padding-inline, select-clearance);
+  // The select centres its text in the whole pill, so enlarged text keeps all of its height.
+  padding-block: 0;
   @media (min-width: 550px) and (max-width: 840px) {
     padding-inline: var(--explorer-filter-inset, var(--cedar-space-3));
   }

@@ -26,7 +26,9 @@ label {
 }
 select {
   width: 100%;
-  height: var(--cedar-control-height-default);
+  // A minimum, so that text enlarged on its own is not cut off.
+  height: auto;
+  min-height: var(--cedar-control-height-default);
   padding: var(--cedar-space-1) var(--cedar-space-3);
   border-color: var(--cedar-control-border-default);
 }

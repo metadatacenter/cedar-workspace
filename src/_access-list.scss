@@ -222,8 +222,11 @@ $action-slot: 28px;
     justify-content: flex-end;
     gap: var(--cedar-space-2);
   }
+  // A width rather than a flex basis, which Firefox and WebKit leave out of the cell's own width, so
+  // that the role's select ran over the word before the checkbox.
   .owner-cell::after {
-    flex: 0 0 $action-slot;
+    flex: none;
+    width: $action-slot;
     content: "";
   }
   .owner-press::before {
