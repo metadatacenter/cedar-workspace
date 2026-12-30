@@ -1627,8 +1627,7 @@ export class Workspace {
         ? rules["values"].length
         : (Array.isArray(rules["ontologies"]) ? rules["ontologies"].length : 0) +
           (Array.isArray(rules["branches"]) ? rules["branches"].length : 0) +
-          (Array.isArray(rules["classes"]) ? rules["classes"].length : 0) +
-          (Array.isArray(rules["valueSets"]) ? rules["valueSets"].length : 0);
+          (Array.isArray(rules["classes"]) ? rules["classes"].length : 0);
       if (count > 0) parts.push(this.i18n.counted("Dashboard.ControlledTermSources", count));
       const excludeCount = Array.isArray(rules["exclude"]) ? rules["exclude"].length : 0;
       if (excludeCount > 0) parts.push(this.i18n.counted("Dashboard.ControlledTermExclusions", excludeCount));
