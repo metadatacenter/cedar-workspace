@@ -534,6 +534,7 @@ test("a refusal is in the page's language", async ({ page, api }) => {
   await page.goto("/categories");
   await page.locator('[data-category="biology"]').click();
   await page.locator("#new-category-name").fill("Assays");
+  await expect(page.locator(".new-category button")).toBeEnabled();
   await page.locator("#new-category-name").press("Enter");
   await expect(page.getByRole("alert")).toHaveText("Itt már van „Assays” nevű kategória.");
   await expect(page.getByRole("alert").locator("[lang]")).toHaveCount(0);
