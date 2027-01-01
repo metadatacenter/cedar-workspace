@@ -260,6 +260,34 @@ test("the pop-up works from the keyboard, and one Escape gives focus back to the
   await expect(popup(page)).toHaveCount(0);
 });
 
+test("an Escape that arrives as the pop-up is drawn closes it, and focus is on the mark", async ({ page, api }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await open(page, "grid");
+  // The pop-up enters the page a task before it is given its item, and a key can arrive between the two.
+  await page.evaluate(() => {
+    window.escapes = 0;
+    new MutationObserver(() => {
+      if (window.escapes || !document.querySelector("cedar-shared-with")) return;
+      window.escapes++;
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await mark(page, "Tide Log").focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.evaluate(() => window.escapes)).toBe(1);
+  await expect(popup(page)).toHaveCount(0);
+  await expect.poll(() => focusedControl(page)).toBe('button "Who “Tide Log” is shared with"');
+  expect(errors).toEqual([]);
+
+  // The next one opens, reads and closes as any other.
+  await page.keyboard.press("Enter");
+  await expect(popup(page)).toBeFocused();
+  await expect(popup(page).locator("li")).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await expect(popup(page)).toHaveCount(0);
+});
+
 test("Escape closes the pop-up before it cancels a cut or clears a selection", async ({ page, api }) => {
   await open(page, "grid");
   await rowOf(page, "tide").locator(".explorer-modified").click();

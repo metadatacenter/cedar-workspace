@@ -101,6 +101,11 @@ export class SharedWith implements OnInit {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly open = new AbortController();
+  /**
+   * What this was told before it had its inputs, or null once it has them. Angular puts the pop-up in the
+   * page a task before it sets them, and a key, a resize or a change of focus can arrive in between.
+   */
+  private early: (() => void)[] | null = [];
 
   readonly resource = input.required<Resource>();
   /** The mark this was opened from, which it stands beside and gives focus back to. */
@@ -147,6 +152,10 @@ export class SharedWith implements OnInit {
   }
 
   ngOnInit() {
+    const early = this.early ?? [];
+    this.early = null;
+    for (const act of early) act();
+    if (this.open.signal.aborted) return;
     const listening = { capture: true, signal: this.open.signal };
     const elsewhere = (event: Event) => {
       const target = event.target as Node;
@@ -226,11 +235,13 @@ export class SharedWith implements OnInit {
   }
 
   protected focusLeft(event: FocusEvent) {
+    if (this.early) return void this.early.push(() => this.focusLeft(event));
     if (focusLeaves(event, this.host.nativeElement, this.mark())) this.close(false);
   }
 
   /** Close, and give focus back to the mark when `refocus` asks or when focus would be lost with this. */
   protected close(refocus: boolean) {
+    if (this.early) return void this.early.push(() => this.close(refocus));
     if (this.open.signal.aborted) return;
     this.open.abort();
     if (refocus || this.host.nativeElement.contains(document.activeElement))

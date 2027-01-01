@@ -117,6 +117,39 @@ describe("Shared with", () => {
     expect(popup()).toBeNull();
   });
 
+  it("closes on what it heard before it had its inputs, and reads nothing", () => {
+    const mark = document.createElement("button"),
+      other = document.createElement("button");
+    document.body.append(mark, other);
+    const heard: [string, () => void, Element][] = [
+      ["Escape", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })), mark],
+      ["a resize", () => window.dispatchEvent(new Event("resize")), other],
+      ["focus leaving the mark", () => (mark.focus(), other.focus()), other],
+    ];
+    for (const [name, arrive, focused] of heard) {
+      const request = vi.fn();
+      TestBed.configureTestingModule({
+        providers: [{ provide: Backend, useValue: { request } }, provideWorkspaceTranslations("en")],
+      });
+      other.focus();
+      // The pop-up is in the page here, and its inputs are not set.
+      const fixture = TestBed.createComponent(SharedWith);
+      const closed = vi.fn();
+      fixture.componentInstance.closed.subscribe(closed);
+      arrive();
+      expect(closed, name).not.toHaveBeenCalled();
+      fixture.componentRef.setInput("resource", resource);
+      fixture.componentRef.setInput("mark", mark);
+      fixture.detectChanges();
+      expect(closed, name).toHaveBeenCalledOnce();
+      expect(document.activeElement, name).toBe(focused);
+      expect(request, name).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+    }
+    mark.remove();
+    other.remove();
+  });
+
   it("refuses an answer that is not a list of roles", async () => {
     for (const [answer, groups] of [
       [{ data: { ...roles, userPermissions: undefined } }, [everyone, team]],
