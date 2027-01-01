@@ -5,8 +5,6 @@ import { type CategoryNode, findCategory, validCategoryTree } from "./category";
 import type { FilterOption } from "./filter-options";
 import type { Found } from "./filter-results";
 import { I18n } from "./i18n";
-import { type Principal, principalName } from "./principal";
-import { usersNamed } from "./principal-pages";
 import type { Listing, Resource } from "./resource";
 import { resourcePathId, resourceSelector } from "./resource-address";
 import { type YesNoField, yesNoFields } from "./yes-no-fields";
@@ -104,8 +102,8 @@ export class FilterDirectory {
     return resource["schema:name"] || resource.name || null;
   }
   /**
-   * The name of a user. The server names one only beside what they own or made, or in its list of
-   * everyone, which is read only when there is nothing of theirs to see. A page of a listing is read,
+   * The name of a user, which the server gives beside what they own or made. One with nothing there to
+   * see stays unknown, since only the list of every user also names them. A page of a listing is read,
    * since the server leaves out of it an artifact the index holds and the person may no longer read.
    */
   private async person(id: string): Promise<string | null> {
@@ -117,14 +115,7 @@ export class FilterDirectory {
       const found = data.resources?.find((resource) => resource[name])?.[name];
       if (found) return found;
     }
-    const [user] = await usersNamed<Principal>(
-      this.api,
-      "",
-      (user) => user["@id"].endsWith("/" + id),
-      1,
-      this.i18n.t("Permissions.InvalidResponse"),
-    );
-    return user ? principalName(user, this.i18n) : null;
+    return null;
   }
   async categoryTree(signal?: AbortSignal): Promise<CategoryNode> {
     const { data } = await this.api.request<unknown>("/categories/tree", "GET", undefined, undefined, signal);

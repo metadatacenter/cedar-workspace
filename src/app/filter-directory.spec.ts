@@ -65,14 +65,17 @@ describe("The names of what a filter holds", () => {
     await settle();
     expect(directory.name("person", ann)).toBe("Ann Author");
   });
-  it("come from the list of everyone when a person has nothing to see", async () => {
-    const { directory } = setup((path) =>
-      path.startsWith("/users?")
-        ? { users: [{ "@id": "https://repo.example.org/users/" + ann, firstName: "Ann" }], totalCount: 1, paging: {} }
-        : { resources: [], totalCount: 0 });
+  it("are unknown for a person with nothing to see, whom the list of every user is not read for", async () => {
+    const { directory, paths } = setup(() => ({ resources: [], totalCount: 0 }));
     directory.want("person", ann);
     await settle();
-    expect(directory.name("person", ann)).toBe("Ann");
+    expect(directory.name("person", ann)).toBe("unknown");
+    expect(paths()).toEqual([`/search?limit=50&owned_by=${ann}`, `/search?limit=50&created_by=${ann}`]);
+    // One found by name in the filter keeps the name it was found by.
+    directory.learn("person", ann, "Ann Author");
+    directory.want("person", ann);
+    expect(directory.name("person", ann)).toBe("Ann Author");
+    expect(paths()).toHaveLength(2);
   });
   it("are unknown where they cannot be read, and asked for again when next wanted", async () => {
     let answers = false;

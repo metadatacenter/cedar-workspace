@@ -337,6 +337,19 @@ test("a filter set inside a folder names it, until the folder or the last filter
   await expect.poll(() => listings.at(-1).pathname).toBe("/api/resource/folders/studies/contents");
 });
 
+test("a person with nothing to see is unknown, and the list of every user is not read", async ({ page, api }) => {
+  await filterChoices(page, api);
+  await page.route(/\/api\/resource\/search\?limit=50&(owned|created)_by=/, (route) => route.fulfill({ json: { resources: [], totalCount: 0 } }));
+  const directory = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/users") && !url.searchParams.get("q")) directory.push(url.href);
+  });
+  await page.goto("/dashboard?view=list&owned_by=f41d7e08-6297-493d-9a60-787268075e33");
+  await expect(chips(page)).toHaveText(["Folder: Home", "Owner: unknown", "More filters"]);
+  expect(directory).toEqual([]);
+});
+
 test("the menu and a popover work from the keyboard alone", async ({ page, api }) => {
   await filterChoices(page, api);
   await dashboard(page);
