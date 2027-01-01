@@ -212,32 +212,16 @@ const tables = [];
  */
 const exceptions = [];
 
-/**
- * Chromium and Firefox leave a text box's padding out of its clientWidth, and the check takes the padding
- * off again. The people finder's box, whose padding also makes room for an icon, then measures 48 px
- * less than the line its placeholder has: 180 px at 320 px wide, where it needs 139.
- */
-const paddingCountedTwice = ["reflow", "spacing"].flatMap((check) =>
-  ["Owner", "Created by"].map((filter) => ({
-    check,
-    kind: "clipped",
-    selector: ".popover cedar-group-picker input",
-    states: [`${filter} filter`],
-    why: "The whole placeholder shows. WebKit's clientWidth includes the padding, and it finds nothing here.",
-  })),
-);
-
 /** Each layout check by the name its tests carry. */
 const conditions = { reflow: "reflow", resize: "resize", "text spacing": "spacing" };
 
 for (const [screen, open] of Object.entries(screens)) {
   for (const [condition, name] of Object.entries(conditions))
-    test(`${screen} survives ${condition}`, async ({ page, api, browserName }) => {
+    test(`${screen} survives ${condition}`, async ({ page, api }) => {
       await page.setViewportSize(VIEWPORTS[name]);
       const exclude = (await open(page, api)) ?? [];
       await page.mouse.move(0, 0);
-      const request = { check: name, state: screen, scope, exclude,
-        exceptions: browserName === "webkit" ? exceptions : [...exceptions, ...paddingCountedTwice] };
+      const request = { check: name, state: screen, scope, exclude, exceptions };
       // Reach is measured at 320 px and at 640 by 400, and only reflow lets a table scroll in place.
       if (name !== "spacing") request.overlays = overlays;
       if (name === "reflow")
