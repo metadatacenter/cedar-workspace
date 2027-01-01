@@ -41,7 +41,20 @@ describe("The names of what a filter holds", () => {
     await settle();
     expect(directory.name("person", ann)).toBe("Ann Author");
     directory.want("person", ann);
-    expect(paths()).toEqual([`/search?limit=1&owned_by=${ann}`]);
+    expect(paths()).toEqual([`/search?limit=50&owned_by=${ann}`]);
+  });
+  it("come from a page of a listing, whose first match the server may have left out", async () => {
+    // The index counts two matches. The server drops the first, which the person may no longer read.
+    const { directory, paths } = setup((path) => {
+      const limit = Number(new URLSearchParams(path.split("?")[1]).get("limit"));
+      return path.startsWith("/search?")
+        ? { resources: limit > 1 ? [{ "@id": "x", ownedByUserName: "Ann Author" }] : [], totalCount: 2 }
+        : undefined;
+    });
+    directory.want("person", ann);
+    await settle();
+    expect(directory.name("person", ann)).toBe("Ann Author");
+    expect(paths().some((path) => path.startsWith("/users"))).toBe(false);
   });
   it("come from what a person made when they own nothing", async () => {
     const { directory } = setup((path) =>

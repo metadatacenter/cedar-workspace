@@ -99,15 +99,16 @@ export class FilterDirectory {
   }
   /**
    * The name of a user. The server names one only beside what they own or made, or in its list of
-   * everyone, which is read only when there is nothing of theirs to see.
+   * everyone, which is read only when there is nothing of theirs to see. A page of a listing is read,
+   * since the server leaves out of it an artifact the index holds and the person may no longer read.
    */
   private async person(id: string): Promise<string | null> {
     for (const [param, name] of [
       ["owned_by", "ownedByUserName"],
       ["created_by", "createdByUserName"],
     ] as const) {
-      const { data } = await this.api.request<Listing>(`/search?limit=1&${param}=${encodeURIComponent(id)}`);
-      const found = data.resources?.[0]?.[name];
+      const { data } = await this.api.request<Listing>(`/search?limit=50&${param}=${encodeURIComponent(id)}`);
+      const found = data.resources?.find((resource) => resource[name])?.[name];
       if (found) return found;
     }
     const [user] = await usersNamed<Principal>(
