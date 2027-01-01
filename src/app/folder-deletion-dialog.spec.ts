@@ -695,8 +695,11 @@ describe("a folder deletion that ends without completing", () => {
       m.host.cutItems.set([resource("instance-3", "instance"), resource("elsewhere", "instance")]);
       m.host.dialog.set({ action: "delete", resource: resource("folder", "folder"), folder: "home" });
       m.fixture.detectChanges();
-      const dialog = m.fixture.debugElement.query(By.directive(FolderDeletionDialog))
-        .componentInstance as FolderDeletionDialog;
+      // The dialog is loaded when it is first opened.
+      const dialog = await vi.waitFor(
+        () => defined(m.fixture.debugElement.query(By.directive(FolderDeletionDialog)), "dialog")
+          .componentInstance as FolderDeletionDialog,
+      );
       await vi.waitFor(() => expect(dialog.plan()).toEqual(plan));
       await dialog.confirm();
       expect(m.host.cutItems().map((r) => r["@id"])).toEqual(["elsewhere"]);
