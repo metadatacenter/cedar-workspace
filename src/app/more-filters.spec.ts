@@ -421,7 +421,8 @@ describe("No request the filters build is one the server refuses", () => {
           extend({}, types.length ? 2 : 3);
         }
     expect(requests).toBeGreaterThan(10_000);
-  });
+    // It takes about a second alone, and several where other suites run beside it.
+  }, 30_000);
   it("with an address that names any two filters, whatever page it opens", () => {
     for (const at of places)
       for (const types of kinds)

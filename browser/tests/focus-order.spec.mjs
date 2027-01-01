@@ -1094,6 +1094,7 @@ test("New, then Folder, opens its dialog, and closing it returns focus to New", 
   await loaded(page, "/dashboard");
   await page.getByRole("button", { name: "New", exact: true }).focus();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Folder", exact: true })).toBeVisible();
   expect(await tabSequence(page, 1)).toEqual(['button "Folder"']);
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "New folder", exact: true });
