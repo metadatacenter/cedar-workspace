@@ -1,0 +1,474 @@
+import { comparePixels } from "./browser-tags.mjs";
+import { test, expect, dashboard, filterChoices } from "./fixtures.mjs";
+import { focusedControl } from "./focus.mjs";
+
+const more = (page) => page.getByRole("button", { name: "More filters", exact: true });
+const menu = (page) => page.getByRole("dialog", { name: "More filters", exact: true });
+const popover = (page, filter) => page.getByRole("dialog", { name: `Filter by ${filter}`, exact: true });
+const apply = (page) => page.getByRole("button", { name: "Apply", exact: true });
+/** What the chips after the version say, in their order. */
+const chips = (page) => page.locator("cedar-filter-chip.added").getByRole("button").and(page.locator("button:not(.clear)"));
+/** Choose a filter from the menu, finding it by name as its later ones are. */
+async function choose(page, filter) {
+  await more(page).click();
+  await menu(page).getByRole("textbox", { name: "Find a filter" }).fill(filter);
+  await menu(page).getByRole("button", { name: filter, exact: true }).click();
+  await expect(menu(page)).toBeHidden();
+}
+/** What the last listing asked for, apart from what every listing does. */
+const asked = (listings) => {
+  const query = new URLSearchParams(listings.at(-1)?.searchParams);
+  for (const param of ["sort", "limit", "offset"]) query.delete(param);
+  return Object.fromEntries(query);
+};
+
+test("with no new filter set the page shows nothing new but the More filters chip", async ({ page, api }) => {
+  const listings = await filterChoices(page, api);
+  await dashboard(page);
+  const toolbar = page.getByRole("group", { name: "Resource filters", exact: true });
+  await expect(toolbar.getByRole("button")).toHaveText(["Type", "Last modified", "More filters"]);
+  await expect(more(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(toolbar.locator(".clear")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(listings.at(-1).pathname).toBe("/api/resource/folders/home/contents");
+  expect(asked(listings)).toEqual({});
+});
+
+test("the menu lists ten filters, all 18 when asked, and finds one by name", async ({ page, api }) => {
+  await filterChoices(page, api);
+  await dashboard(page);
+  await more(page).click();
+  const group = (name) => menu(page).getByRole("group", { name, exact: true }).getByRole("button");
+  await expect(menu(page).getByRole("textbox", { name: "Find a filter" })).toBeFocused();
+  await expect(group("Any resource")).toHaveText(["Owner", "Created", "Category", "Status", "Folder"]);
+  await expect(group("Value constraints and fields")).toHaveText(["Answer", "Number of answers", "Vocabulary"]);
+  await expect(group("Instances")).toHaveText(["Template", "Field value"]);
+  await menu(page).getByRole("button", { name: "Show all 18 filters" }).click();
+  await expect(group("Any resource")).toHaveText([
+    "Owner", "Created", "Category", "Status", "Folder", "Created by", "Version range", "OpenView", "Search in",
+  ]);
+  await expect(group("Value constraints and fields")).toHaveText([
+    "Answer", "Number of answers", "Vocabulary", "Datatype", "Source", "Rule kind",
+  ]);
+  await expect(group("Instances")).toHaveText(["Template", "Field value", "Yes/No answer"]);
+  // The other two groups stand to the right of the first.
+  const [left, right] = await Promise.all(
+    ["Any resource", "Instances"].map((name) => menu(page).getByRole("group", { name }).boundingBox()),
+  );
+  expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
+  // Wider, the menu still ends where the listing does, rather than over the details beside it.
+  const edge = async (part) => part.boundingBox().then((box) => box.x + box.width);
+  await expect.poll(async () => (await edge(menu(page))) <= (await edge(page.locator(".explorer-toolbar")))).toBe(true);
+  // The wider state lasts while the page is open.
+  await page.keyboard.press("Escape");
+  await expect(more(page)).toBeFocused();
+  await more(page).click();
+  await expect(menu(page).getByRole("button", { name: "Show fewer" })).toBeVisible();
+  await menu(page).getByRole("button", { name: "Show fewer" }).click();
+  await expect(group("Instances")).toHaveText(["Template", "Field value"]);
+  await menu(page).getByRole("textbox").fill("an");
+  await expect(menu(page).locator("[data-filter]")).toHaveText([
+    "Version range", "Answer", "Number of answers", "Yes/No answer",
+  ]);
+  await expect(menu(page).getByRole("group")).toHaveCount(3);
+  await page.reload();
+  await more(page).click();
+  await expect(menu(page).locator("[data-filter]")).toHaveCount(10);
+});
+
+test("a chip comes with its popover and goes when nothing is set", async ({ page, api }) => {
+  await filterChoices(page, api);
+  await dashboard(page);
+  await choose(page, "Status");
+  await expect(chips(page)).toHaveText(["Status", "More filters"]);
+  await expect(popover(page, "Status")).toBeVisible();
+  await popover(page, "Status").getByText("Draft", { exact: true }).click();
+  await expect(popover(page, "Status").getByRole("radio", { name: "Draft" })).toBeChecked();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(chips(page)).toHaveText(["More filters"]);
+  await expect(more(page)).toBeFocused();
+  await choose(page, "Status");
+  // A press elsewhere on the page does the same.
+  await page.mouse.click(700, 900);
+  await expect(popover(page, "Status")).toBeHidden();
+  await expect(chips(page)).toHaveText(["More filters"]);
+  await expect(page).not.toHaveURL(/publication_status/);
+});
+
+/** What is done in each filter's popover, what its chip then says, and what the listing asks for. */
+const filters = {
+  Owner: {
+    async set(page, dialog) {
+      await dialog.getByText("Me", { exact: true }).click();
+      await dialog.getByRole("combobox", { name: "Add a person by name" }).fill("sam");
+      await dialog.getByRole("option", { name: "Sam Curator" }).click();
+      await expect(dialog.getByRole("checkbox")).toHaveCount(2);
+      await dialog.getByRole("checkbox", { name: "Sam Curator" }).uncheck();
+    },
+    chip: "Owner: Me",
+    asks: { owned_by: "me" },
+  },
+  Created: {
+    set: (page, dialog) => dialog.getByRole("button", { name: "Last 30 days" }).click(),
+    chip: "Created: Last 30 days",
+    asks: { created_after: "2025-12-05T00:00:00.000Z", created_before: "2026-01-04T00:00:00.000Z" },
+  },
+  Category: {
+    async set(page, dialog) {
+      const tree = dialog.getByRole("tree", { name: "Category" });
+      await tree.getByText("Archive", { exact: true }).click();
+      await expect(tree.getByRole("treeitem", { name: "Archive" })).toHaveAttribute("aria-selected", "true");
+    },
+    chip: "Category: Archive",
+    asks: { category_id: "https://repo.example.org/categories/archive" },
+  },
+  Status: {
+    set: (page, dialog) => dialog.getByRole("radio", { name: "Published" }).check(),
+    chip: "Published",
+    asks: { publication_status: "bibo:published" },
+  },
+  Folder: {
+    set: (page, dialog) => dialog.getByRole("treeitem", { name: "Studies" }).click(),
+    chip: "Folder: Studies",
+    asks: { folder_id: "studies" },
+  },
+  "Created by": {
+    set: (page, dialog) => dialog.getByRole("checkbox", { name: "Me" }).check(),
+    chip: "Created by: Me",
+    asks: { created_by: "me" },
+  },
+  "Version range": {
+    async set(page, dialog) {
+      await dialog.getByRole("textbox", { name: "From" }).fill("2.0");
+      await dialog.getByRole("textbox", { name: "To" }).fill("3");
+    },
+    chip: "Version 2.0 to 3",
+    asks: { min_version: "2.0", max_version: "3" },
+  },
+  OpenView: {
+    set: (page, dialog) => dialog.getByRole("radio", { name: "Enabled", exact: true }).check(),
+    chip: "OpenView enabled",
+    asks: { is_open: "true" },
+  },
+  "Search in": {
+    set: (page, dialog) => dialog.getByRole("checkbox", { name: "Name" }).check(),
+    chip: "Search in: Name",
+    asks: { q_fields: "name" },
+  },
+  Answer: {
+    async set(page, dialog) {
+      await dialog.getByRole("textbox").fill('5" nail');
+      await page.keyboard.press("Enter");
+      await dialog.getByRole("textbox").fill("Male");
+      await dialog.getByRole("radio", { name: "Any of them" }).check();
+      await dialog.getByRole("checkbox", { name: "Whole answer only" }).check();
+    },
+    chip: 'Answer: 5" nail or Male',
+    asks: { q: '([pv]="5\\" nail" OR [pv]="Male")' },
+  },
+  "Number of answers": {
+    set: (page, dialog) => dialog.getByRole("textbox", { name: "At most" }).fill("4"),
+    chip: "Up to 4 answers",
+    asks: { max_values: "4" },
+  },
+  Vocabulary: {
+    async set(page, dialog) {
+      await dialog.getByRole("textbox", { name: "Find a vocabulary" }).fill("loi");
+      await expect(dialog.getByRole("checkbox")).toHaveCount(1);
+      await dialog.getByRole("checkbox", { name: "LOINC" }).check();
+    },
+    chip: "Vocabulary: LOINC",
+    asks: { term_source: "LOINC" },
+  },
+  Datatype: {
+    set: (page, dialog) => dialog.getByRole("checkbox", { name: "Controlled term" }).check(),
+    chip: "Datatype: Controlled term",
+    asks: { datatype: "iri" },
+  },
+  Source: {
+    set: (page, dialog) => dialog.getByRole("checkbox", { name: "FHIR" }).check(),
+    chip: "Source: FHIR",
+    asks: { source_system: "fhir" },
+  },
+  "Rule kind": {
+    async set(page, dialog) {
+      await expect(dialog.getByRole("checkbox")).toHaveCount(5);
+      await dialog.getByRole("checkbox", { name: "Listed terms" }).check();
+    },
+    chip: "Rule: Listed terms",
+    asks: { rule_kind: "enumerated" },
+  },
+  Template: {
+    async set(page, dialog) {
+      await dialog.getByRole("textbox", { name: "Find a template" }).fill("clin");
+      await dialog.getByRole("radio", { name: /^Clinical Study/ }).check();
+    },
+    chip: "Template: Clinical Study",
+    asks: { is_based_on: "study" },
+  },
+  "Field value": {
+    async set(page, dialog) {
+      await dialog.getByRole("textbox", { name: "Field name" }).fill("disease");
+      await dialog.getByRole("textbox", { name: "Value" }).fill("CRC");
+    },
+    chip: "Field disease: CRC",
+    asks: { q: '"disease":"CRC"' },
+  },
+};
+for (const [filter, { set, chip, asks }] of Object.entries(filters))
+  test(`${filter} is set, sent, restored, opened again and cleared`, async ({ page, api }) => {
+    const listings = await filterChoices(page, api);
+    await dashboard(page);
+    await choose(page, filter);
+    const dialog = popover(page, filter);
+    await expect(dialog).toBeVisible();
+    await set(page, dialog);
+    await apply(page).click();
+    const folder = filter === "Folder";
+    await expect(chips(page)).toHaveText([...(folder ? [] : ["Folder: Home"]), chip, "More filters"]);
+    const button = chips(page).nth(folder ? 0 : 1);
+    await expect(button).toBeFocused();
+    expect(listings.at(-1).pathname).toBe("/api/resource/search");
+    const expected = { ...(folder ? {} : { folder_id: "home" }), ...asks };
+    expect(asked(listings)).toEqual(expected);
+    await page.reload();
+    await expect(button).toHaveText(chip);
+    await expect.poll(() => listings.at(-1).pathname).toBe("/api/resource/search");
+    await button.click();
+    await expect(dialog).toBeVisible();
+    // Focus lands on a control of the popover, and Escape gives it back to the chip.
+    await expect.poll(() => dialog.evaluate((node) => node !== document.activeElement && node.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+    await expect(button).toHaveText(chip);
+    await page.getByRole("button", { name: `Clear ${filter.toLowerCase()} filter`, exact: true }).or(
+      page.getByRole("button", { name: `Clear ${filter} filter`, exact: true })).click();
+    await expect(chips(page)).toHaveText(["More filters"]);
+    await expect.poll(() => listings.at(-1).pathname).toBe("/api/resource/folders/home/contents");
+    await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toBeHidden();
+  });
+
+test("Yes/No answer opens Template first, and goes with it", async ({ page, api }) => {
+  const listings = await filterChoices(page, api);
+  await dashboard(page);
+  await choose(page, "Yes/No answer");
+  await expect(popover(page, "Template")).toBeVisible();
+  await popover(page, "Template").getByText("Clinical Study").click();
+  await apply(page).click();
+  const dialog = popover(page, "Yes/No answer");
+  await expect(dialog.getByText("Yes/No fields of Clinical Study")).toBeVisible();
+  await expect(chips(page)).toHaveText(["Folder: Home", "Template: Clinical Study", "Yes/No answer", "More filters"]);
+  const frozen = dialog.getByRole("combobox", { name: "Samples › Frozen" });
+  await expect(frozen).toBeFocused();
+  await expect(frozen.getByRole("option")).toHaveText(["Any", "Yes", "No", "Answered", "Not answered"]);
+  await frozen.selectOption("Yes");
+  await dialog.getByRole("combobox", { name: "Samples › Consent" }).selectOption("Answered");
+  await apply(page).click();
+  await expect(chips(page)).toHaveText([
+    "Folder: Home", "Template: Clinical Study", "Frozen: Yes, Consent: Answered", "More filters",
+  ]);
+  const query = listings.at(-1).searchParams;
+  expect(query.getAll("boolean_path")).toEqual(["/Samples/Frozen", "/Samples/Consent"]);
+  expect(query.getAll("boolean_answer")).toEqual(["true", "answered"]);
+  await page.reload();
+  await expect(chips(page).nth(2)).toHaveText("Frozen: Yes, Consent: Answered");
+  await page.getByRole("button", { name: "Clear template filter", exact: true }).click();
+  await expect(chips(page)).toHaveText(["More filters"]);
+  await expect.poll(() => listings.at(-1).pathname).toBe("/api/resource/folders/home/contents");
+});
+
+test("rows that cannot be set say why, and take no press", async ({ page, api }) => {
+  await filterChoices(page, api);
+  await page.goto("/dashboard?view=list&is_based_on=study");
+  await more(page).click();
+  await menu(page).getByRole("button", { name: "Show all 18 filters" }).click();
+  const off = menu(page).locator('[data-filter][aria-disabled="true"]');
+  await expect(off.locator(".name")).toHaveText([
+    "Status", "Version range", "Number of answers", "Vocabulary", "Datatype", "Source", "Rule kind",
+  ]);
+  for (const reason of await off.locator(".reason").all()) await expect(reason).toHaveText("Not with Template");
+  await off.first().click({ force: true });
+  await expect(menu(page)).toBeVisible();
+  await page.goto("/dashboard?view=list&publication_status=draft");
+  await more(page).click();
+  await expect(menu(page).locator('[data-filter="template"]')).toHaveAttribute("aria-disabled", "true");
+  await expect(menu(page).locator('[data-filter="template"] .reason')).toHaveText("Not with Status");
+  await page.goto("/dashboard?viewMode=view-special-folders&view=list");
+  await more(page).click();
+  await expect(menu(page).locator('[data-filter]:not([aria-disabled])')).toHaveText(["Category", "Status", "Answer", "Field value"]);
+});
+
+test("filters stand in the order they were set, join the words typed, and clear together", async ({ page, api }) => {
+  const listings = await filterChoices(page, api);
+  await page.goto("/dashboard?view=list&search=gender OR sex");
+  await choose(page, "Status");
+  await popover(page, "Status").getByRole("radio", { name: "Draft" }).check();
+  await apply(page).click();
+  await choose(page, "Answer");
+  await expect(popover(page, "Answer").getByRole("textbox")).toBeFocused();
+  await page.keyboard.type("Female");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(chips(page)).toHaveText(["Draft", "Answer: Female", "More filters"]);
+  await expect.poll(() => asked(listings)).toEqual({
+    q: '(gender OR sex) AND [pv]"Female"', publication_status: "bibo:draft",
+  });
+  await expect(page.getByRole("textbox", { name: "Search workspace" })).toHaveValue("gender OR sex");
+  await page.goBack();
+  await expect(chips(page)).toHaveText(["Draft", "More filters"]);
+  await page.goForward();
+  await expect(chips(page)).toHaveText(["Draft", "Answer: Female", "More filters"]);
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(chips(page)).toHaveText(["More filters"]);
+  await expect.poll(() => asked(listings)).toEqual({ q: "gender OR sex" });
+});
+
+test("a filter set inside a folder names it, until the folder or the last filter is cleared", async ({ page, api }) => {
+  const listings = await filterChoices(page, api);
+  await page.goto("/dashboard?view=list&folderId=studies&owned_by=me");
+  await expect(chips(page)).toHaveText(["Folder: Studies", "Owner: Me", "More filters"]);
+  await expect.poll(() => asked(listings)).toEqual({ folder_id: "studies", owned_by: "me" });
+  await page.getByRole("button", { name: "Clear folder filter", exact: true }).click();
+  await expect(chips(page)).toHaveText(["Owner: Me", "More filters"]);
+  await expect.poll(() => asked(listings)).toEqual({ owned_by: "me" });
+  await page.getByRole("button", { name: "Clear owner filter", exact: true }).click();
+  await expect(chips(page)).toHaveText(["More filters"]);
+  await expect.poll(() => listings.at(-1).pathname).toBe("/api/resource/folders/studies/contents");
+});
+
+test("the menu and a popover work from the keyboard alone", async ({ page, api }) => {
+  await filterChoices(page, api);
+  await dashboard(page);
+  await more(page).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => focusedControl(page)).toBe('textbox "Find a filter"');
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => focusedControl(page)).toBe('button "Owner"');
+  await page.keyboard.press("End");
+  await expect.poll(() => focusedControl(page)).toBe('button "Show all 18 filters"');
+  await page.keyboard.press("Enter");
+  await expect.poll(() => focusedControl(page)).toBe('button "Show fewer"');
+  // Tab stays in the menu, as it does in every filter's popover.
+  await page.keyboard.press("Tab");
+  await expect.poll(() => focusedControl(page)).toBe('textbox "Find a filter"');
+  await page.keyboard.type("cat");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => focusedControl(page)).toBe('textbox "Find a category"');
+  await page.keyboard.press("Tab");
+  await expect.poll(() => focusedControl(page)).toBe('treeitem "Archive"');
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("treeitem", { name: "Biology" })).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => focusedControl(page)).toBe('treeitem "Assays"');
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
+  await expect.poll(() => focusedControl(page)).toBe('button "Clear all"');
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(chips(page)).toHaveText(["Folder: Home", "Category: Assays", "More filters"]);
+  await expect.poll(() => focusedControl(page)).toBe('button "Category: Assays (category filter)"');
+});
+
+test("a bound the server would refuse says so and cannot be applied", async ({ page, api }) => {
+  await filterChoices(page, api);
+  await dashboard(page);
+  await choose(page, "Version range");
+  const alert = popover(page, "Version range").getByRole("alert");
+  await expect(popover(page, "Version range").getByRole("textbox", { name: "From" })).toBeFocused();
+  await page.keyboard.type("2.x");
+  await expect(alert).toHaveCount(0);
+  await expect(apply(page)).toBeDisabled();
+  await page.keyboard.press("Enter");
+  await expect(alert).toHaveText("Write a version as 2, 2.1 or 2.1.0.");
+  await page.getByRole("textbox", { name: "From" }).fill("3");
+  await page.getByRole("textbox", { name: "To" }).fill("2");
+  await expect(alert).toHaveText("To must be the same as From or later.");
+  await page.getByRole("textbox", { name: "To" }).fill("3.1");
+  await expect(apply(page)).toBeEnabled();
+});
+
+const five = "publication_status=draft&owned_by=me&answer=Female|Male&term_source=LOINC&answer_count=-4";
+test("chips wrap within the width the view switch leaves, and it keeps its place", async ({ page, api }) => {
+  await filterChoices(page, api);
+  // Where each control stands from the toolbar's top left corner.
+  const boxes = (selector) => page.locator(".explorer-toolbar").evaluate((bar, selector) => {
+    const from = bar.getBoundingClientRect();
+    return [...bar.querySelectorAll(selector)].map((node) => node.getBoundingClientRect()).map((box) => ({
+      x: box.left - from.left, right: box.right - from.left, y: box.top - from.top, bottom: box.bottom - from.top,
+      width: box.width, pane: from.width,
+    }));
+  }, selector);
+  const settled = async (address, width, panels) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(address);
+    await expect(page.locator(".table-scroll")).toHaveAttribute("aria-busy", "false");
+    const information = page.locator('[aria-controls="workspace-information"]');
+    if ((await information.getAttribute("aria-expanded") === "true") !== panels) await information.click();
+    await expect(information).toHaveAttribute("aria-expanded", String(panels));
+  };
+  for (const [width, panels] of [[1440, true], [1280, true], [1024, false], [768, false], [768, true], [600, false], [375, false]]) {
+    const label = `at ${width} px${panels ? " with the information panel open" : ""}`;
+    await settled("/dashboard?view=list", width, panels);
+    const [before] = await boxes(".explorer-view-controls");
+    const [first] = await boxes('[data-chip="type"]');
+    const beside = before.y < first.bottom;
+    await settled("/dashboard?view=list&" + five, width, panels);
+    await expect(chips(page)).toHaveCount(7);
+    await expect(chips(page).nth(2)).toHaveText("Owner: Me");
+    const [after] = await boxes(".explorer-view-controls");
+    const row = await boxes("cedar-filter-chip, .version-filter, .filters > button");
+    expect(beside, label).toBe(!(width === 375 || (width === 768 && panels)));
+    if (beside) {
+      expect({ right: after.right, y: after.y }, label).toEqual({ right: before.right, y: before.y });
+      for (const chip of row) expect(chip.right, label).toBeLessThanOrEqual(after.x);
+    } else for (const chip of row) expect(chip.bottom, label).toBeLessThanOrEqual(after.y);
+    for (const chip of row) expect(chip.right, label).toBeLessThanOrEqual(chip.pane);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), label).toBe(true);
+    // A popover opens under its own chip and inside the listing.
+    await chips(page).nth(5).click();
+    await expect(popover(page, "Number of answers")).toBeVisible();
+    const [dialog] = await boxes("[role=dialog]");
+    const [opener] = await boxes('[data-chip="answerCount"]');
+    expect(dialog.y, label).toBeGreaterThanOrEqual(opener.bottom);
+    expect(dialog.y - opener.bottom, label).toBeLessThan(16);
+    expect(dialog.x, label).toBeGreaterThanOrEqual(0);
+    expect(dialog.right, label).toBeLessThanOrEqual(dialog.pane);
+    expect(dialog.width, label).toBeGreaterThanOrEqual(200);
+  }
+});
+
+test("in Hungarian the chips, the menu and its reasons are Hungarian", async ({ page, api }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["hu-HU"] }));
+  await filterChoices(page, api);
+  await page.goto("/dashboard?view=list&publication_status=draft&answer_count=-4");
+  const text = await page.locator(".filters").innerText();
+  for (const english of ["Draft", "More filters", "answers", "Folder"]) expect(text).not.toContain(english);
+  await page.locator('[data-chip="more"] button').click();
+  await expect(page.locator('[data-filter="template"] .reason')).toBeVisible();
+  const listed = await page.getByRole("dialog").innerText();
+  for (const english of ["Any resource", "Owner", "Not with", "Show all"]) expect(listed).not.toContain(english);
+});
+
+for (const width of [1440, 375])
+  test(`More filters at ${width}`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await filterChoices(page, api);
+    await dashboard(page);
+    await more(page).click();
+    await expect(menu(page).getByRole("textbox")).toBeFocused();
+    const shot = async (name) => {
+      if (comparePixels()) await expect(page).toHaveScreenshot(`${name}-${width}.png`, { fullPage: true });
+    };
+    await shot("more-filters");
+    await menu(page).getByRole("button", { name: "Show all 18 filters" }).click();
+    await shot("more-filters-all");
+    await page.goto("/dashboard?view=list&" + five);
+    await expect(chips(page).nth(2)).toHaveText("Owner: Me");
+    await chips(page).nth(3).click();
+    await expect(popover(page, "Answer")).toBeVisible();
+    await expect(popover(page, "Answer").getByRole("textbox")).toBeFocused();
+    await shot("more-filters-set");
+  });

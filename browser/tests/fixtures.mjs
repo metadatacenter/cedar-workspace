@@ -162,6 +162,7 @@ export const test = base.extend({
         version: "all",
         sortBy: "name",
         sortDirection: "asc",
+        filters: {},
         foldersFirst: false,
         viewMode: "grid",
       },
@@ -341,6 +342,11 @@ export const test = base.extend({
           paging: offset + limit < found.length ? { next: next.href } : {},
         };
       }
+      else if (path.endsWith("/search/term-sources")) {
+        const text = (url.searchParams.get("q") ?? "").toLowerCase();
+        const termSources = ["LOINC", "NCIT", "SNOMEDCT", "HP"].filter((name) => name.toLowerCase().includes(text));
+        body = { termSources, totalCount: termSources.length };
+      }
       else if (path.endsWith("/contents") || path.endsWith("/search"))
         body = {
           resources: url.searchParams.has("is_based_on") || state.emptyFolder
@@ -499,3 +505,125 @@ export async function action(page, name) {
   await expect(dialog.locator('form[aria-busy="true"]')).toHaveCount(0);
   await expect(dialog.locator('button:not([type="submit"])').last()).toBeEnabled();
 }
+
+/** A Yes/No field of a template. */
+const yesNo = (name) => ({
+  "@type": "https://schema.metadatacenter.org/core/TemplateField",
+  "schema:name": name,
+  _ui: { inputType: "boolean" },
+  properties: { "@value": { type: ["boolean", "null"] } },
+});
+/**
+ * What the More filters popovers choose from: folders inside Home, and a template by name that has Yes/No
+ * fields. Each listing request is kept in the array returned, as its address, and answered by one template.
+ */
+export async function filterChoices(page, api) {
+  // The address takes a category only under an identity the server would accept.
+  const identified = (node) => ({
+    ...node, "@id": "https://repo.example.org/categories/" + node["@id"], children: node.children.map(identified),
+  });
+  api.categoryTree = identified(categoryTree);
+  const folder = (id, name) => ({ "@id": id, resourceType: "folder", "schema:name": name });
+  const folders = { home: folder("home", "My workspace"), studies: folder("studies", "Studies"), archive: folder("archive", "Archive") };
+  const samples = { Frozen: yesNo("Frozen"), Consent: yesNo("Consent"), Shipped: yesNo("Shipped") };
+  const study = {
+    "@id": "study",
+    resourceType: "template",
+    "schema:name": "Clinical Study",
+    "pav:version": "1.0.0",
+    _ui: { order: ["Samples"] },
+    properties: {
+      Samples: {
+        "@type": "https://schema.metadatacenter.org/core/TemplateElement",
+        "schema:name": "Samples",
+        _ui: { order: Object.keys(samples) },
+        properties: samples,
+      },
+    },
+  };
+  const listings = [];
+  await page.route("**/api/resource/**", (route) => {
+    const url = new URL(route.request().url());
+    const query = url.searchParams;
+    const path = decodeURIComponent(url.pathname.slice("/api/resource".length));
+    const answer = (resources) => route.fulfill({ json: { resources, totalCount: resources.length, pathInfo: [folders.home] } });
+    if (route.request().method() !== "GET") return route.fallback();
+    if (query.has("offset") && query.get("limit") === "50") {
+      listings.push(url);
+      return answer([resource]);
+    }
+    if (query.get("resource_types") === "folder") return answer(path.startsWith("/folders/home/") ? [folders.archive, folders.studies] : path === "/search" ? [folders.studies] : []);
+    if (path === "/search" && query.get("resource_types") === "template") return answer([study]);
+    if (path === "/templates/study") return route.fulfill({ json: study });
+    const named = path !== "/folders/home" && folders[path.slice("/folders/".length)];
+    return named ? route.fulfill({ json: { ...named, pathInfo: [folders.home, named] } }) : route.fallback();
+  });
+  return listings;
+}
+
+/** The filters More filters offers, in its order, each with what its popover shows once it is ready. */
+const filterPopovers = {
+  Owner: "Add a person by name",
+  Created: "Last 30 days",
+  Category: "Biology",
+  Status: "Published",
+  Folder: "Studies",
+  "Created by": "Add a person by name",
+  "Version range": "From",
+  OpenView: "Not enabled",
+  "Search in": "Identifier",
+  Answer: "Any of them",
+  "Number of answers": "At most",
+  Vocabulary: "LOINC",
+  Datatype: "Controlled term",
+  Source: "FHIR",
+  "Rule kind": "Listed terms",
+  Template: "Clinical Study",
+  "Field value": "Field name",
+  "Yes/No answer": "Samples › Frozen",
+};
+/** Open the More filters menu over the listing at an address. */
+async function moreFilters(page, api, address, all) {
+  await filterChoices(page, api);
+  await page.goto("/dashboard?view=list" + address);
+  await expect(page.locator(".table-scroll")).toHaveAttribute("aria-busy", "false");
+  await page.getByRole("button", { name: "More filters", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "More filters", exact: true });
+  await expect(menu.getByRole("textbox", { name: "Find a filter" })).toBeFocused();
+  if (all) await menu.getByRole("button", { name: "Show all 18 filters" }).click();
+  return menu;
+}
+/** Each screen More filters adds to the listing, by name, for the gates that read every screen. */
+export const filterScreens = {
+  "more filters menu": async (page, api) => void (await moreFilters(page, api, "")),
+  "full more filters menu": async (page, api) => void (await moreFilters(page, api, "", true)),
+  "unavailable filters": async (page, api) => {
+    const menu = await moreFilters(page, api, "&is_based_on=study", true);
+    await expect(menu.getByText("Not with Template")).toHaveCount(7);
+  },
+  "no matching filter": async (page, api) => {
+    const menu = await moreFilters(page, api, "");
+    await menu.getByRole("textbox").fill("zz");
+    await expect(menu.locator("[data-filter]")).toHaveCount(0);
+  },
+  "set filters": async (page, api) => {
+    await filterChoices(page, api);
+    await page.goto("/dashboard?view=list&publication_status=draft&owned_by=me&answer=Female|Male&term_source=LOINC&answer_count=-4");
+    await expect(page.locator(".table-scroll")).toHaveAttribute("aria-busy", "false");
+    await expect(page.locator("cedar-filter-chip.added")).toHaveCount(7);
+  },
+  ...Object.fromEntries(Object.entries(filterPopovers).map(([filter, shown]) => [
+    `${filter} filter`,
+    async (page, api) => {
+      // Answer offers its choices of how answers join once there are two.
+      const set = { "Yes/No answer": "&is_based_on=study", Answer: "&answer=Female|Male" }[filter] ?? "";
+      const menu = await moreFilters(page, api, set);
+      await menu.getByRole("textbox").fill(filter);
+      await menu.getByRole("button", { name: filter, exact: true }).click();
+      const popover = page.getByRole("dialog", { name: `Filter by ${filter}`, exact: true });
+      await expect(
+        popover.getByText(shown, { exact: true }).or(popover.getByLabel(shown, { exact: true })).first(),
+      ).toBeVisible();
+    },
+  ])),
+};

@@ -214,10 +214,15 @@ for (const language of ['English', 'Hungarian']) for (const view of ['list', 'gr
   if (await information.getAttribute('aria-expanded') === 'true') await information.click();
   await expect(information).toHaveAttribute('aria-expanded', 'false');
   const oneRow = async () => {
-    const middles = await page.locator('.explorer-toolbar').evaluate((bar) =>
-      [...bar.querySelectorAll('cedar-filter-chip, .version-filter, .selection-actions, .explorer-view-controls')].map((el) => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; }));
+    const { middles, more } = await page.locator('.explorer-toolbar').evaluate((bar) => {
+      const middle = (el) => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; };
+      return { middles: [...bar.querySelectorAll('.standing cedar-filter-chip, .version-filter, .selection-actions, .explorer-view-controls')].map(middle),
+        more: middle(bar.querySelector('[data-chip="more"]')) };
+    });
     expect(middles).toHaveLength(5);
     expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
+    // More filters stands on that row where there is room for it, and wraps beneath the filters where there is not.
+    expect(more).toBeGreaterThanOrEqual(Math.min(...middles) - 1);
   };
   await oneRow();
   // The version filter grows with its choice, and the latest version is the longer one.

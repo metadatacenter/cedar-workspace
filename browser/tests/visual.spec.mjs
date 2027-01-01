@@ -28,6 +28,8 @@ for (const width of [1440, 375]) {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBe(true);
+      // A narrow toolbar moves the filters under the pointer that chose the view.
+      await page.mouse.move(0, 0);
       if (comparePixels())
         await expect(page).toHaveScreenshot(`${route}-${width}.png`, {
           fullPage: true,

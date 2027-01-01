@@ -62,6 +62,7 @@ const toolbar = [
   'button "Type"',
   'button "Last modified"',
   'combobox "Version"',
+  'button "More filters"',
   'button "List view"',
   'button "Grid view"',
 ];

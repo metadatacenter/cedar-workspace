@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const AXE_INJECT_SCRIPT =
   readFileSync(require.resolve("axe-core/axe.min.js"), "utf8") +
   ";window.axe.configure({allowedOrigins:['<same_origin>'],branding:{application:'playwright'}});";
-import { test, expect, dashboard, action } from "./fixtures.mjs";
+import { test, expect, dashboard, action, filterScreens } from "./fixtures.mjs";
 
 const LABEL_IN_NAME = "label-content-name-mismatch";
 // A page has one banner and one footer. A dialog's own must not count as a second.
@@ -161,6 +161,14 @@ const controls = {
     (page) =>
       page.getByRole("menuitemradio", { name: "Last modified", exact: true }),
   ],
+  "filter row": [
+    (page, api) => states["more filters menu"](page, api),
+    (page) => page.getByRole("button", { name: "Category", exact: true }),
+  ],
+  "filter category": [
+    (page, api) => states["Category filter"](page, api),
+    (page) => page.getByRole("treeitem", { name: "Archive", exact: true }),
+  ],
   "list row": [
     dashboard,
     (page) => page.getByRole("row", { name: /^Template Study metadata/ }),
@@ -228,6 +236,17 @@ const states = {
       page.getByRole("dialog", { name: "Filter by last modified" }),
     ).toBeVisible();
   },
+  // A filter's popover lies over the listing, the paging line, the chips that follow its own and, in a
+  // narrow window, the Information panel. The dashboard's own states and "set filters" scan them, so
+  // here the scan reads the rest of the page.
+  ...Object.fromEntries(Object.entries(filterScreens).map(([name, open]) => [name, async (page, api) => {
+    await open(page, api);
+    if (name === "set filters") return [];
+    const beneath = [".table-scroll", ".paging", ".information"];
+    return name.endsWith(" filter") && name !== "no matching filter"
+      ? [...beneath, '[data-chip="more"]', ".filters > button"]
+      : beneath;
+  }])),
   "resource menu": async (page) => {
     await dashboard(page);
     await page
@@ -324,6 +343,10 @@ for (const name of [
   "search results",
   "information panel",
   "type filter",
+  "full more filters menu",
+  "unavailable filters",
+  "set filters",
+  ...Object.keys(filterScreens).filter((name) => name.endsWith(" filter")),
   "resource menu",
   "user menu",
   "selected group",
@@ -335,14 +358,14 @@ for (const name of [
   "publish dialog",
 ]) {
   const open = states[name];
-  states[`narrow ${name}`] = async (page) => {
+  states[`narrow ${name}`] = async (page, api) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    return open(page);
+    return open(page, api);
   };
 }
 for (const [kind, [open, find]] of Object.entries(controls)) {
-  states[`hovered ${kind}`] = async (page) => {
-    await open(page);
+  states[`hovered ${kind}`] = async (page, api) => {
+    const exclude = await open(page, api);
     const control = find(page);
     await control.hover();
     await expect
@@ -350,9 +373,10 @@ for (const [kind, [open, find]] of Object.entries(controls)) {
       .toBe(true);
     if (await control.getAttribute("data-cedar-help"))
       await expect(page.getByRole("tooltip")).toBeVisible();
+    return exclude;
   };
-  states[`focused ${kind}`] = async (page) => {
-    await open(page);
+  states[`focused ${kind}`] = async (page, api) => {
+    const exclude = await open(page, api);
     const control = find(page);
     // A key press first, so focus is drawn as it is for someone using the keyboard.
     await page.keyboard.press(kind === "menu item" ? "ArrowDown" : "Tab");
@@ -364,6 +388,7 @@ for (const [kind, [open, find]] of Object.entries(controls)) {
       .toBe(true);
     if (await control.getAttribute("data-cedar-help"))
       await expect(page.getByRole("tooltip")).toBeVisible();
+    return exclude;
   };
 }
 
@@ -575,6 +600,27 @@ const narrowAccess = (target, text, measured) => ({
  * edges, so its entry gives the least it must measure, "at least 4.5:1", rather than one value.
  */
 const settled = [
+  // The explanation at the foot of a filter's popover. Which of them axe can decide differs with the
+  // width each platform gives the same line, so an entry here need not be produced.
+  {
+    rule: "color-contrast",
+    target: ".hint",
+    text: "",
+    states: Object.keys(states).filter((name) => name.endsWith(" filter")),
+    optional: true,
+    measured: "7.45:1",
+    reason:
+      "The popover's body can scroll, and axe cannot always tell whether the popover's surface lies under all of its last line. Nothing lies over it, and it meets 4.5:1 against the popover.",
+  },
+  ...[2, 3, 4].map((place) => ({
+    rule: "color-contrast",
+    target: `.choice:nth-child(${place}) > .select > .any`,
+    text: "Any",
+    states: ["Yes/No answer filter", "narrow Yes/No answer filter"],
+    measured: "7.45:1",
+    reason:
+      "The chevron is drawn over the select's right padding. Measured where its glyphs are, its text meets 4.5:1 against the select.",
+  })),
   // Text an open menu or popover lies over. Each popup is opaque, so only what shows is measured.
   {
     rule: "color-contrast",
@@ -719,7 +765,7 @@ async function settle(page, state, undecided) {
     [],
   );
   const unproduced = expected.filter(
-    (entry) => !found.some((result) => named(entry, result)),
+    (entry) => !entry.optional && !found.some((result) => named(entry, result)),
   );
   expect(
     unproduced.map((entry) => `${entry.rule} ${entry.target} “${entry.text}”`),

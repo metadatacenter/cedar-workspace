@@ -1,4 +1,4 @@
-import { test, expect, dashboard, action, resource } from "./fixtures.mjs";
+import { test, expect, dashboard, action, filterScreens, resource } from "./fixtures.mjs";
 import { openFolderDeletion } from "./folder-deletion-fixture.mjs";
 import { selectionFixture, selectDeletion } from "./selection-deletion-fixture.mjs";
 import { VIEWPORTS, check } from "./layout-resilience.generated.mjs";
@@ -34,6 +34,7 @@ const screens = {
     await page.locator("cedar-filter-chip").first().getByRole("button").first().click();
     await expect(page.getByRole("dialog", { name: "Filter by type" })).toBeVisible();
   },
+  ...filterScreens,
   groups: async (page) => {
     await page.goto("/groups");
     const find = page.getByRole("combobox", { name: "Find a group", exact: true });
@@ -211,16 +212,32 @@ const tables = [];
  */
 const exceptions = [];
 
+/**
+ * Chromium and Firefox leave a text box's padding out of its clientWidth, and the check takes the padding
+ * off again. The people finder's box, whose padding also makes room for an icon, then measures 48 px
+ * less than the line its placeholder has: 180 px at 320 px wide, where it needs 139.
+ */
+const paddingCountedTwice = ["reflow", "spacing"].flatMap((check) =>
+  ["Owner", "Created by"].map((filter) => ({
+    check,
+    kind: "clipped",
+    selector: ".popover cedar-group-picker input",
+    states: [`${filter} filter`],
+    why: "The whole placeholder shows. WebKit's clientWidth includes the padding, and it finds nothing here.",
+  })),
+);
+
 /** Each layout check by the name its tests carry. */
 const conditions = { reflow: "reflow", resize: "resize", "text spacing": "spacing" };
 
 for (const [screen, open] of Object.entries(screens)) {
   for (const [condition, name] of Object.entries(conditions))
-    test(`${screen} survives ${condition}`, async ({ page, api }) => {
+    test(`${screen} survives ${condition}`, async ({ page, api, browserName }) => {
       await page.setViewportSize(VIEWPORTS[name]);
-      const exclude = (await open(page)) ?? [];
+      const exclude = (await open(page, api)) ?? [];
       await page.mouse.move(0, 0);
-      const request = { check: name, state: screen, scope, exclude, exceptions };
+      const request = { check: name, state: screen, scope, exclude,
+        exceptions: browserName === "webkit" ? exceptions : [...exceptions, ...paddingCountedTwice] };
       // Reach is measured at 320 px and at 640 by 400, and only reflow lets a table scroll in place.
       if (name !== "spacing") request.overlays = overlays;
       if (name === "reflow")
@@ -367,7 +384,7 @@ const fields = {
 for (const [screen, [open, shown]] of Object.entries(fields))
   test(`${screen} draws its placeholders at 4.5:1`, async ({ page, api }) => {
     await page.setViewportSize(VIEWPORTS.placeholder);
-    const exclude = (await open(page)) ?? [];
+    const exclude = (await open(page, api)) ?? [];
     await page.mouse.move(0, 0);
     const { measured } = await check(page, expect, { check: "placeholder", state: screen, scope, exclude, exceptions });
     // The check counts what it measures. A count short of the placeholders shown means one went unmeasured.
@@ -377,7 +394,7 @@ for (const [screen, [open, shown]] of Object.entries(fields))
 for (const [screen, open] of Object.entries(screens))
   test(`${screen} draws its field boundaries at 3:1`, async ({ page, api }) => {
     await page.setViewportSize(VIEWPORTS.boundary);
-    const exclude = (await open(page)) ?? [];
+    const exclude = (await open(page, api)) ?? [];
     await page.mouse.move(0, 0);
     const { measured } = await check(page, expect, { check: "boundary", state: screen, scope, exclude, exceptions });
     // A selector that stops matching would let the check pass by measuring nothing.
@@ -387,7 +404,7 @@ for (const [screen, open] of Object.entries(screens))
 for (const [screen, open] of Object.entries(screens))
   test(`${screen} draws its icons, focus indicators and selection marks at 3:1`, async ({ page, api }) => {
     await page.setViewportSize(VIEWPORTS.indicators);
-    const exclude = (await open(page)) ?? [];
+    const exclude = (await open(page, api)) ?? [];
     await page.mouse.move(0, 0);
     const { measured } = await check(page, expect, {
       check: "indicators",
