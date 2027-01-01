@@ -119,6 +119,8 @@ test("both buttons fit a phone beside a long folder name, and pass axe", async (
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 760 });
     await open(page);
+    // Folder access loads separately from the listing. Its button narrows the breadcrumb.
+    await expect(folderButton(page)).toBeVisible();
     const [trail, shield, circle] = await Promise.all(
       [page.locator(".table-toolbar .breadcrumbs"), folderButton(page), refresh(page)].map((l) => l.boundingBox()),
     );
