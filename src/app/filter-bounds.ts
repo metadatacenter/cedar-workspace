@@ -21,8 +21,8 @@ import type { Bounds } from "./more-filters";
             autocapitalize="off"
             [attr.inputmode]="numeric() ? 'numeric' : null"
             [value]="value()?.[end] ?? ''"
-            [attr.aria-invalid]="shown() ? true : null"
-            [attr.aria-describedby]="shown() ? id + '-error' : null"
+            [attr.aria-invalid]="marked(end) ? true : null"
+            [attr.aria-describedby]="marked(end) ? id + '-error' : null"
             (input)="edit(end, box.value)"
             (change)="left.set(true)"
             (keydown.enter)="enter($event)"
@@ -48,6 +48,8 @@ export class FilterBounds {
   readonly numeric = input(false);
   /** What is wrong with the bounds, as a translation key. */
   readonly problem = input("");
+  /** The boxes that problem is in. */
+  readonly wrong = input<readonly (keyof Bounds)[]>([]);
   readonly changed = output<Bounds>();
   readonly apply = output<void>();
   /** What is chosen, which holds a choice from the moment it is made. */
@@ -55,6 +57,7 @@ export class FilterBounds {
   /** Whether a box was left or Enter pressed. Until then a bound may be half typed. */
   readonly left = signal(false);
   readonly shown = computed(() => this.left() && !!this.problem());
+  readonly marked = (end: keyof Bounds) => this.shown() && this.wrong().includes(end);
   edit(end: "from" | "to", text: string) {
     const bounds = { from: "", to: "", ...this.held(), [end]: text };
     this.held.set(bounds);

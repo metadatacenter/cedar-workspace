@@ -375,10 +375,26 @@ describe("The filters with two boxes", () => {
     expect(body.texts("[role=alert]")).toEqual([]);
     await body.key("Enter", body.boxes()[0]!);
     expect(body.texts("[role=alert]")).toEqual(["Write a version as 2, 2.1 or 2.1.0."]);
-    expect(body.boxes()[0]!.getAttribute("aria-invalid")).toBe("true");
     expect(body.state.applied).toBe(0);
     await body.type("2.1");
     expect(body.texts("[role=alert]")).toEqual([]);
+  });
+  it.each<[MoreFilterId, string, string, boolean[]]>([
+    ["versions", "2.x", "", [true, false]],
+    ["versions", "2", "3.x", [false, true]],
+    ["versions", "2.x", "3.x", [true, true]],
+    ["versions", "3", "2", [true, true]],
+    ["versions", "2", "3", [false, false]],
+    ["answerCount", "0", "5", [true, false]],
+    ["answerCount", "5", "1", [true, true]],
+  ])("%s from “%s” to “%s” mark the boxes that are wrong", async (filter, from, to, wrong) => {
+    const body = await render(filter);
+    await body.type(from);
+    await body.type(to, 1);
+    await body.key("Enter", body.boxes()[1]!);
+    const error = body.element.querySelector("[role=alert]")?.id ?? null;
+    expect(body.boxes().map((box) => box.getAttribute("aria-invalid") === "true")).toEqual(wrong);
+    expect(body.boxes().map((box) => box.getAttribute("aria-describedby"))).toEqual(wrong.map((is) => (is ? error : null)));
   });
 });
 

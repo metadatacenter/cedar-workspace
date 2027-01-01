@@ -371,6 +371,12 @@ export function filterProblem<K extends MoreFilterId>(id: K, value: FilterValues
   const kept = settled(id, value);
   return kept === undefined ? "" : (codecs[id].problem?.(kept) ?? "");
 }
+/** Which of two bounds with a problem to mark: each that is wrong by itself, or both where only their order is. */
+export function wrongBounds(id: "versions" | "answerCount", bounds: Bounds): readonly (keyof Bounds)[] {
+  const ends = ["from", "to"] as const;
+  const wrong = ends.filter((end) => filterProblem(id, { from: "", to: "", [end]: bounds[end] }));
+  return wrong.length ? wrong : ends;
+}
 
 /** What the server refuses together with a template, since only instances are made from one. */
 const withoutTemplate: ReadonlySet<MoreFilterId> = new Set([

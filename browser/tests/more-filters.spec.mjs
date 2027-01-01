@@ -506,9 +506,13 @@ test("a bound the server would refuse says so and cannot be applied", async ({ p
   await expect(apply(page)).toBeDisabled();
   await page.keyboard.press("Enter");
   await expect(alert).toHaveText("Write a version as 2, 2.1 or 2.1.0.");
-  await page.getByRole("textbox", { name: "From" }).fill("3");
-  await page.getByRole("textbox", { name: "To" }).fill("2");
+  const from = page.getByRole("textbox", { name: "From" }), to = page.getByRole("textbox", { name: "To" });
+  const plain = await to.evaluate((box) => getComputedStyle(box).borderColor);
+  await expect(from).not.toHaveCSS("border-color", plain);
+  await from.fill("3");
+  await to.fill("2");
   await expect(alert).toHaveText("To must be the same as From or later.");
+  for (const box of [from, to]) await expect(box).not.toHaveCSS("border-color", plain);
   await page.getByRole("textbox", { name: "To" }).fill("3.1");
   await expect(apply(page)).toBeEnabled();
 });

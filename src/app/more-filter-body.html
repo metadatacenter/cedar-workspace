@@ -21,6 +21,7 @@
   [labels]="{from: 'MoreFilters.From', to: 'MoreFilters.To'}"
   hint="MoreFilters.VersionHint"
   [problem]="problem()"
+  [wrong]="wrong()"
   (changed)="edit('versions', $event)"
   (apply)="apply.emit()"
 />
@@ -43,6 +44,7 @@
   hint="MoreFilters.CountHint"
   [numeric]="true"
   [problem]="problem()"
+  [wrong]="wrong()"
   (changed)="edit('answerCount', $event)"
   (apply)="apply.emit()"
 />

@@ -18,6 +18,7 @@ import {
   choiceLimit,
   datatypeFamilyNames,
   filterProblem,
+  wrongBounds,
   openViewStates,
   ruleKinds,
   searchFields,
@@ -65,6 +66,12 @@ export class MoreFilterBody {
     return this.i18n.t("MoreFilters.Names." + this.filter());
   });
   readonly problem = computed(() => filterProblem(this.filter(), this.draft()[this.filter()]));
+  /** The boxes of a filter with two bounds that its problem is in. */
+  readonly wrong = computed(() => {
+    const filter = this.filter();
+    const bounds = filter === "versions" || filter === "answerCount" ? this.draft()[filter] : undefined;
+    return bounds && this.problem() ? wrongBounds(filter as "versions" | "answerCount", bounds) : [];
+  });
   private readonly named = (keys: readonly string[], prefix: string): FilterOption[] =>
     keys.map((value) => ({ value, label: this.i18n.t(prefix + value) }));
   readonly options = computed(() => {
