@@ -334,6 +334,18 @@ describe("The filters inside a folder", () => {
     expect(filtersInPlace(other, folder)).toEqual({ status: "draft", folder: folder2 });
     expect(changeInPlace({ status: "draft" }, folder, "folder", folder1)).toEqual({ status: "draft" });
   });
+  it("keep the folder's place among them when it changes, and put one set again last", () => {
+    const order = (filters: MoreFilters) => Object.keys(filtersInPlace(filters, folder));
+    const two: MoreFilters = { status: "draft", owner: ["me"] };
+    expect(order(two)).toEqual(["folder", "status", "owner"]);
+    expect(order(changeInPlace(two, folder, "folder", folder2))).toEqual(["folder", "status", "owner"]);
+    const wide = changeInPlace({ status: "draft" }, folder, "folder", undefined);
+    const later = changeInPlace(wide, folder, "owner", ["me"]);
+    expect(order(later)).toEqual(["status", "owner"]);
+    expect(order(changeInPlace(later, folder, "folder", folder2))).toEqual(["status", "owner", "folder"]);
+    const set: MoreFilters = { status: "draft", folder: folder2, owner: ["me"] };
+    expect(order(changeInPlace(set, folder, "folder", folder1))).toEqual(["status", "folder", "owner"]);
+  });
   it("search Home where the address names no folder", () => {
     expect(listingPlace(new URLSearchParams(), home)).toEqual({ folder: homeFolder });
     expect(sent({ status: "draft" }, {})["folder_id"]).toBe(home);

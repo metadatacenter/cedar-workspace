@@ -31,9 +31,10 @@ import {
   type ListingPlace,
   type MoreFilters,
   filtersInPlace,
-  folderParam,
   instanceFilterParams,
+  moreFilterQuery,
   setFilters,
+  withLast,
 } from "./more-filters";
 import {
   ListingPreferences,
@@ -1878,28 +1879,34 @@ export class Workspace {
     const folder = this.folderListing ? this.folder : this.params.get(FROM_PARAM);
     const back = sharing || viewMode || search ? undefined : resourceSelector(folder ?? this.folder);
     void this.router.navigate(["/dashboard"], {
-      queryParams: this.navigationQuery({
-        ...(sharing ? { sharing } : {}),
-        ...(viewMode ? { viewMode } : {}),
-        ...(search ? { search } : {}),
-        ...(sharing || viewMode
-          ? {}
-          : search
-            ? folder && folder !== this.api.profile.homeFolderId
-              ? { [FROM_PARAM]: resourceSelector(folder) }
-              : {}
-            : back !== undefined ? { folderId: back } : {}),
-        ...this.folderFilter(back),
-      }),
+      queryParams: this.withFolder(
+        this.navigationQuery({
+          ...(sharing ? { sharing } : {}),
+          ...(viewMode ? { viewMode } : {}),
+          ...(search ? { search } : {}),
+          ...(sharing || viewMode
+            ? {}
+            : search
+              ? folder && folder !== this.api.profile.homeFolderId
+                ? { [FROM_PARAM]: resourceSelector(folder) }
+                : {}
+              : back !== undefined ? { folderId: back } : {}),
+        }),
+        back,
+      ),
     });
   }
   /**
-   * The Folder filter on show, for a search made from here or for the folder `back` it returns to. That
-   * folder adds its own filter to any other one, so it needs none naming itself.
+   * The query of a link with the Folder filter on show in its turn among the others, for a search made
+   * from here or for the folder `back` it returns to. That folder adds its own filter to any other one,
+   * so it needs none naming itself.
    */
-  private folderFilter(back?: string): Record<string, string> {
-    const { folder, ...others } = this.shownFilters;
-    return folder === undefined || (folder === back && setFilters(others).length) ? {} : { [folderParam]: folder };
+  private withFolder(query: Record<string, string | null>, back?: string): Record<string, string | null> {
+    const shown = this.shownFilters;
+    const { folder, ...others } = shown;
+    return folder === undefined || (folder === back && setFilters(others).length)
+      ? query
+      : withLast(query, moreFilterQuery(shown));
   }
   /** The button that empties the search box also ends the search on show. */
   clearSearch() {
@@ -1917,12 +1924,9 @@ export class Workspace {
     const sharing = this.params.get("sharing");
     const from = !sharing ? this.params.get(FROM_PARAM) : null;
     const query = {
-      ...this.navigationQuery({
-        ...(sharing ? { sharing } : {}),
-        ...(from ? { [FROM_PARAM]: from } : {}),
-        ...this.folderFilter(),
-        search,
-      }),
+      ...this.withFolder(
+        this.navigationQuery({ ...(sharing ? { sharing } : {}), ...(from ? { [FROM_PARAM]: from } : {}), search }),
+      ),
     };
     for (const param of ["resource_types", ...instanceFilterParams]) delete query[param];
     return query;
@@ -1972,7 +1976,11 @@ export class Workspace {
   changeFilters(filters: ListingFilters) {
     this.leaving(() => {
       this.remember(filterPreferences(filters));
-      void this.show(filterQuery(filters));
+      // The address names the filters in the order of their chips, which merging them into it would not keep.
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: withLast(this.router.parseUrl(this.router.url).queryParams, filterQuery(filters)),
+      });
     });
   }
   /** Change what the address says of the listing. */

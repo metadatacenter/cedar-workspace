@@ -337,6 +337,29 @@ test("a filter set inside a folder names it, until the folder or the last filter
   await expect.poll(() => listings.at(-1).pathname).toBe("/api/resource/folders/studies/contents");
 });
 
+test("the Folder chip keeps its place when words are typed and when another folder is chosen", async ({ page, api }) => {
+  const listings = await filterChoices(page, api);
+  await page.goto("/dashboard?view=list&folderId=studies&owned_by=me&publication_status=draft");
+  const set = ["Folder: Studies", "Owner: Me", "Draft", "More filters"];
+  await expect(chips(page)).toHaveText(set);
+  const box = page.getByRole("textbox", { name: "Search workspace" });
+  await box.fill("gender");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => asked(listings).q).toBe("gender");
+  await expect(chips(page)).toHaveText(set);
+  await page.reload();
+  await expect(chips(page)).toHaveText(set);
+  await box.fill("");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => asked(listings).q).toBeUndefined();
+  await expect(chips(page)).toHaveText(set);
+  await chips(page).first().click();
+  await popover(page, "Folder").getByRole("treeitem", { name: "Archive" }).click();
+  await apply(page).click();
+  await expect.poll(() => asked(listings).folder_id).toBe("archive");
+  await expect(chips(page)).toHaveText(["Folder: Archive", ...set.slice(1)]);
+});
+
 test("a person with nothing to see is unknown, and the list of every user is not read", async ({ page, api }) => {
   await filterChoices(page, api);
   await page.route(/\/api\/resource\/search\?limit=50&(owned|created)_by=/, (route) => route.fulfill({ json: { resources: [], totalCount: 0 } }));

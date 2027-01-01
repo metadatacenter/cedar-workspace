@@ -113,6 +113,29 @@ describe("Workspace listings with a filter of More filters", () => {
     expect(page.address()).toMatchObject({ folderId: study, publication_status: "draft" });
     expect(page.address()["within"]).toBeUndefined();
   });
+  it("keep the order they were set in through a search, a change of folder and the way back", async () => {
+    const order = (of: Record<string, unknown> = page.address()) =>
+      Object.keys(of).filter((param) => ["within", "publication_status", "owned_by"].includes(param));
+    const page = await open(`/dashboard?folderId=${study}&sort=name&publication_status=draft&owned_by=me`);
+    page.workspace.submitSearch("gender");
+    await page.settle();
+    expect(order()).toEqual(["within", "publication_status", "owned_by"]);
+    expect(order(page.workspace.answerQuery())).toEqual(["within", "publication_status", "owned_by"]);
+    page.workspace.submitSearch("");
+    await page.settle();
+    expect(order()).toEqual(["publication_status", "owned_by"]);
+    // Another folder, chosen where the one on show stood, is named before the filters set after it.
+    await page.set({ folder: home, status: "draft", owner: ["me"] });
+    expect(order()).toEqual(["within", "publication_status", "owned_by"]);
+    expect(page.address()).toMatchObject({ folderId: study, sort: "name", within: home });
+    // A folder set between two others stays there.
+    await page.set({ status: "draft" });
+    await page.set({ status: "draft", folder: home, owner: ["me"] });
+    expect(order()).toEqual(["publication_status", "within", "owned_by"]);
+    page.workspace.submitSearch("gender");
+    await page.settle();
+    expect(order()).toEqual(["publication_status", "within", "owned_by"]);
+  });
   it("show what the server says of a search it refuses", async () => {
     refuse = "The query has an unbalanced parenthesis.";
     const page = await open("/dashboard?search=(gender&sort=score&publication_status=draft");

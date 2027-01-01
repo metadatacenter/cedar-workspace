@@ -346,8 +346,6 @@ export const moreFilterParams: readonly string[] = moreFilters.flatMap(({ id }) 
 export const instanceFilterParams: readonly string[] = moreFilters.flatMap(({ id, group }) =>
   group === "instance" ? codecs[id].params : [],
 );
-/** The one filter that says where to look rather than what to list, which no link passes on. */
-export const folderParam = codecs.folder.params[0];
 
 export const filterDefinition = (id: MoreFilterId) => moreFilters.find((filter) => filter.id === id)!;
 /** The filters set, in the order they were set. */
@@ -447,6 +445,11 @@ export function moreFilterQuery(filters: MoreFilters): Record<string, string> {
   for (const id of setFilters(filters)) write(id);
   return query;
 }
+/** A query with some of its parameters last, in an order of their own, which for filters is the order of their chips. */
+export const withLast = <T>(query: Record<string, T>, last: Record<string, T>): Record<string, T> => ({
+  ...Object.fromEntries(Object.entries(query).filter(([param]) => !(param in last))),
+  ...last,
+});
 /** Add the filters to a request. */
 export function sendMoreFilters(filters: MoreFilters, request: ListingRequest) {
   const send = <K extends MoreFilterId>(id: K) => {
@@ -485,10 +488,12 @@ export function changeInPlace<K extends MoreFilterId>(
   id: K,
   value: FilterValues[K] | undefined,
 ): MoreFilters {
-  const added = filters.folder === undefined && filtersInPlace(filters, place).folder !== undefined;
+  const shown = filtersInPlace(filters, place);
+  const added = filters.folder === undefined && shown.folder !== undefined;
   // The folder the listing added, applied again as it stands, is still the one it added.
   if (id === "folder" && added && value === place.folder) return filters;
-  let next = withFilter(filters, id, value);
+  // A folder changes among the filters on show, so its chip keeps its place, and one set again comes last.
+  let next = withFilter(id === "folder" ? shown : filters, id, value);
   // The address may hold filters this page leaves out, and one that does not go with the new one goes.
   if (place.community && value !== undefined)
     for (const other of setFilters(next))
