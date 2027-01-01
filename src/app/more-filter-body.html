@@ -1,0 +1,103 @@
+@switch (filter()) {
+@case ("owner") {
+<cedar-filter-people kind="owner" [label]="label()" [value]="draft().owner ?? []" (changed)="edit('owner', $event)" />
+}
+@case ("creator") {
+<cedar-filter-people kind="creator" [label]="label()" [value]="draft().creator ?? []" (changed)="edit('creator', $event)" />
+}
+@case ("category") {
+<cedar-filter-category [value]="draft().category" (changed)="edit('category', $event)" />
+}
+@case ("status") {
+<cedar-filter-options [label]="label()" [options]="options().status" [chosen]="one(draft().status)" (picked)="choose('status', $event)" />
+<p class="hint">{{'MoreFilters.StatusHint' | translate}}</p>
+}
+@case ("folder") {
+<cedar-filter-folder [value]="draft().folder" (changed)="edit('folder', $event)" />
+}
+@case ("versions") {
+<cedar-filter-bounds
+  [value]="draft().versions"
+  [labels]="{from: 'MoreFilters.From', to: 'MoreFilters.To'}"
+  hint="MoreFilters.VersionHint"
+  [problem]="problem()"
+  (changed)="edit('versions', $event)"
+  (apply)="apply.emit()"
+/>
+}
+@case ("openView") {
+<cedar-filter-options [label]="label()" [options]="options().openView" [chosen]="one(draft().openView)" (picked)="choose('openView', $event)" />
+<p class="hint">{{'MoreFilters.OpenViewHint' | translate}}</p>
+}
+@case ("searchIn") {
+<cedar-filter-options [label]="label()" [options]="options().searchIn" [chosen]="draft().searchIn ?? []" [multiple]="true" (picked)="toggle('searchIn', $event)" />
+<p class="hint">{{'MoreFilters.SearchInHint' | translate}}</p>
+}
+@case ("answer") {
+<cedar-filter-answers [value]="draft().answer" (changed)="edit('answer', $event)" (apply)="apply.emit()" />
+}
+@case ("answerCount") {
+<cedar-filter-bounds
+  [value]="draft().answerCount"
+  [labels]="{from: 'MoreFilters.AtLeast', to: 'MoreFilters.AtMost'}"
+  hint="MoreFilters.CountHint"
+  [numeric]="true"
+  [problem]="problem()"
+  (changed)="edit('answerCount', $event)"
+  (apply)="apply.emit()"
+/>
+}
+@case ("vocabulary") {
+<cedar-filter-find [label]="'MoreFilters.FindVocabulary' | translate" [(text)]="text" />
+<cedar-filter-results
+  class="list"
+  [label]="label()"
+  [none]="'MoreFilters.NoVocabularies' | translate"
+  [text]="text()"
+  [find]="directory.findVocabularies"
+  [named]="directory.vocabulary"
+  [chosen]="draft().vocabulary ?? []"
+  [multiple]="true"
+  [full]="(draft().vocabulary?.length ?? 0) >= limit"
+  (picked)="toggleVocabulary($event)"
+/>
+<p class="hint">{{'MoreFilters.VocabularyHint' | translate}}</p>
+}
+@case ("datatype") {
+<cedar-filter-options [label]="label()" [options]="options().datatype" [chosen]="draft().datatype ?? []" [multiple]="true" (picked)="toggle('datatype', $event)" />
+}
+@case ("source") {
+<cedar-filter-options [label]="label()" [options]="options().source" [chosen]="draft().source ?? []" [multiple]="true" (picked)="toggle('source', $event)" />
+}
+@case ("rule") {
+<cedar-filter-options [label]="label()" [options]="options().rule" [chosen]="draft().rule ?? []" [multiple]="true" (picked)="toggle('rule', $event)" />
+}
+@case ("template") {
+<cedar-filter-find [label]="'MoreFilters.FindTemplate' | translate" [(text)]="text" />
+<cedar-filter-results
+  class="list"
+  [label]="label()"
+  [none]="'MoreFilters.NoTemplates' | translate"
+  [text]="text()"
+  [find]="directory.findTemplates"
+  [named]="directory.template"
+  [chosen]="one(draft().template)"
+  (picked)="edit('template', $event)"
+/>
+<p class="hint">{{'MoreFilters.TemplateHint' | translate}}</p>
+}
+@case ("field") {
+<cedar-filter-bounds
+  [value]="draft().field"
+  [labels]="{from: 'MoreFilters.FieldName', to: 'MoreFilters.FieldValue'}"
+  hint="MoreFilters.FieldHint"
+  (changed)="edit('field', $event)"
+  (apply)="apply.emit()"
+/>
+}
+@case ("yesNo") {
+@if (set().template; as template) {
+<cedar-filter-yes-no [template]="template" [value]="draft().yesNo ?? []" (changed)="edit('yesNo', $event)" (drawn)="drawn.emit()" />
+}
+}
+}

@@ -1,119 +1,147 @@
 <div class="filters" role="group" [attr.aria-label]="'Filters.Region' | translate">
+  <div class="standing">
+    <cedar-filter-chip
+      data-chip="type"
+      [text]="typeLabel"
+      [label]="'Common.Type' | translate"
+      [controls]="id + '-type'"
+      [active]="value().types.length > 0"
+      [expanded]="open() === 'type'"
+      (toggle)="toggle('type')"
+      (clear)="clear('type')"
+    />
+    <cedar-filter-chip
+      data-chip="date"
+      [text]="dateLabel"
+      [label]="'Common.LastModified' | translate"
+      [controls]="id + '-date'"
+      [active]="!!value().modified"
+      [expanded]="open() === 'date'"
+      (toggle)="toggle('date')"
+      (clear)="clear('date')"
+    />
+    <label class="version-filter">
+      <span class="version-choice">
+        <span class="version-choice-label" aria-hidden="true"
+          >{{(version() === 'latest' ? 'Common.LatestVersion' :
+          'Common.AllVersions') | translate}}</span
+        >
+        <select
+          #versionSelect
+          data-cedar-select-icon
+          [attr.aria-label]="'Common.Version' | translate"
+          [value]="version()"
+          (pointerdown)="close(false)"
+          (change)="selectVersion(versionSelect)"
+        >
+          <option value="latest" [selected]="version() === 'latest'">{{'Common.LatestVersion' | translate}}</option>
+          <option value="all" [selected]="version() === 'all'">{{'Common.AllVersions' | translate}}</option>
+        </select>
+        <cedar-icon name="chevron-down" size="small" />
+      </span>
+    </label>
+  </div>
+  @for(chip of chips(); track chip.id) {
   <cedar-filter-chip
-    [text]="typeLabel"
-    [label]="'Common.Type' | translate"
-    [controls]="id + '-type'"
-    [active]="value().types.length > 0"
-    [expanded]="open() === 'type'"
-    (toggle)="toggle('type')"
-    (clear)="clear('type')"
+    class="added"
+    [attr.data-chip]="chip.id"
+    [text]="chip.text"
+    [label]="chip.name"
+    [controls]="id + '-' + chip.id"
+    [active]="chip.active"
+    [expanded]="open() === chip.id"
+    (toggle)="toggle(chip.id)"
+    (clear)="clear(chip.id)"
   />
+  }
   <cedar-filter-chip
-    [text]="dateLabel"
-    [label]="'Common.LastModified' | translate"
-    [controls]="id + '-date'"
-    [active]="!!value().modified"
-    [expanded]="open() === 'date'"
-    (toggle)="toggle('date')"
-    (clear)="clear('date')"
+    class="added"
+    data-chip="more"
+    [text]="'MoreFilters.Title' | translate"
+    [label]="'MoreFilters.Title' | translate"
+    [controls]="id + '-more'"
+    [expanded]="open() === 'more'"
+    (toggle)="toggle('more')"
   />
-  <label class="version-filter">
-    <span class="version-choice">
-      <span class="version-choice-label" aria-hidden="true"
-        >{{(version() === 'latest' ? 'Common.LatestVersion' :
-        'Common.AllVersions') | translate}}</span
-      >
-      <select
-        #versionSelect
-        data-cedar-select-icon
-        [attr.aria-label]="'Common.Version' | translate"
-        [value]="version()"
-        (pointerdown)="close(false)"
-        (change)="selectVersion(versionSelect)"
-      >
-        <option value="latest" [selected]="version() === 'latest'">{{'Common.LatestVersion' | translate}}</option>
-        <option value="all" [selected]="version() === 'all'">{{'Common.AllVersions' | translate}}</option>
-      </select>
-      <cedar-icon name="chevron-down" size="small" />
-    </span>
-  </label>
-  @if(value().types.length || value().modified) {
+  @if(any()) {
   <button type="button" (click)="clear()">
     {{'Filters.ClearFilters' | translate}}
   </button>
   }
 </div>
-@if(open()) {
+@if(open(); as kind) {
 <!-- The anchor, not the host, measures the room the popover has, so the host keeps the natural width
      of its filters and the toolbar beside it wraps only when they do not fit. -->
 <div class="popover-anchor">
 <section
   class="popover"
-  [class.date]="open() === 'date'"
+  [class.date]="kind === 'date' || kind === 'created'"
+  [class.menu]="kind === 'more'"
+  [class.wide]="kind === 'more' && wide()"
+  [style.width.px]="width(kind)"
   role="dialog"
-  [attr.id]="id + '-' + open()"
-  [attr.aria-label]="(open() === 'type' ? 'Filters.ByType' : 'Filters.ByLastModified') | translate"
+  tabindex="-1"
+  [attr.id]="id + '-' + kind"
+  [attr.aria-label]="
+    kind === 'type' ? ('Filters.ByType' | translate)
+    : kind === 'date' ? ('Filters.ByLastModified' | translate)
+    : kind === 'more' ? ('MoreFilters.Title' | translate)
+    : ('MoreFilters.By' | translate: { filter: text.name(kind) })"
 >
-  @if(open() === 'type') {
+  @if(kind === 'type') {
   <div class="type-options">
     @for(type of types; track type.value) {
     <label>
       <cedar-icon [name]="resourceIcon(type.value)" />
       <span>{{type.label | translate}}</span>
+      @if(withTemplate() && type.value !== 'instance') {
+      <span class="reason">{{'MoreFilters.NotWith' | translate: { filter: templateFilter() } }}</span>
+      }
       <input type="checkbox" spellcheck="false"
         [checked]="draft().types.includes(type.value)"
+        [disabled]="withTemplate() && type.value !== 'instance'"
         (change)="selectType(type.value)" />
     </label>
     }
   </div>
+  } @else if(kind === 'date') {
+  <cedar-filter-dates [value]="draftRange()" (changed)="editRange($event)" />
+  } @else if(kind === 'created') {
+  <cedar-filter-dates [value]="draft().more.created" (changed)="editMore({ created: $event })" />
+  } @else if(kind === 'more') {
+  <div class="more-body">
+    @defer (on immediate) {
+    <cedar-more-filters-menu
+      [set]="shown()"
+      [types]="value().types"
+      [community]="!!place().community"
+      [(wide)]="wide"
+      (chosen)="choose($event)"
+      (drawn)="begin()"
+    />
+    }
+  </div>
   } @else {
-  <div class="date-body">
-    <div
-      class="presets"
-      role="group"
-      [attr.aria-label]="'Filters.DatePresets' | translate"
-    >
-      @for(p of presets; track p.value) {
-      <button
-        type="button"
-        [class.selected]="draft().modified === p.value"
-        [attr.aria-pressed]="draft().modified === p.value"
-        (click)="preset(p.value)"
-      >
-        <span class="check"
-          >@if(draft().modified === p.value){<cedar-icon name="check" />}</span
-        >{{p.label}}
-      </button>
-      }
-    </div>
-    <div class="range">
-      <label
-        >{{'Filters.After' | translate}}<input
-          type="date"
-          spellcheck="false"
-          autocomplete="off"
-          [attr.aria-label]="'Filters.After' | translate"
-          [ngModel]="draft().after || ''"
-          (ngModelChange)="editDate('after', $event)"
-      /></label>
-      <label
-        >{{'Filters.Before' | translate}}<input
-          type="date"
-          spellcheck="false"
-          autocomplete="off"
-          [attr.aria-label]="'Filters.Before' | translate"
-          [ngModel]="draft().before || ''"
-          (ngModelChange)="editDate('before', $event)"
-          [attr.aria-invalid]="rangeError ? true : null"
-          [attr.aria-describedby]="rangeError ? id + '-error' : null"
-      /></label>
-      @if(rangeError){
-      <p class="error" [id]="id + '-error'" role="alert">{{rangeError}}</p>
-      }
-      <p class="hint">{{'Filters.Hint' | translate}}</p>
-    </div>
+  <div class="more-body">
+    @defer (on immediate) {
+    <!-- Each filter starts afresh, one opened straight from another among them. -->
+    @for(filter of [kind]; track filter) {
+    <cedar-more-filter-body
+      [filter]="filter"
+      [draft]="draft().more"
+      [set]="shown()"
+      (changed)="editMore($event)"
+      (apply)="apply()"
+      (drawn)="begin()"
+    />
+    }
+    }
   </div>
   }
+  @if(problem() === 'MoreFilters.Problem.TooLong') {
+  <p class="problem" role="alert">{{problem() | translate}}</p>
+  }
+  @if(kind !== 'more') {
   <footer>
     <button type="button" (click)="clearDraft()">
       {{'Filters.ClearAll' | translate}}</button
@@ -122,12 +150,13 @@
     ><button
       type="button"
       class="primary"
-      [disabled]="!!rangeError && open() === 'date'"
+      [disabled]="!!problem()"
       (click)="apply()"
     >
       {{'Filters.Apply' | translate}}
     </button>
   </footer>
+  }
 </section>
 </div>
 }

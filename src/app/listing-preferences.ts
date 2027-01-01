@@ -1,5 +1,7 @@
 import { Injectable, inject } from "@angular/core";
+import { record } from "./access-validation";
 import { Backend } from "./backend.service";
+import { datePresets } from "./date-range";
 import {
   DatePreset,
   ListingFilters,
@@ -7,12 +9,12 @@ import {
   parseDate,
   resourceTypes,
 } from "./listing-filters";
+import { type MoreFilters, moreFilterParams, moreFilterQuery, readMoreFilters, withFilter } from "./more-filters";
 import type { ResourceType } from "./resource";
 
 /** The properties a listing can be sorted by, spelled as the listing endpoints' sort parameter. */
 export const sortFields = ["name", "createdOnTS", "lastUpdatedOnTS"] as const;
 export type SortField = (typeof sortFields)[number];
-const datePresets: DatePreset[] = ["today", "week", "month", "year", "last-year", "custom"];
 
 /**
  * How a person lists their workspace: which artifacts it shows, in what order, and as a grid or a
@@ -27,6 +29,8 @@ export interface ListingPreferences {
   /** The bounds of a custom last-modified range, as YYYY-MM-DD. */
   modifiedAfter: string | null;
   modifiedBefore: string | null;
+  /** The filters of the More filters menu, in the order they were set, as the address spells them. */
+  filters: Record<string, string>;
   version: "all" | "latest";
   sortBy: SortField;
   sortDirection: "asc" | "desc";
@@ -38,6 +42,7 @@ export const defaultPreferences = (): ListingPreferences => ({
   modified: null,
   modifiedAfter: null,
   modifiedBefore: null,
+  filters: {},
   version: "all",
   sortBy: "name",
   sortDirection: "asc",
@@ -54,6 +59,7 @@ export const preferenceParams = [
   "sort",
   "folders",
   "view",
+  ...moreFilterParams,
 ];
 /** The sort a sort parameter names, as the profile keeps it. Anything else sorts by name. */
 export function sortPreferences(sort: string | null): Pick<ListingPreferences, "sortBy" | "sortDirection"> {
@@ -91,16 +97,19 @@ export function preferencesFromParams(params: URLSearchParams, grid: boolean): L
     viewMode: grid ? "grid" : "list",
   };
 }
+/** The filters that go along to another listing. A folder is a place, so the Folder filter does not. */
+const carried = (filters: MoreFilters) => moreFilterQuery(withFilter(filters, "folder", undefined));
 /** The filters as the profile keeps them. The bounds belong to a custom range alone. */
 export function filterPreferences(
   filters: ListingFilters,
-): Pick<ListingPreferences, "resourceTypes" | "modified" | "modifiedAfter" | "modifiedBefore"> {
+): Pick<ListingPreferences, "resourceTypes" | "modified" | "modifiedAfter" | "modifiedBefore" | "filters"> {
   const custom = filters.modified === "custom";
   return {
     resourceTypes: [...filters.types],
     modified: filters.modified ?? null,
     modifiedAfter: custom ? filters.after ?? null : null,
     modifiedBefore: custom ? filters.before ?? null : null,
+    filters: carried(filters.more),
   };
 }
 /**
@@ -120,10 +129,22 @@ export function preferenceQuery(p: ListingPreferences): Record<string, string> {
   if (p.version === "latest") query["version"] = "latest";
   if (p.foldersFirst) query["folders"] = "first";
   if (p.viewMode === "list") query["view"] = "list";
-  return query;
+  return { ...query, ...p.filters };
 }
 const isDate = (value: unknown): value is string =>
   typeof value === "string" && parseDate(value) !== undefined;
+/** The stored filters this release can still send. */
+const storedFilters = (stored: unknown, types: ResourceType[]) =>
+  record(stored)
+    ? carried(
+        readMoreFilters(
+          new URLSearchParams(
+            Object.entries(stored).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+          ),
+          types,
+        ),
+      )
+    : {};
 /**
  * The listing preferences a user profile holds, or none when it holds no object. A value this
  * release does not know reads as its default and costs nothing else, as the server reads it.
@@ -133,11 +154,13 @@ export function storedPreferences(value: unknown): ListingPreferences | undefine
   const stored = value as Partial<Record<keyof ListingPreferences, unknown>>;
   const types = Array.isArray(stored.resourceTypes) ? stored.resourceTypes : [];
   const modified = datePresets.find((preset) => preset === stored.modified) ?? null;
+  const known = resourceTypes.filter((t) => types.includes(t.value)).map((t) => t.value);
   return {
-    resourceTypes: resourceTypes.filter((t) => types.includes(t.value)).map((t) => t.value),
+    resourceTypes: known,
     modified,
     modifiedAfter: modified === "custom" && isDate(stored.modifiedAfter) ? stored.modifiedAfter : null,
     modifiedBefore: modified === "custom" && isDate(stored.modifiedBefore) ? stored.modifiedBefore : null,
+    filters: storedFilters(stored.filters, known),
     version: stored.version === "latest" ? "latest" : "all",
     sortBy: sortFields.find((field) => field === stored.sortBy) ?? "name",
     sortDirection: stored.sortDirection === "desc" ? "desc" : "asc",

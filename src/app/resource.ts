@@ -1,6 +1,7 @@
 import { TitleCasePipe } from "@angular/common";
-import { resourceSelector, resourcePathId } from "./resource-address";
-import { applyListingFilters } from "./listing-filters";
+import { resourceIri, resourceSelector, resourcePathId } from "./resource-address";
+import { applyListingFilters, filtersFromParams } from "./listing-filters";
+import { type ListingPlace, filtersInPlace, sendMoreFilters, setFilters } from "./more-filters";
 import { bestMatch } from "./listing-preferences";
 import type { Category } from "./category";
 import type { I18n } from "./i18n";
@@ -193,6 +194,13 @@ export const can = (r: Resource | undefined, action: string) => {
       !!permissions.availableActions?.includes(action))
   );
 };
+/** Where the listing an address names is, for the filters that depend on it. */
+export function listingPlace(params: URLSearchParams, home: string): ListingPlace {
+  if (params.get("viewMode") === "view-special-folders") return { community: true };
+  return params.has("search") || params.has("sharing") || params.has("viewMode")
+    ? {}
+    : { folder: resourceSelector(params.get("folderId") || home) };
+}
 /** How many items a page of a listing holds. */
 export const pageSize = 50;
 export function listingPath(
@@ -212,16 +220,25 @@ export function listingPath(
     limit: String(limit),
     offset: String(offset),
   });
-  if (params.get("version") === "latest") query.set("version", "latest");
+  const filters = filtersInPlace(filtersFromParams(params).more, listingPlace(params, home));
+  // Only instances are made from a template, and they have no versions, so the server takes no version with one.
+  if (params.get("version") === "latest" && filters.template === undefined) query.set("version", "latest");
   applyListingFilters(query, params);
   let path: string;
   if (
     params.has("search") ||
     params.has("sharing") ||
-    params.get("viewMode") === "view-special-folders"
+    params.get("viewMode") === "view-special-folders" ||
+    // A folder's own listing takes none of these filters, so a search of the folder answers them.
+    setFilters(filters).length
   ) {
     path = "/search";
-    if (params.has("search")) query.set("q", params.get("search") || "*");
+    const conditions: string[] = [];
+    sendMoreFilters(filters, { query, conditions, iri: (selector) => resourceIri(selector, home) });
+    const typed = params.get("search")?.trim();
+    if (conditions.length)
+      query.set("q", [...(typed && typed !== "*" ? [`(${typed})`] : []), ...conditions].join(" AND "));
+    else if (params.has("search")) query.set("q", params.get("search") || "*");
     if (params.has("sharing")) query.set("sharing", params.get("sharing")!);
     if (params.get("viewMode") === "view-special-folders")
       query.set("mode", "special-folders");

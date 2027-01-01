@@ -1,0 +1,147 @@
+import { TestBed } from "@angular/core/testing";
+import { describe, expect, it, vi } from "vitest";
+import { Backend } from "./backend.service";
+import { FilterDirectory, plainWords } from "./filter-directory";
+
+const ann = "f41d7e08-6297-493d-9a60-787268075e33";
+const bob = "0e97ec85-77a9-434c-8549-33f9eae22608";
+const tree = {
+  "@id": "root", "schema:name": "CEDAR", currentUserPermissions: { capabilities: [] },
+  children: [{ "@id": "lab", "schema:name": "Laboratories", currentUserPermissions: { capabilities: [] }, children: [] }],
+};
+type Answer = (path: string) => unknown;
+function setup(answer: Answer) {
+  const request = vi.fn(async (path: string) => {
+    const data = answer(path);
+    if (data === undefined) throw new Error("Refused " + path);
+    return { data, etag: null };
+  });
+  TestBed.configureTestingModule({
+    providers: [{
+      provide: Backend,
+      useValue: {
+        request,
+        profile: { "@id": "https://repo.example.org/users/" + bob, homeFolderId: "home" },
+        config: { userRestAPI: "https://user.example", resourceRestAPI: "https://resource.example" },
+      },
+    }],
+  });
+  return { request, directory: TestBed.inject(FilterDirectory), paths: () => request.mock.calls.map(([path]) => path) };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+const signal = new AbortController().signal;
+
+describe("The names of what a filter holds", () => {
+  it("are asked for once, with a mark in place of one on its way", async () => {
+    const { directory, paths } = setup((path) =>
+      path.startsWith("/search?") ? { resources: [{ "@id": "x", ownedByUserName: "Ann Author" }], totalCount: 1 } : undefined);
+    directory.want("person", ann);
+    directory.want("person", ann);
+    expect(directory.name("person", ann)).toBe("…");
+    await settle();
+    expect(directory.name("person", ann)).toBe("Ann Author");
+    directory.want("person", ann);
+    expect(paths()).toEqual([`/search?limit=1&owned_by=${ann}`]);
+  });
+  it("come from what a person made when they own nothing", async () => {
+    const { directory } = setup((path) =>
+      path.includes("created_by")
+        ? { resources: [{ "@id": "x", createdByUserName: "Ann Author" }], totalCount: 1 }
+        : { resources: [], totalCount: 0 });
+    directory.want("person", ann);
+    await settle();
+    expect(directory.name("person", ann)).toBe("Ann Author");
+  });
+  it("come from the list of everyone when a person has nothing to see", async () => {
+    const { directory } = setup((path) =>
+      path.startsWith("/users?")
+        ? { users: [{ "@id": "https://repo.example.org/users/" + ann, firstName: "Ann" }], totalCount: 1, paging: {} }
+        : { resources: [], totalCount: 0 });
+    directory.want("person", ann);
+    await settle();
+    expect(directory.name("person", ann)).toBe("Ann");
+  });
+  it("are unknown where they cannot be read, and asked for again when next wanted", async () => {
+    let answers = false;
+    const { directory, paths } = setup(() => (answers ? { "@id": "f", "schema:name": "HuBMAP" } : undefined));
+    directory.want("folder", "f");
+    await settle();
+    expect(directory.name("folder", "f")).toBe("unknown");
+    answers = true;
+    directory.want("folder", "f");
+    await settle();
+    expect(directory.name("folder", "f")).toBe("HuBMAP");
+    expect(paths()).toHaveLength(2);
+  });
+  it("of categories come from one reading of their tree", async () => {
+    const { directory, paths } = setup((path) => (path === "/categories/tree" ? tree : undefined));
+    directory.want("category", "lab");
+    directory.want("category", "gone");
+    await settle();
+    expect(directory.name("category", "lab")).toBe("Laboratories");
+    expect(directory.name("category", "gone")).toBe("unknown");
+    expect(paths()).toEqual(["/categories/tree"]);
+  });
+  it("of a template come with its Yes/No fields", async () => {
+    const { directory, paths } = setup((path) =>
+      path === "/templates/t" ? { "@id": "t", "schema:name": "Study", "pav:version": "1.2.0", properties: {} } : undefined);
+    directory.want("template", "t");
+    await settle();
+    expect(directory.template("t")).toEqual({ value: "t", label: "Study", icon: "template", note: "1.2.0" });
+    expect(directory.yesNoFields("t")).toEqual([]);
+    await directory.yesNo("t");
+    expect(paths()).toHaveLength(1);
+  });
+});
+
+describe("The choices a filter finds", () => {
+  it("write the words typed so that none is read as query syntax", () => {
+    expect(plainWords(" Clinical OR (Trial* ")).toBe("clinical or \\(trial\\*");
+    expect(plainWords("Ünnep 日本")).toBe("ünnep 日本");
+  });
+  it("are templates by name, each with its version", async () => {
+    const { directory, paths } = setup(() => ({
+      resources: [{ "@id": "t1", "schema:name": "Clinical Study", "pav:version": "1.0.0" }, { "@id": "t2" }],
+      totalCount: 9,
+    }));
+    expect(await directory.findTemplates("Clin (", signal)).toEqual({
+      options: [
+        { value: "t1", label: "Clinical Study", icon: "template", note: "1.0.0" },
+        { value: "t2", label: "unknown", icon: "template", note: undefined },
+      ],
+      more: true,
+    });
+    expect(directory.name("template", "t1")).toBe("Clinical Study");
+    await directory.findTemplates("", signal);
+    expect(paths()).toEqual([
+      "/search?resource_types=template&sort=name&limit=50&q_fields=name&q=" + encodeURIComponent("clin \\("),
+      "/search?resource_types=template&sort=name&limit=50",
+    ]);
+  });
+  it("are folders by name, Home under its own icon", async () => {
+    const { directory } = setup(() => ({
+      resources: [{ "@id": "home", "schema:name": "Bob" }, { "@id": "f", "schema:name": "HuBMAP" }], totalCount: 2,
+    }));
+    expect(await directory.findFolders("b", signal)).toEqual({
+      options: [{ value: "home", label: "Bob", icon: "home" }, { value: "f", label: "HuBMAP", icon: "folder" }],
+      more: false,
+    });
+  });
+  it("are the vocabularies the search index holds", async () => {
+    const { directory, paths } = setup(() => ({ termSources: ["LOINC"], totalCount: 1 }));
+    expect(await directory.findVocabularies("a&b", signal)).toEqual({
+      options: [{ value: "LOINC", label: "LOINC" }], more: false,
+    });
+    expect(paths()).toEqual(["/search/term-sources?limit=50&q=a%26b"]);
+  });
+  it("are every folder inside another, over as many requests as it takes", async () => {
+    const { directory, paths } = setup((path) => {
+      const offset = Number(new URL(path, "https://x").searchParams.get("offset"));
+      return { totalCount: 501, resources: [{ "@id": "f" + offset, "schema:name": "Folder " + offset }] };
+    });
+    expect(await directory.subfolders("home")).toEqual([
+      { id: "f0", name: "Folder 0" }, { id: "f500", name: "Folder 500" },
+    ]);
+    expect(paths()).toHaveLength(2);
+  });
+});

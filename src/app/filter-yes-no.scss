@@ -1,0 +1,43 @@
+@use "@org.metadatacenter/cedar-design-tokens/spacing";
+.heading {
+  padding: var(--cedar-space-3) var(--cedar-space-3) var(--cedar-space-1);
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size-small);
+  font-weight: var(--cedar-font-weight-medium);
+}
+.choice {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--cedar-space-3);
+  margin: 0;
+  padding: var(--cedar-space-1) var(--cedar-space-3);
+  color: var(--cedar-text-primary);
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.select {
+  position: relative;
+  flex: none;
+  width: 150px;
+}
+select {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--cedar-control-height-default);
+  appearance: none;
+  padding-block: 0;
+  @include spacing.apply(padding-inline, select-clearance);
+}
+select.any {
+  color: var(--cedar-text-muted);
+}
+.select cedar-icon {
+  position: absolute;
+  inset-inline-end: var(--cedar-space-3);
+  top: calc((var(--cedar-control-height-default) - var(--cedar-icon-size-small)) / 2);
+  pointer-events: none;
+}

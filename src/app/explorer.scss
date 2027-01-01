@@ -17,12 +17,24 @@
   min-width: 0;
   margin: 0;
 }
+// The chips More filters adds wrap within the width the controls beside them leave, which keep their
+// place at the right of the first row while the three standing filters fit beside them. On a phone the
+// controls have a row of their own.
+@media (min-width: 550px) {
+  .explorer-toolbar {
+    align-items: flex-start;
+  }
+  .explorer-toolbar > cedar-resource-filters {
+    flex-basis: min-content;
+  }
+}
 // Move and Delete keep their place while nothing is selected. Were it not, selecting an item could
 // wrap the toolbar and move the listing under the pointer, and a second click would reach another item.
 .selection-actions {
   display: flex;
   flex: none;
   gap: var(--cedar-space-1);
+  min-height: var(--cedar-control-height-default);
   width: calc(2 * (var(--cedar-icon-size-default) + 2 * var(--cedar-space-2)) + var(--cedar-space-1));
 }
 .selection-actions button {

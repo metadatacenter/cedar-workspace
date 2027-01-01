@@ -25,6 +25,7 @@ const chosen: ListingPreferences = {
   modified: "custom",
   modifiedAfter: "2026-01-31",
   modifiedBefore: "2026-10-23",
+  filters: { term_source: "LOINC", owned_by: "me", answer: "Female|Male", answer_match: "any" },
   version: "latest",
   sortBy: "lastUpdatedOnTS",
   sortDirection: "desc",
@@ -44,7 +45,14 @@ describe("Listing preferences", () => {
       sort: "-lastUpdatedOnTS",
       folders: "first",
       view: "list",
+      term_source: "LOINC",
+      owned_by: "me",
+      answer: "Female|Male",
+      answer_match: "any",
     });
+    // The order the filters were set in is the order of their chips.
+    expect(Object.keys(query).slice(-4)).toEqual(Object.keys(chosen.filters));
+    expect(Object.keys(preferencesFromParams(new URLSearchParams(query), false).filters)).toEqual(Object.keys(chosen.filters));
     expect(preferencesFromParams(new URLSearchParams(query), false)).toEqual(chosen);
     expect(preferenceQuery(defaultPreferences())).toEqual({ sort: "name" });
     expect(preferencesFromParams(new URLSearchParams(), true)).toEqual(defaultPreferences());
@@ -69,10 +77,12 @@ describe("Listing preferences", () => {
         sortDirection: "sideways",
         foldersFirst: "yes",
         viewMode: "list",
+        filters: { rule_kind: "value-set,branch", publication_status: "retired", within: "folders/1", later: "x", q_fields: 7 },
       }),
     ).toEqual({
       ...defaultPreferences(),
       resourceTypes: ["field"],
+      filters: { rule_kind: "branch" },
       sortBy: "createdOnTS",
       viewMode: "list",
     });
@@ -225,7 +235,7 @@ describe("Workspace listing preferences", () => {
   const listings = () =>
     api.request.mock.calls
       .map((call) => String(call[0]))
-      .filter((path) => path.includes("/contents"));
+      .filter((path) => path.includes("/contents") || (path.includes("/search?") && path.includes("offset=")));
 
   it("opens an address that names no preference with the saved ones", async () => {
     api.profile.uiPreferences = { workspace: chosen };
@@ -237,6 +247,11 @@ describe("Workspace listing preferences", () => {
     expect(listing.get("resource_types")).toBe("folder,template");
     expect(listing.get("version")).toBe("latest");
     expect(listing.get("sort")).toBe("foldersFirst,-lastUpdatedOnTS");
+    // A filter a folder's own contents do not take makes the listing a search of the folder.
+    expect(defined(listings()[0], "listing request")).toContain("/search?");
+    expect(listing.get("folder_id")).toBe("home");
+    expect(listing.get("owned_by")).toBe("me");
+    expect(listing.get("q")).toBe('([pv]"Female" OR [pv]"Male")');
     expect(host.grid()).toBe(false);
   });
   it("names the sort in an address that names no preference, when the profile keeps none", async () => {

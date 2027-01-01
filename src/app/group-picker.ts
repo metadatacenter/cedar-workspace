@@ -129,6 +129,16 @@ export const searchDelay = 200;
         padding: var(--cedar-space-1) var(--cedar-space-3);
         border-color: var(--cedar-control-border-default);
       }
+      /* In a filter's popover, which scrolls and clips, the options take room of their own, and the
+         box leaves some for the icon drawn in it. */
+      :host(.inline) input {
+        padding-inline-start: var(--cedar-control-height-default);
+      }
+      :host(.inline) .options {
+        position: static;
+        margin-block-start: var(--cedar-space-1);
+        box-shadow: none;
+      }
       input::placeholder {
         color: var(--cedar-text-muted);
       }

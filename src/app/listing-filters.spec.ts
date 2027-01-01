@@ -8,6 +8,10 @@ import {
   filtersFromParams,
   parseDate,
 } from "./listing-filters";
+import { moreFilterParams } from "./more-filters";
+
+/** What the address loses of the More filters menu when none of its filters is set. */
+const noMore = Object.fromEntries(moreFilterParams.map((param) => [param, null]));
 
 describe("Workspace filters", () => {
   it.each([
@@ -20,7 +24,7 @@ describe("Workspace filters", () => {
     "resolves %s across year boundaries",
     (modified, after, before) => {
       expect(
-        dateBounds({ types: [], modified }, new Date(2026, 0, 3, 12)),
+        dateBounds({ types: [], modified, more: {} }, new Date(2026, 0, 3, 12)),
       ).toEqual({ after, before });
     },
   );
@@ -122,8 +126,10 @@ describe("Workspace filters", () => {
         types: ["folder", "template"],
         modified: "week",
         after: "2026-01-01",
+        more: {},
       }),
     ).toEqual({
+      ...noMore,
       resource_types: "folder,template",
       modified: "week",
       after: null,
@@ -135,7 +141,7 @@ describe("Workspace filters", () => {
 
 describe("Workspace filter values", () => {
   it("starts with no type filter", () => {
-    expect(emptyFilters()).toEqual({ types: [] });
+    expect(emptyFilters()).toEqual({ types: [], more: {} });
   });
   it("reads only whole YYYY-MM-DD dates on the calendar", () => {
     expect(parseDate("2026-1-1")).toBeUndefined();
@@ -158,21 +164,23 @@ describe("Workspace filter values", () => {
   );
   it("writes range bounds only for a custom range", () => {
     expect(
-      filterQuery({ types: ["field"], modified: "custom", after: "2026-01-01", before: "2026-01-31" }),
+      filterQuery({ types: ["field"], modified: "custom", after: "2026-01-01", before: "2026-01-31", more: {} }),
     ).toEqual({
+      ...noMore,
       resource_types: "field",
       modified: "custom",
       after: "2026-01-01",
       before: "2026-01-31",
       offset: null,
     });
-    expect(filterQuery({ types: [], modified: "week", after: "2026-01-01", before: "2026-01-31" })).toEqual({
+    expect(filterQuery({ types: [], modified: "week", after: "2026-01-01", before: "2026-01-31", more: {} })).toEqual({
+      ...noMore,
       resource_types: null,
       modified: "week",
       after: null,
       before: null,
       offset: null,
     });
-    expect(filterQuery({ types: [], modified: "custom" })).toMatchObject({ after: null, before: null });
+    expect(filterQuery({ types: [], modified: "custom", more: {} })).toMatchObject({ after: null, before: null });
   });
 });

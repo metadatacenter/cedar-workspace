@@ -1,0 +1,56 @@
+@use "@org.metadatacenter/cedar-design-tokens/controls";
+@use "@org.metadatacenter/cedar-design-tokens/spacing";
+.answers {
+  padding: var(--cedar-space-4) var(--cedar-space-3) var(--cedar-space-2);
+}
+.answers > label {
+  display: block;
+  margin: 0 0 var(--cedar-space-2);
+  color: var(--cedar-text-primary);
+  font-weight: var(--cedar-font-weight-medium);
+}
+// The answers and the box that takes the next one read as one field.
+.tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cedar-space-2);
+  min-height: var(--cedar-control-height-default);
+  padding: var(--cedar-space-1) var(--cedar-space-3);
+  border: 1px solid var(--cedar-control-border-default);
+  border-radius: var(--cedar-radius);
+  background: var(--cedar-surface-raised);
+}
+.tokens:focus-within:has(input:focus) {
+  @include controls.focus-ring;
+}
+.tokens > input {
+  flex: 1 1 80px;
+  width: auto;
+  height: auto;
+  min-height: spacing.$target-size-minimum;
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  outline: none;
+}
+.token {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding-inline: var(--cedar-space-2) var(--cedar-space-1);
+  border-radius: var(--cedar-radius-pill);
+  background: var(--cedar-surface-selected);
+  color: var(--cedar-text-title);
+}
+.token button {
+  display: inline-flex;
+  flex: none;
+  min-height: 0;
+  padding: var(--cedar-space-1);
+  border-radius: var(--cedar-radius-pill);
+}
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

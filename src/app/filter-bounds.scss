@@ -1,0 +1,15 @@
+.pair {
+  display: flex;
+  gap: var(--cedar-space-4);
+  margin-block-start: var(--cedar-space-2);
+  padding: var(--cedar-space-6) var(--cedar-space-3);
+}
+.pair label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--cedar-space-1);
+  min-width: 0;
+  margin: 0;
+  color: var(--cedar-text-primary);
+}

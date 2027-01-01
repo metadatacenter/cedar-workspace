@@ -24,17 +24,65 @@
   column-gap: var(--explorer-toolbar-gap, var(--cedar-space-3));
   align-items: center;
 }
+.standing {
+  display: contents;
+}
+// The standing controls hold together at their natural width, which is the least width the toolbar
+// gives the filters. The chips that follow them wrap within it.
+@media (min-width: 550px) {
+  .standing {
+    display: flex;
+    flex-wrap: wrap;
+    gap: inherit;
+    align-items: center;
+    width: max-content;
+    max-width: 100%;
+  }
+}
 .popover {
   @include patterns.filter-popover(var(--filter-available-height, 70vh));
   position: absolute;
   top: var(--cedar-space-2);
   left: 0;
+  // It takes focus only while its choices are loading.
+  &:focus {
+    outline: none;
+  }
 }
 .date {
   width: 640px;
 }
+.menu {
+  width: 300px;
+}
+.menu.wide {
+  width: 600px;
+}
+// The open chip of a filter More filters holds is tinted, as the design draws it.
+.added {
+  --filter-chip-open-surface: var(--cedar-surface-selected);
+}
+.more-body {
+  display: flex;
+  flex-direction: column;
+  padding: var(--cedar-space-3);
+}
+// Why a choice is off.
+.reason {
+  margin-inline-start: auto;
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size-small);
+  & + input {
+    margin-inline-start: 0;
+  }
+}
+.problem {
+  @include patterns.field-error;
+  margin: 0;
+  padding: var(--cedar-space-2) var(--cedar-space-3);
+}
 .type-options,
-.date-body {
+.more-body {
   min-height: 0;
   overflow-y: auto;
 }
@@ -49,6 +97,9 @@
   align-items: center;
   gap: var(--cedar-space-3);
   cursor: pointer;
+  &:has(input:disabled) {
+    cursor: default;
+  }
 }
 input[type="checkbox"] {
   margin-left: auto;
@@ -56,48 +107,6 @@ input[type="checkbox"] {
   min-height: 0;
   width: var(--cedar-icon-size-small);
   height: var(--cedar-icon-size-small);
-}
-.date-body {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-.presets {
-  display: grid;
-  border-right: 1px solid var(--cedar-border-rule);
-}
-.presets button {
-  @include patterns.menu-item;
-  display: flex;
-  align-items: center;
-  gap: var(--cedar-space-3);
-  border-radius: 0;
-}
-.check {
-  display: inline-flex;
-  width: 24px;
-}
-.presets button.selected {
-  background: var(--cedar-surface-selected);
-}
-.range {
-  display: flex;
-  flex-direction: column;
-}
-.range label {
-  display: flex;
-  flex-direction: column;
-}
-.range input {
-  min-width: 0;
-  width: 100%;
-}
-.hint {
-  @include patterns.field-help($size: body);
-  margin: 0;
-}
-.error {
-  @include patterns.field-error($size: body);
-  margin: 0;
 }
 footer {
   @include patterns.filter-popover-footer;
@@ -109,15 +118,6 @@ footer > :first-child {
 }
 .primary {
   @include controls.primary-action;
-}
-@container (max-width: 520px) {
-  .date-body {
-    grid-template-columns: 1fr;
-  }
-  .presets {
-    border-right: 0;
-    border-bottom: 1px solid var(--cedar-border-rule);
-  }
 }
 
 // A tablet with both sidebars can leave less room than the popover's usual

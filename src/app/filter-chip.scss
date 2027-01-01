@@ -6,6 +6,11 @@ button {
   @include controls.filter-chip-segment;
   gap: var(--explorer-filter-gap, var(--explorer-filter-inset, var(--cedar-space-3)));
   padding-inline: var(--explorer-filter-inset, var(--cedar-space-3));
+  // A name without spaces breaks rather than widening the row or being cut.
+  overflow-wrap: anywhere;
+}
+button[aria-expanded="true"] {
+  background: var(--filter-chip-open-surface, transparent);
 }
 .active {
   @include controls.filter-chip-active;

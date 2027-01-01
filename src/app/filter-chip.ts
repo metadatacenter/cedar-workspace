@@ -1,5 +1,5 @@
 import { Tooltip } from "./tooltip";
-import { ChangeDetectionStrategy, Component, input, output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, input, output } from "@angular/core";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Icon } from "./icon";
 
@@ -21,7 +21,7 @@ import { Icon } from "./icon";
       [attr.aria-label]="
         active()
           ? ('Filters.ActiveChip'
-            | translate: { choice: text(), filter: label().toLowerCase() })
+            | translate: { choice: text(), filter: inText() })
           : text()
       "
       [attr.aria-controls]="expanded() ? controls() : null"
@@ -33,9 +33,9 @@ import { Icon } from "./icon";
         type="button"
         class="clear"
         [attr.aria-label]="
-          'Filters.ClearFilter' | translate: { name: label().toLowerCase() }
+          'Filters.ClearFilter' | translate: { name: inText() }
         "
-        [cedarTooltip]="'Filters.ClearFilter' | translate: { name: label().toLowerCase() }"
+        [cedarTooltip]="'Filters.ClearFilter' | translate: { name: inText() }"
         (click)="clear.emit()"
       >
         <cedar-icon name="x" size="small" />
@@ -47,6 +47,11 @@ import { Icon } from "./icon";
 export class FilterChip {
   readonly text = input.required<string>();
   readonly label = input.required<string>();
+  /** The filter's name within a sentence, where one with a capital of its own, such as OpenView, keeps it. */
+  readonly inText = computed(() => {
+    const label = this.label();
+    return /\p{Lu}/u.test(label.slice(1)) ? label : label.toLowerCase();
+  });
   readonly controls = input.required<string>();
   readonly active = input(false);
   readonly expanded = input(false);

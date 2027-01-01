@@ -28,6 +28,14 @@ import {
   filterQuery,
 } from "./listing-filters";
 import {
+  type ListingPlace,
+  type MoreFilters,
+  filtersInPlace,
+  folderParam,
+  instanceFilterParams,
+  setFilters,
+} from "./more-filters";
+import {
   ListingPreferences,
   SEARCH_SORT_PARAM,
   SavedListing,
@@ -80,6 +88,7 @@ import {
   offeredInOpenView,
   versioned,
   listingPath,
+  listingPlace,
   pageSize,
   previousVersions,
   resourceIcon,
@@ -117,6 +126,8 @@ const VIEW_PARAM = "view";
 const PASSING_PARAMS = [SELECTED_PARAM, TAB_PARAM, VIEW_PARAM];
 /** The query parameter naming the folder a search was made from, which emptying the search opens again. */
 const FROM_PARAM = "from";
+/** The longest listing request sent, in characters of its path and query. The server takes up to 8,172. */
+const requestLimit = 8000;
 /** How long a tap waits for the second one of a double tap, which opens the item, before its details come into view. */
 const doubleTap = 350;
 /** How many items one request asks for while Workspace looks for the page that shows an item, and in how many requests. */
@@ -866,8 +877,11 @@ export class Workspace {
       this.listingFailed.set(false);
       if (announce)
         this.announcement.set(data.resources.length ? this.displaying() : this.i18n.t(this.emptyText));
-      this.path.set(data.pathInfo || []);
-      this.pathFolder = folder;
+      // A search of the folder answers without a path, which the folder's own report then brings.
+      if (!this.searchingFolder) {
+        this.path.set(data.pathInfo || []);
+        this.pathFolder = folder;
+      }
       this.titles.name(this.pageName());
       this.folderReport = this.loadFolder();
       // Listings omit lifecycle actions. Enrich template links without blocking the table.
@@ -1127,6 +1141,11 @@ export class Workspace {
       if (!operation.current()) return;
       this.checkReport({ "@id": this.folder, resourceType: "folder" }, data);
       this.currentFolder.set(data);
+      if (this.searchingFolder) {
+        this.path.set(data.pathInfo || []);
+        this.pathFolder = this.folder;
+        this.titles.name(this.pageName());
+      }
       operation.finish();
     } catch (e) {
       operation.fail(e);
@@ -1857,6 +1876,7 @@ export class Workspace {
     const sharing = this.params.get("sharing");
     const viewMode = this.params.get("viewMode");
     const folder = this.folderListing ? this.folder : this.params.get(FROM_PARAM);
+    const back = sharing || viewMode || search ? undefined : resourceSelector(folder ?? this.folder);
     void this.router.navigate(["/dashboard"], {
       queryParams: this.navigationQuery({
         ...(sharing ? { sharing } : {}),
@@ -1868,9 +1888,18 @@ export class Workspace {
             ? folder && folder !== this.api.profile.homeFolderId
               ? { [FROM_PARAM]: resourceSelector(folder) }
               : {}
-            : { folderId: resourceSelector(folder ?? this.folder) }),
+            : back !== undefined ? { folderId: back } : {}),
+        ...this.folderFilter(back),
       }),
     });
+  }
+  /**
+   * The Folder filter on show, for a search made from here or for the folder `back` it returns to. That
+   * folder adds its own filter to any other one, so it needs none naming itself.
+   */
+  private folderFilter(back?: string): Record<string, string> {
+    const { folder, ...others } = this.shownFilters;
+    return folder === undefined || (folder === back && setFilters(others).length) ? {} : { [folderParam]: folder };
   }
   /** The button that empties the search box also ends the search on show. */
   clearSearch() {
@@ -1878,7 +1907,8 @@ export class Workspace {
   }
   /**
    * The query of the link that looks for the search on show among listed answers, or nothing when it
-   * cannot. Only value constraints and fields list answers, so a filter on type does not go along.
+   * cannot. Only value constraints and fields list answers, so a filter on type does not go along, and
+   * neither do the filters on instances.
    */
   readonly answerQuery = computed(() => {
     this.routeVersion();
@@ -1890,10 +1920,11 @@ export class Workspace {
       ...this.navigationQuery({
         ...(sharing ? { sharing } : {}),
         ...(from ? { [FROM_PARAM]: from } : {}),
+        ...this.folderFilter(),
         search,
       }),
     };
-    delete query["resource_types"];
+    for (const param of ["resource_types", ...instanceFilterParams]) delete query[param];
     return query;
   });
   /** The answer search has no such link, so the one followed goes and hands its focus to Refresh. */
@@ -1907,11 +1938,37 @@ export class Workspace {
       this.cachedFilters = { key, value: filtersFromParams(this.params) };
     return this.cachedFilters.value;
   }
+  private placeCache?: { key: string; place: ListingPlace };
+  /** Where the listing is, for the filters that depend on it. */
+  get place(): ListingPlace {
+    const key = this.paramsKey;
+    if (this.placeCache?.key !== key)
+      this.placeCache = { key, place: listingPlace(this.params, this.api.profile.homeFolderId) };
+    return this.placeCache.place;
+  }
+  /** The filters of the More filters menu that the listing shows and sends. */
+  private get shownFilters(): MoreFilters {
+    return filtersInPlace(this.filters.more, this.place);
+  }
+  /** Whether the listing is a folder's whose filters make it a search of everything beneath it. */
+  private get searchingFolder(): boolean {
+    return this.folderListing && setFilters(this.shownFilters).length > 0;
+  }
   /** Whether a filter can be what leaves the listing empty. */
   get emptyText(): string {
     const { types, modified } = this.filters;
-    return types.length || modified || this.version === "latest" ? "Dashboard.NoMatches" : "Dashboard.NoItems";
+    return types.length || modified || setFilters(this.shownFilters).length || this.version === "latest"
+      ? "Dashboard.NoMatches"
+      : "Dashboard.NoItems";
   }
+  /** Whether the server takes a request for the listing with other filters, whose address it bounds. */
+  readonly fits = (filters: ListingFilters) => {
+    const params = new URLSearchParams(this.params);
+    for (const [param, value] of Object.entries(filterQuery(filters)))
+      if (value === null) params.delete(param);
+      else params.set(param, value);
+    return listingPath(params, this.api.profile.homeFolderId, this.sort, 0).length <= requestLimit;
+  };
   changeFilters(filters: ListingFilters) {
     this.leaving(() => {
       this.remember(filterPreferences(filters));

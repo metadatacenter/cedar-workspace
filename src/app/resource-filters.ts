@@ -6,30 +6,55 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
+  untracked,
 } from "@angular/core";
-import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
+import { type DateRange, rangeBounds, rangeProblem } from "./date-range";
 import { FilterChip } from "./filter-chip";
+import { FilterDates } from "./filter-dates";
+import { FilterText } from "./filter-text";
 import {
   ListingFilters,
-  DatePreset,
   dateBounds,
   emptyFilters,
-  parseDate,
+  modifiedRange,
   resourceTypes,
 } from "./listing-filters";
 import { Icon } from "./icon";
 import { I18n } from "./i18n";
 import { focusLeaves } from "./menu-focus";
-import { resourceIcon } from "./resource";
+import { MoreFilterBody } from "./more-filter-body";
+import {
+  type ListingPlace,
+  type MoreFilterId,
+  changeInPlace,
+  filterProblem,
+  filtersInPlace,
+  moreFilters,
+  setFilters,
+  settled,
+  withFilter,
+} from "./more-filters";
+import { MoreFiltersMenu } from "./more-filters-menu";
+import { RangeText } from "./range-text";
+import { type ResourceType, resourceIcon } from "./resource";
 
-type FilterKind = "type" | "date";
-/** The filters, in the order their chips stand. */
-const filterKinds: FilterKind[] = ["type", "date"];
+/** What a chip opens: one of the two standing filters, the menu of the others, or one of those. */
+type FilterKind = "type" | "date" | "more" | MoreFilterId;
+const isMoreFilter = (kind: FilterKind | null): kind is MoreFilterId =>
+  moreFilters.some(({ id }) => id === kind);
+/** The width of each popover, in pixels, as the design draws it. One without a width here takes its own. */
+export const popoverWidths: Partial<Record<FilterKind, number>> = {
+  owner: 320, category: 360, status: 300, folder: 340, creator: 320, versions: 320, openView: 320, searchIn: 300,
+  answer: 340, answerCount: 320, vocabulary: 320, datatype: 300, source: 300, rule: 320, template: 340, field: 340,
+  yesNo: 360,
+};
 const withoutDates = (filters: ListingFilters): ListingFilters => ({
   ...filters,
   modified: undefined,
@@ -40,7 +65,7 @@ const withoutDates = (filters: ListingFilters): ListingFilters => ({
 @Component({
   selector: "cedar-resource-filters",
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, FilterChip, Icon, TranslatePipe],
+  imports: [FilterChip, FilterDates, Icon, MoreFilterBody, MoreFiltersMenu, TranslatePipe],
   templateUrl: "./resource-filters.html",
   styleUrl: "./resource-filters.scss",
 })
@@ -48,6 +73,10 @@ export class ResourceFilters {
   private static nextId = 0;
   readonly id = `resource-filters-${ResourceFilters.nextId++}`;
   readonly value = input.required<ListingFilters>();
+  /** Where the listing is, which some filters depend on. */
+  readonly place = input<ListingPlace>({});
+  /** Whether the server takes a request for the listing with these filters, whose length it bounds. */
+  readonly fits = input<(filters: ListingFilters) => boolean>(() => true);
   readonly filtersChange = output<ListingFilters>();
   readonly version = input("all");
   readonly versionChange = output<string>();
@@ -55,55 +84,74 @@ export class ResourceFilters {
   readonly types = resourceTypes;
   readonly resourceIcon = resourceIcon;
   readonly draft = signal<ListingFilters>(emptyFilters());
+  /** Whether the menu lists every filter. It stays so while the page is open. */
+  readonly wide = signal(false);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly i18n = inject(I18n);
-  private trigger?: HTMLElement;
-  private dateFormatter?: { key: string; format: Intl.DateTimeFormat };
-  private formatDate(value: string): string {
-    const locale = this.i18n.locale("en-GB");
-    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-    const key = `${locale}|${timeZone}`;
-    if (this.dateFormatter?.key !== key) {
-      this.dateFormatter = {
-        key,
-        format: new Intl.DateTimeFormat(locale, {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        }),
-      };
-    }
-    return this.dateFormatter.format.format(parseDate(value)!);
+  private readonly range = inject(RangeText);
+  readonly text = inject(FilterText);
+
+  /** The filters of the menu that the listing shows, the folder it is in among them. */
+  readonly shown = computed(() => filtersInPlace(this.value().more, this.place()));
+  /** A filter just applied, whose chip stays until the address names the filter. */
+  private readonly arriving = linkedSignal<ListingFilters, MoreFilterId | null>({
+    source: this.value,
+    computation: () => null,
+  });
+  /** The filter to open once a template is chosen, for the one that needs a template first. */
+  private readonly next = signal<MoreFilterId | null>(null);
+  /** The chips after the version: the filters set, and the one being set for the first time. */
+  readonly chips = computed(() => {
+    this.i18n.version();
+    const shown = this.shown();
+    const set = setFilters(shown);
+    const open = this.open();
+    const added = isMoreFilter(open) ? open : this.arriving();
+    return [
+      ...set.map((id) => ({ id, name: this.text.name(id), text: this.text.chip(id, shown), active: true })),
+      ...(added && !set.includes(added)
+        ? [{ id: added, name: this.text.name(added), text: this.text.name(added), active: false }]
+        : []),
+    ];
+  });
+  /** The open filter of the menu, if one is. */
+  readonly more = computed(() => {
+    const open = this.open();
+    return isMoreFilter(open) ? open : null;
+  });
+  readonly any = computed(
+    () => this.value().types.length > 0 || !!this.value().modified || setFilters(this.shown()).length > 0,
+  );
+  /** Whether the Template filter is set, beside which the Type filter takes instances alone. */
+  readonly withTemplate = computed(() => this.shown().template !== undefined);
+  templateFilter() {
+    return this.text.name("template");
   }
-  private presetsCache?: {
-    version: number;
-    year: number;
-    list: { value: DatePreset; label: string }[];
-  };
-  private presetList(): { value: DatePreset; label: string }[] {
-    const version = this.i18n.version();
-    const year = new Date().getFullYear();
-    if (this.presetsCache?.version !== version || this.presetsCache.year !== year) {
-      const t = this.i18n.t.bind(this.i18n);
-      this.presetsCache = {
-        version,
-        year,
-        list: [
-          { value: "today", label: t("Filters.Presets.Today") },
-          { value: "week", label: t("Filters.Presets.Week") },
-          { value: "month", label: t("Filters.Presets.Month") },
-          { value: "year", label: t("Filters.Presets.Year", { year }) },
-          {
-            value: "last-year",
-            label: t("Filters.Presets.LastYear", { year: year - 1 }),
-          },
-          { value: "custom", label: t("Filters.Presets.Custom") },
-        ],
-      };
-    }
-    return this.presetsCache.list;
+
+  constructor() {
+    effect(() => {
+      const shown = this.shown();
+      untracked(() => this.text.want(shown));
+    });
+    // The template's own choice has to be in the address before the filter that depends on it opens.
+    effect(() => {
+      const next = this.next();
+      if (next && this.shown().template !== undefined)
+        untracked(() => {
+          this.next.set(null);
+          this.toggle(next);
+        });
+    });
+    // A name that arrives for a chip moves the chips after it, and a popover stays under its own. The
+    // menu of every filter is wider than the first ten's, and stays inside the listing all the same.
+    effect(() => {
+      this.chips();
+      this.wide();
+      if (this.open()) afterNextRender(() => this.fitPopover(), { injector: this.injector });
+    });
   }
+
   private readonly typeLabelValue = computed<string>(() => {
     this.i18n.version();
     return (
@@ -115,75 +163,92 @@ export class ResourceFilters {
   });
   private readonly dateLabelValue = computed<string>(() => {
     this.i18n.version();
-    const v = this.value();
-    if (v.modified !== "custom")
-      return (
-        this.presetList().find((p) => p.value === v.modified)?.label ||
-        this.i18n.t("Filters.LastModified")
-      );
-    if (v.after && v.before)
-      return this.i18n.t("Filters.Range", {
-        after: this.formatDate(v.after),
-        before: this.formatDate(v.before),
-      });
-    return v.after
-      ? this.i18n.t("Filters.From", { date: this.formatDate(v.after) })
-      : v.before
-        ? this.i18n.t("Filters.Through", { date: this.formatDate(v.before) })
-        : this.i18n.t("Filters.LastModified");
+    return this.range.text(modifiedRange(this.value())) || this.i18n.t("Filters.LastModified");
   });
-  private readonly rangeErrorValue = computed<string>(() => {
-    this.i18n.version();
-    const d = this.draft();
-    if ((d.after && !parseDate(d.after)) || (d.before && !parseDate(d.before)))
-      return this.i18n.t("Filters.InvalidDate");
-    return d.after && d.before && d.after > d.before
-      ? this.i18n.t("Filters.RangeOrder")
-      : "";
+  /** What keeps the open popover from being applied, as a translation key, or nothing. */
+  readonly problem = computed<string>(() => {
+    const open = this.open();
+    const draft = this.draft();
+    if (open === "date") return rangeProblem(draft);
+    if (!isMoreFilter(open)) return "";
+    return filterProblem(open, draft.more[open]) || (this.fits()(this.changed(draft)) ? "" : "MoreFilters.Problem.TooLong");
   });
-  get presets(): { value: DatePreset; label: string }[] {
-    return this.presetList();
-  }
   get typeLabel(): string {
     return this.typeLabelValue();
   }
   get dateLabel(): string {
     return this.dateLabelValue();
   }
-  get rangeError(): string {
-    return this.rangeErrorValue();
+  /** The range the Last modified popover holds. */
+  readonly draftRange = computed<DateRange | undefined>(() => {
+    const { modified, after, before } = this.draft();
+    return modified || after || before ? { preset: modified ?? "custom", after, before } : undefined;
+  });
+  editRange({ preset, after, before }: DateRange) {
+    this.draft.update((draft) => ({ ...draft, modified: preset, after, before }));
+  }
+  editMore(more: ListingFilters["more"]) {
+    this.draft.update((draft) => ({ ...draft, more }));
+  }
+  width(kind: FilterKind | null) {
+    return (kind && popoverWidths[kind]) ?? null;
+  }
+  private chip(kind: FilterKind) {
+    return this.host.nativeElement.querySelector<HTMLButtonElement>(`[data-chip="${kind}"] button`) ?? undefined;
+  }
+  /** Open the filter a row of the menu names, and the template's first when the filter needs one. */
+  choose(id: MoreFilterId) {
+    if (id === "yesNo" && this.shown().template === undefined) {
+      this.toggle("template");
+      this.next.set(id);
+    } else this.toggle(id);
+  }
+  /** The filters as a popover opens with them. */
+  private opened(): ListingFilters {
+    const value = this.value();
+    const more = { ...this.shown() };
+    if (more.created) more.created = { ...more.created, ...rangeBounds(more.created) };
+    // The last answer is the one being typed.
+    if (more.answer) more.answer = { ...more.answer, answers: [...more.answer.answers, ""] };
+    return { ...value, types: [...value.types], ...dateBounds(value), more };
   }
   toggle(kind: FilterKind) {
     if (this.open() === kind) {
       this.close();
       return;
     }
-    // Safari pointer activation need not focus the trigger. Restore to the actual chip.
-    this.trigger = this.host.nativeElement
-      .querySelectorAll("cedar-filter-chip")[filterKinds.indexOf(kind)]
-      ?.querySelector<HTMLButtonElement>("button") ?? undefined;
-    const value = this.value();
-    this.draft.set({ ...value, types: [...value.types], ...dateBounds(value) });
+    this.next.set(null);
+    this.arriving.set(null);
+    this.draft.set(this.opened());
     this.open.set(kind);
     // The popover is in the page only once Angular has drawn it; a timer can fire before that,
     // leaving the popover at its fallback height and unfocused.
-    afterNextRender(
-      () => {
-        this.fitPopover();
-        this.host.nativeElement
-          .querySelector<HTMLElement>(
-            '[role="dialog"] button, [role="dialog"] input',
-          )
-          ?.focus();
-      },
-      { injector: this.injector },
-    );
+    afterNextRender(() => this.begin(), { injector: this.injector });
+  }
+  /**
+   * Fit the popover and move focus into it, once it is drawn and again once its choices are. Those of
+   * More filters are a part of the page loaded when first used, and the popover holds focus until then.
+   */
+  begin() {
+    const popup = this.popover();
+    if (!popup) return;
+    this.fitPopover();
+    const choices = popup.querySelector(".more-body") ?? popup;
+    if (choices.contains(document.activeElement)) return;
+    const first =
+      choices.querySelector<HTMLElement>("[data-first]:enabled") ??
+      this.stops().find((control) => choices.contains(control)) ??
+      popup;
+    first.focus();
+  }
+  private popover() {
+    return this.host.nativeElement.querySelector<HTMLElement>('[role="dialog"]');
   }
   @HostListener("window:resize")
   fitPopover() {
-    const popup =
-      this.host.nativeElement.querySelector<HTMLElement>('[role="dialog"]');
+    const popup = this.popover();
     if (!popup) return;
+    this.placePopover(popup);
     const gap =
       parseFloat(getComputedStyle(popup).getPropertyValue("--cedar-space-2")) ||
       8;
@@ -195,9 +260,38 @@ export class ResourceFilters {
       `${Math.max(window.innerHeight / 4, window.innerHeight - popup.getBoundingClientRect().top - gap)}px`,
     );
   }
+  /**
+   * Put the popover of More filters, and of each filter it adds, under its own chip. It moves left
+   * where it would pass the right edge of the toolbar. Those of the two standing filters stay at the
+   * left of the row, beneath the standing controls, however many chips follow them.
+   */
+  private placePopover(popup: HTMLElement) {
+    const open = this.open();
+    const anchor = popup.parentElement;
+    const row = this.host.nativeElement;
+    if (!open || !anchor || !row.parentElement) return;
+    const from = row.getBoundingClientRect();
+    if (open === "type" || open === "date") {
+      const standing = row.querySelector(".version-filter")?.getBoundingClientRect();
+      if (standing) anchor.style.top = `${standing.bottom - from.top}px`;
+      return;
+    }
+    const under = this.chip(open)?.closest("cedar-filter-chip")?.getBoundingClientRect();
+    if (!under) return;
+    const room = row.parentElement.getBoundingClientRect().right - from.left;
+    anchor.style.top = `${under.bottom - from.top}px`;
+    anchor.style.right = "auto";
+    anchor.style.width = `${room}px`;
+    popup.style.left = `${Math.max(0, Math.min(under.left - from.left, room - popup.getBoundingClientRect().width))}px`;
+  }
   close(restore = true) {
+    const open = this.open();
+    this.next.set(null);
     this.open.set(null);
-    if (restore) this.trigger?.focus();
+    if (!restore || !open) return;
+    // The chip of a filter that was never set goes with its popover.
+    const gone = isMoreFilter(open) && this.shown()[open] === undefined && this.arriving() !== open;
+    this.chip(gone ? "more" : open)?.focus();
   }
   selectVersion(select: HTMLSelectElement) {
     this.close(false);
@@ -206,7 +300,7 @@ export class ResourceFilters {
     // not, and the control goes back to the version listed.
     afterNextRender(() => (select.value = this.version()), { injector: this.injector });
   }
-  selectType(type: (typeof resourceTypes)[number]["value"]) {
+  selectType(type: ResourceType) {
     this.draft.update((v) => ({
       ...v,
       types: v.types.includes(type)
@@ -216,54 +310,57 @@ export class ResourceFilters {
             .map((t) => t.value),
     }));
   }
-  preset(modified: DatePreset) {
-    this.draft.update((v) => ({
-      ...v,
-      modified,
-      ...dateBounds({ ...v, modified }),
-    }));
-  }
-  editDate(key: "after" | "before", value: string) {
-    this.draft.update((v) => ({
-      ...v,
-      modified: "custom",
-      [key]: value || undefined,
-    }));
+  /** The filters once the open one takes what its popover holds. */
+  private changed(draft: ListingFilters): ListingFilters {
+    const open = this.open();
+    const value = this.value();
+    if (open === "type") return { ...value, types: draft.types };
+    if (open === "date")
+      return {
+        ...value,
+        modified: draft.after || draft.before ? draft.modified : undefined,
+        after: draft.after,
+        before: draft.before,
+      };
+    if (!isMoreFilter(open)) return value;
+    return { ...value, more: changeInPlace(value.more, this.place(), open, settled(open, draft.more[open])) };
   }
   apply() {
-    if (this.open() === "date" && this.rangeError) return;
+    if (this.problem()) return;
+    const open = this.open();
     const draft = this.draft();
-    this.filtersChange.emit(
-      this.open() === "type"
-        ? { ...this.value(), types: draft.types }
-        : {
-            ...this.value(),
-            modified: draft.after || draft.before ? draft.modified : undefined,
-            after: draft.after,
-            before: draft.before,
-          },
-    );
+    const next = this.next();
+    if (isMoreFilter(open)) {
+      const chosen = settled(open, draft.more[open]) !== undefined;
+      // A filter left empty that was never set changes nothing.
+      if (!chosen && this.shown()[open] === undefined) return this.close();
+      if (chosen) this.arriving.set(open);
+    }
+    this.filtersChange.emit(this.changed(draft));
     this.close();
+    if (open === "template" && draft.more.template !== undefined) this.next.set(next);
   }
   clearDraft() {
-    this.draft.update((v) =>
-      this.open() === "type" ? { ...v, types: [] } : withoutDates(v),
-    );
+    const open = this.open();
+    this.draft.update((v) => {
+      if (open === "type") return { ...v, types: [] };
+      return isMoreFilter(open) ? { ...v, more: withFilter(v.more, open, undefined) } : withoutDates(v);
+    });
   }
   clear(kind?: FilterKind) {
     // Clearing removes the button pressed, so focus goes to the chip of the filter it cleared, or
-    // to the first chip when it cleared them all.
-    const host = this.host.nativeElement;
-    if (host.contains(document.activeElement))
-      host
-        .querySelectorAll<HTMLElement>("cedar-filter-chip button:not(.clear)")
-        [kind ? filterKinds.indexOf(kind) : 0]?.focus();
+    // to the first chip when it cleared them all. A filter More filters added takes its chip with it.
+    const added = isMoreFilter(kind ?? null);
+    if (this.host.nativeElement.contains(document.activeElement)) this.chip(added ? "more" : (kind ?? "type"))?.focus();
+    const value = this.value();
     this.filtersChange.emit(
       kind === "type"
-        ? { ...this.value(), types: [] }
+        ? { ...value, types: [] }
         : kind === "date"
-          ? withoutDates(this.value())
-          : emptyFilters(),
+          ? withoutDates(value)
+          : kind && isMoreFilter(kind)
+            ? { ...value, more: changeInPlace(value.more, this.place(), kind, undefined) }
+            : emptyFilters(),
     );
     this.close(false);
   }
@@ -279,9 +376,10 @@ export class ResourceFilters {
     const target = event.target;
     if (
       this.open() &&
+      // What a press inside the popover removed, such as the menu a filter was chosen from, was not outside it.
       !(
         target instanceof Node &&
-        this.popoverContainers().some((container) => container.contains(target))
+        (!target.isConnected || this.popoverContainers().some((container) => container.contains(target)))
       )
     )
       this.close(false);
@@ -303,15 +401,22 @@ export class ResourceFilters {
       this.close();
     }
   }
+  /** The controls of the popover that Tab stops at, in order. */
+  private stops(): HTMLElement[] {
+    const controls = [...(this.popover()?.querySelectorAll<HTMLElement>("button, input, select, [tabindex]") ?? [])];
+    const radios = controls.filter((control) => control instanceof HTMLInputElement && control.type === "radio") as HTMLInputElement[];
+    return controls.filter((control) => {
+      if (control.tabIndex < 0 || control.matches(":disabled")) return false;
+      const radio = radios.find((other) => other === control);
+      // Tab reaches a group of radio buttons at the one chosen.
+      return !radio || radio.checked || !radios.some((other) => other.name === radio.name && other.checked);
+    });
+  }
   @HostListener("keydown", ["$event"])
   key(event: KeyboardEvent) {
     if (!this.open()) return;
     if (event.key === "Tab") {
-      const controls = [
-        ...this.host.nativeElement.querySelectorAll<HTMLElement>(
-          '[role="dialog"] button:not(:disabled), [role="dialog"] input',
-        ),
-      ];
+      const controls = this.stops();
       const first = controls[0],
         last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) {

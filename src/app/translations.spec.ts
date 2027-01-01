@@ -43,6 +43,11 @@ const identical = new Set([
   "Download.Json",
   "Download.JsonLd",
   "Download.NQuads",
+  "MoreFilters.Names.openView",
+  "MoreFilters.Chip.Named",
+  "MoreFilters.Sources.bioportal",
+  "MoreFilters.Sources.fhir",
+  "MoreFilters.Sources.comptox",
 ]);
 
 describe("the translation files", () => {

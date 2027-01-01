@@ -1,0 +1,22 @@
+@use "@org.metadatacenter/cedar-design-tokens/tokens";
+// The rows of a tree, which add their level to the rows of a list.
+.row {
+  gap: var(--cedar-space-2);
+  padding-inline-start: var(--cedar-space-1);
+  border-radius: var(--cedar-radius);
+}
+.row:focus-visible {
+  outline-offset: -(tokens.$focus-ring-offset);
+}
+input {
+  pointer-events: none;
+}
+// The space before a row's name draws its level, and holds what opens the row.
+.toggle {
+  display: inline-flex;
+  flex: 0 0 calc(var(--cedar-icon-size-small) + var(--level) * var(--cedar-space-6));
+  justify-content: flex-end;
+}
+.off {
+  cursor: default;
+}

@@ -38,12 +38,12 @@ import { FormsModule } from "@angular/forms";
 import { TranslatePipe } from "@ngx-translate/core";
 import { Backend, HttpError } from "./backend.service";
 import { Resource, resourceIcon, statusLanguage, statusText, title, can, versioned } from "./resource";
-import { groupLabel } from "./group-label";
 import { GroupPicker } from "./group-picker";
 import { Icon } from "./icon";
 import { inheritedRoles, RolesAbove } from "./inherited-roles";
 import { I18n } from "./i18n";
 import { permissionRefusal } from "./permission-refusal";
+import { type Principal, principalName } from "./principal";
 import { ServerLanguage } from "./server-text";
 import { ListSearch } from "./list-search";
 import { emailsForSharedNames } from "./shared-names";
@@ -51,17 +51,8 @@ import { showRow } from "./show-row";
 import { StatusRegion } from "./status-region";
 import { uncertainWrite } from "./write-failure";
 
-export interface Principal {
-  "@id": string;
-  "schema:name"?: string;
-  firstName?: string;
-  lastName?: string;
-  specialGroup?: boolean | string;
-  /** Given for a person on a permissions list, and not for one a search finds. */
-  email?: string | null;
-  /** Set on a group read from the group list, the only place that says which group is built in. */
-  listed?: boolean;
-}
+export { principalName };
+export type { Principal };
 export const listedGroups = (groups: Principal[]) => groups.map((group) => ({ ...group, listed: true }));
 export interface Grant {
   node: Principal;
@@ -73,13 +64,6 @@ export interface Permissions {
   userPermissions: { user: Principal; role: string }[];
   groupPermissions: { group: Principal; role: string }[];
 }
-export const principalName = (p: Principal, i18n: Pick<I18n, "t">) =>
-  p.specialGroup
-    ? i18n.t("Common.Everyone")
-    : (p["schema:name"] && (p.listed ? groupLabel(p["schema:name"], false, i18n) : p["schema:name"])) ||
-      [p.firstName, p.lastName].filter(Boolean).join(" ") ||
-      i18n.t("Common.UnnamedUser");
-
 /** What a page calls a role. */
 export const roleName = (role: string, i18n: Pick<I18n, "known">) => i18n.known("Roles." + role, role);
 

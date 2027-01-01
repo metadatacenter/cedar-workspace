@@ -1,0 +1,63 @@
+@use "@org.metadatacenter/cedar-design-tokens/patterns";
+:host {
+  display: block;
+}
+.heading {
+  padding: var(--cedar-space-3) var(--cedar-space-3) var(--cedar-space-1);
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size-small);
+  font-weight: var(--cedar-font-weight-medium);
+}
+.row {
+  @include patterns.menu-item;
+  display: flex;
+  align-items: center;
+  gap: var(--cedar-space-3);
+  width: 100%;
+}
+.name {
+  flex: none;
+}
+.reason {
+  margin-inline-start: auto;
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size-small);
+  text-align: end;
+}
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto 1fr;
+  column-gap: var(--cedar-space-4);
+}
+// Any resource fills the left column, and the other two groups share the right.
+.two > .resource {
+  grid-row: 1 / span 2;
+}
+.two > .constraint,
+.two > .instance {
+  grid-column: 2;
+}
+.two > .all {
+  grid-column: 1 / -1;
+}
+// The two lists of filters end in one row that shows more of them or fewer.
+.all {
+  margin-block-start: var(--cedar-space-2);
+  border-top: 1px solid var(--cedar-border-rule);
+  border-radius: 0;
+}
+.all cedar-icon {
+  margin-inline-start: auto;
+}
+.hint {
+  margin: 0;
+  padding: var(--cedar-space-2) var(--cedar-space-3) var(--cedar-space-3);
+  color: var(--cedar-text-muted);
+  font-size: var(--cedar-font-size-small);
+}
+@container (max-width: 480px) {
+  .two {
+    display: block;
+  }
+}

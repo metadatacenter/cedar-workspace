@@ -1,0 +1,40 @@
+<div class="date-body">
+  <div class="presets" role="group" [attr.aria-label]="'Filters.DatePresets' | translate">
+    @for (p of presets; track p.value) {
+    <button
+      type="button"
+      [class.selected]="value()?.preset === p.value"
+      [attr.aria-pressed]="value()?.preset === p.value"
+      (click)="preset(p.value)"
+    >
+      <span class="check">@if (value()?.preset === p.value) {<cedar-icon name="check" />}</span>{{p.label}}
+    </button>
+    }
+  </div>
+  <div class="range">
+    <label
+      >{{'Filters.After' | translate}}<input
+        type="date"
+        spellcheck="false"
+        autocomplete="off"
+        [attr.aria-label]="'Filters.After' | translate"
+        [ngModel]="value()?.after || ''"
+        (ngModelChange)="edit('after', $event)"
+    /></label>
+    <label
+      >{{'Filters.Before' | translate}}<input
+        type="date"
+        spellcheck="false"
+        autocomplete="off"
+        [attr.aria-label]="'Filters.Before' | translate"
+        [ngModel]="value()?.before || ''"
+        (ngModelChange)="edit('before', $event)"
+        [attr.aria-invalid]="problem() ? true : null"
+        [attr.aria-describedby]="problem() ? id + '-error' : null"
+    /></label>
+    @if (problem()) {
+    <p class="error" [id]="id + '-error'" role="alert">{{problem() | translate}}</p>
+    }
+    <p class="hint">{{'Filters.Hint' | translate}}</p>
+  </div>
+</div>

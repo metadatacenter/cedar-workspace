@@ -207,6 +207,8 @@
     <div class="explorer-toolbar">
       <cedar-resource-filters
         [value]="filters"
+        [place]="place"
+        [fits]="fits"
         [version]="shownVersion"
         (versionChange)="setVersion($event)"
         (filtersChange)="changeFilters($event)"
