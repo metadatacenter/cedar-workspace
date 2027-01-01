@@ -132,6 +132,8 @@ export class ResourceFilters {
 
   /** Fits the popover again as its choices change, such as when a search brings more of them. */
   private readonly contents = new MutationObserver(() => this.fitPopover());
+  /** Whether the page had made room for the popover that the open one took the place of. */
+  private roomMade = false;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.contents.disconnect());
@@ -225,6 +227,11 @@ export class ResourceFilters {
     this.next.set(null);
     this.arriving.set(null);
     this.draft.set(this.opened());
+    // Opened straight from another, as from the menu, a popover may have the room the page made for that
+    // one. The page keeps only as much of it as this one needs.
+    const anchor = this.popover()?.parentElement;
+    this.roomMade = !!anchor?.style.bottom;
+    anchor?.style.removeProperty("bottom");
     this.open.set(kind);
     // The popover is in the page only once Angular has drawn it; a timer can fire before that,
     // leaving the popover at its fallback height and unfocused.
@@ -250,7 +257,12 @@ export class ResourceFilters {
   private popover() {
     return this.host.nativeElement.querySelector<HTMLElement>('[role="dialog"]');
   }
+  /** In a window of another size, where the popover stands decides again whether the page makes room for it. */
   @HostListener("window:resize")
+  refitPopover() {
+    this.roomMade = false;
+    this.fitPopover();
+  }
   fitPopover() {
     const popup = this.popover();
     const anchor = popup?.parentElement;
@@ -267,7 +279,7 @@ export class ResourceFilters {
     // It stays where it is in a window too short for both, as one is for a moment while it is captured.
     const chip = this.chip(this.open() ?? "type")?.getBoundingClientRect().top;
     const room = chip === undefined ? 0 : height - (top() - chip) - 2 * gap;
-    if (room > height / 4 && height - top() - gap < height / 2) {
+    if (room > height / 4 && (this.roomMade || height - top() - gap < height / 2)) {
       allow(room);
       // The anchor's lower edge stays this far down until the popover closes. A page that ends with it
       // would otherwise move as typing leaves fewer choices.

@@ -445,6 +445,28 @@ for (const [width, height] of [[375, 667], [720, 450]])
     expect((await popover(page, "Template").boundingBox()).height).toBeGreaterThanOrEqual(width / 2);
     await expect(apply(page)).toBeInViewport({ ratio: 1 });
   });
+// The menu is taller than most popovers, and the page may have grown for it.
+for (const [width, height] of [[375, 667], [720, 450]])
+  test(`a filter chosen from the menu leaves no blank room under the page in a ${width} by ${height} window`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height });
+    await filterChoices(page, api);
+    for (const filter of ["Status", "Owner", "Version range", "Category"]) {
+      await dashboard(page);
+      await choose(page, filter);
+      await expect.poll(() => page.evaluate(() => document.querySelector("[role=dialog]").contains(document.activeElement))).toBe(true);
+      // The page is as long as it is without the popover, or as the popover and the space below it reach.
+      const length = () => page.evaluate(() => {
+        const root = document.documentElement, dialog = document.querySelector("[role=dialog]"), anchor = dialog.parentElement;
+        const long = root.scrollHeight, reach = dialog.getBoundingClientRect().bottom + scrollY + 8;
+        anchor.style.display = "none";
+        const without = root.scrollHeight;
+        anchor.style.display = "";
+        return Math.max(0, Math.round(long - Math.max(without, reach)));
+      });
+      await expect.poll(length, `blank room under ${filter}`).toBe(0);
+      await expect(apply(page)).toBeInViewport({ ratio: 1 });
+    }
+  });
 test("where half the window or more lies below a chip, opening its popover does not move the page", async ({ page, api }) => {
   await filterChoices(page, api);
   for (const [width, height] of [[1440, 1000], [1440, 800], [768, 667]]) {
