@@ -1,7 +1,7 @@
 import { TestBed } from "@angular/core/testing";
 import { describe, expect, it, vi } from "vitest";
 import { Backend } from "./backend.service";
-import { FilterDirectory, plainWords } from "./filter-directory";
+import { FilterDirectory, everyWord } from "./filter-directory";
 
 const ann = "f41d7e08-6297-493d-9a60-787268075e33";
 const bob = "0e97ec85-77a9-434c-8549-33f9eae22608";
@@ -108,16 +108,23 @@ describe("The names of what a filter holds", () => {
 });
 
 describe("The choices a filter finds", () => {
-  it("write the words typed so that none is read as query syntax", () => {
-    expect(plainWords(" Clinical OR (Trial* ")).toBe("clinical or \\(trial\\*");
-    expect(plainWords("Ünnep 日本")).toBe("ünnep 日本");
+  it("hold every word typed, none of which is read as query syntax", () => {
+    expect(everyWord(" Clinical  OR (Trial* ")).toBe("clinical AND or AND \\(trial\\*");
+    expect(everyWord("Ünnep 日本")).toBe("ünnep AND 日本");
+    expect(everyWord("study")).toBe("study");
+    expect(everyWord("  ")).toBe("");
+  });
+  it("leave out a mark that stands alone, unless nothing else was typed", () => {
+    expect(everyWord("Study - 2")).toBe("study AND 2");
+    expect(everyWord("covid-19 &")).toBe("covid\\-19");
+    expect(everyWord("- (")).toBe("\\- AND \\(");
   });
   it("are templates by name, each with its version", async () => {
     const { directory, paths } = setup(() => ({
       resources: [{ "@id": "t1", "schema:name": "Clinical Study", "pav:version": "1.0.0" }, { "@id": "t2" }],
       totalCount: 9,
     }));
-    expect(await directory.findTemplates("Clin (", signal)).toEqual({
+    expect(await directory.findTemplates("Clin stu", signal)).toEqual({
       options: [
         { value: "t1", label: "Clinical Study", icon: "template", note: "1.0.0" },
         { value: "t2", label: "unknown", icon: "template", note: undefined },
@@ -127,7 +134,7 @@ describe("The choices a filter finds", () => {
     expect(directory.name("template", "t1")).toBe("Clinical Study");
     await directory.findTemplates("", signal);
     expect(paths()).toEqual([
-      "/search?resource_types=template&sort=name&limit=50&q_fields=name&q=" + encodeURIComponent("clin \\("),
+      "/search?resource_types=template&sort=name&limit=50&q_fields=name&q=" + encodeURIComponent("clin AND stu"),
       "/search?resource_types=template&sort=name&limit=50",
     ]);
   });

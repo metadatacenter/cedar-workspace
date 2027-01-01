@@ -25,11 +25,17 @@ export interface FolderNode {
   name: string;
 }
 /**
- * Typed words as the server's query syntax takes them, whatever they hold. Its operators are capitals,
- * and a match does not depend on case.
+ * Typed words as a query that finds the names holding all of them, whatever they hold. The server's
+ * operators are capitals, and a match does not depend on case. A mark that stands alone, such as the dash
+ * of "Study - 2", is in no word of a name, so it is asked for only when nothing else was typed.
  */
-export const plainWords = (text: string) =>
-  text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "\\$&");
+export const everyWord = (text: string) => {
+  const words = text.trim().toLowerCase().split(/\s+/);
+  const named = words.filter((word) => /[\p{L}\p{N}]/u.test(word));
+  return (named.length ? named : words)
+    .map((word) => word.replace(/[^\p{L}\p{N}]/gu, "\\$&"))
+    .join(" AND ");
+};
 
 /** The people, categories, folders, templates and vocabularies the filters choose from, and their names. */
 @Injectable({ providedIn: "root" })
@@ -165,7 +171,7 @@ export class FilterDirectory {
     return node;
   }
   private async search(type: "folder" | "template", text: string, signal: AbortSignal) {
-    const words = plainWords(text);
+    const words = everyWord(text);
     const { data } = await this.api.request<Listing>(
       `/search?resource_types=${type}&sort=name&limit=${resultLimit}` +
         (words ? "&q_fields=name&q=" + encodeURIComponent(words) : ""),
