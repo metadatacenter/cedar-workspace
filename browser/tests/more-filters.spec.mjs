@@ -373,6 +373,93 @@ test("a person with nothing to see is unknown, and the list of every user is not
   expect(directory).toEqual([]);
 });
 
+/** Whether a popover shows all it holds, or is as tall as a popover may be, and stands in the window under its chip. */
+const roomy = (page, opener) => page.getByRole("dialog").evaluate((dialog, opener) => {
+  const box = dialog.getBoundingClientRect();
+  const chip = document.querySelector(`[data-chip="${opener}"]`).getBoundingClientRect();
+  const hidden = [...dialog.querySelectorAll("*")].some((part) =>
+    /auto|scroll/.test(getComputedStyle(part).overflowY) && part.scrollHeight > part.clientHeight + 1);
+  // Fitted again, as it is whenever its choices change, it stays as it is.
+  const length = document.documentElement.scrollHeight;
+  for (let i = 0; i < 3; i++) dispatchEvent(new Event("resize"));
+  const again = dialog.getBoundingClientRect();
+  return {
+    settled: Math.abs(again.top - box.top) < 1 && Math.abs(again.height - box.height) < 1 &&
+      document.documentElement.scrollHeight === length,
+    whole: !hidden || box.height >= Math.min(0.7 * innerHeight, innerHeight - (box.top - chip.top) - 16) - 1,
+    inside: box.bottom <= innerHeight, chip: chip.top >= 0 && chip.bottom <= box.top,
+  };
+}, opener);
+const standing = (page, name) => page.getByRole("group", { name: "Resource filters" }).getByRole("button", { name, exact: true });
+const fits = { settled: true, whole: true, inside: true, chip: true };
+// A phone, and a laptop's window at 200% zoom.
+for (const [width, height] of [[375, 667], [720, 450]])
+  test(`a popover opened low in a ${width} by ${height} window has the room it needs`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height });
+    await filterChoices(page, api);
+    const all = Array.from({ length: 50 }, (_, i) => ({ "@id": "template-" + i, resourceType: "template", "schema:name": "Template " + i }));
+    let answer;
+    const answered = new Promise((resolve) => (answer = resolve));
+    await page.route(/\/search\?resource_types=template/, async (route) => {
+      await answered;
+      await route.fulfill({ json: { resources: all, totalCount: 90 } });
+    });
+    const start = async () => {
+      await dashboard(page);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    };
+    for (const [name, opener] of [["Type", "type"], ["Last modified", "date"], ["More filters", "more"]]) {
+      await start();
+      await standing(page, name).click();
+      await expect.poll(() => roomy(page, opener), name).toEqual(fits);
+    }
+    // Typing leaves fewer choices, and the box typed in stays where it is.
+    const find = menu(page).getByRole("textbox", { name: "Find a filter" });
+    const before = await find.boundingBox();
+    await find.fill("owner");
+    await expect(menu(page).locator("[data-filter]")).toHaveCount(1);
+    await expect.poll(() => roomy(page, "more"), "one filter").toEqual(fits);
+    expect(await find.boundingBox()).toEqual(before);
+    await find.fill("");
+    await menu(page).getByRole("button", { name: "Show all 18 filters" }).click();
+    await expect.poll(() => roomy(page, "more"), "every filter").toEqual(fits);
+    await start();
+    await choose(page, "Version range");
+    await expect.poll(() => roomy(page, "versions")).toEqual(fits);
+    await expect(popover(page, "Version range").getByRole("textbox", { name: "From" })).toBeFocused();
+    await page.keyboard.type("2.x");
+    await page.keyboard.press("Enter");
+    await expect(popover(page, "Version range").getByRole("alert")).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => roomy(page, "versions"), "with its problem").toEqual(fits);
+    // The choices a search brings need more room than the popover opened with.
+    await start();
+    await choose(page, "Template");
+    await expect(popover(page, "Template").getByText("Loading…")).toBeVisible();
+    answer();
+    await expect(popover(page, "Template").getByRole("radio")).toHaveCount(50);
+    await expect.poll(() => roomy(page, "template"), "with its choices").toEqual(fits);
+    await expect(apply(page)).toBeInViewport({ ratio: 1 });
+    // Turned on its side, the window leaves it half its height or more, so the page stays where it is.
+    await page.setViewportSize({ width: height, height: width });
+    await expect.poll(() => roomy(page, "template"), "turned").toMatchObject({ settled: true, inside: true, chip: true });
+    expect((await popover(page, "Template").boundingBox()).height).toBeGreaterThanOrEqual(width / 2);
+    await expect(apply(page)).toBeInViewport({ ratio: 1 });
+  });
+test("where half the window or more lies below a chip, opening its popover does not move the page", async ({ page, api }) => {
+  await filterChoices(page, api);
+  for (const [width, height] of [[1440, 1000], [1440, 800], [768, 667]]) {
+    await page.setViewportSize({ width, height });
+    await dashboard(page);
+    for (const name of ["Type", "Last modified", "More filters"]) {
+      await standing(page, name).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.querySelector("[role=dialog]").contains(document.activeElement))).toBe(true);
+      expect(await page.evaluate(() => scrollY), `${name} at ${width} by ${height}`).toBe(0);
+      await page.keyboard.press("Escape");
+    }
+  }
+});
+
 test("the menu and a popover work from the keyboard alone", async ({ page, api }) => {
   await filterChoices(page, api);
   await dashboard(page);

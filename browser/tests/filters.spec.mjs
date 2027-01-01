@@ -200,14 +200,15 @@ test("mobile date filter keeps actions visible while contents scroll and after r
   page,
   api,
 }) => {
-  await page.setViewportSize({ width: 375, height: 800 });
+  // The dates take more than the seven tenths of these windows that a popover can fill.
+  await page.setViewportSize({ width: 375, height: 740 });
   await dashboard(page);
   const trigger = page
     .locator("cedar-resource-filters")
     .getByRole("button", { name: "Last modified", exact: true });
   await trigger.click();
   const popup = page.getByRole("dialog", { name: "Filter by last modified" });
-  for (const height of [800, 700]) {
+  for (const height of [740, 640]) {
     await page.setViewportSize({ width: 375, height });
     await expect(
       popup.getByRole("button", { name: "Apply", exact: true }),

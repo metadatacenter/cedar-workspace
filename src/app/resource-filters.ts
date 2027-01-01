@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   Injector,
@@ -129,7 +130,11 @@ export class ResourceFilters {
     return this.text.name("template");
   }
 
+  /** Fits the popover again as its choices change, such as when a search brings more of them. */
+  private readonly contents = new MutationObserver(() => this.fitPopover());
+
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.contents.disconnect());
     effect(() => {
       const shown = this.shown();
       untracked(() => this.text.want(shown));
@@ -233,6 +238,7 @@ export class ResourceFilters {
     const popup = this.popover();
     if (!popup) return;
     this.fitPopover();
+    this.contents.observe(popup, { childList: true, subtree: true });
     const choices = popup.querySelector(".more-body") ?? popup;
     if (choices.contains(document.activeElement)) return;
     const first =
@@ -247,18 +253,31 @@ export class ResourceFilters {
   @HostListener("window:resize")
   fitPopover() {
     const popup = this.popover();
-    if (!popup) return;
+    const anchor = popup?.parentElement;
+    if (!popup || !anchor) return;
     this.placePopover(popup);
     const gap =
       parseFloat(getComputedStyle(popup).getPropertyValue("--cedar-space-2")) ||
       8;
-    // Opened near the bottom of a short window, as at 200% zoom, the room below can be a few pixels.
-    // The popover keeps at least a quarter of the window, reaching past its bottom, and the page
-    // scrolls to the rest rather than the popover hiding its choices.
-    popup.style.setProperty(
-      "--filter-available-height",
-      `${Math.max(window.innerHeight / 4, window.innerHeight - popup.getBoundingClientRect().top - gap)}px`,
-    );
+    const height = window.innerHeight;
+    const top = () => popup.getBoundingClientRect().top;
+    const allow = (room: number) => popup.style.setProperty("--filter-available-height", `${Math.ceil(room)}px`);
+    // Opened low in a short window, as on a phone or at 200% zoom, the popover can have a few pixels
+    // below its chip. The page then scrolls up as far as the popover needs, and the chip stays in view.
+    // It stays where it is in a window too short for both, as one is for a moment while it is captured.
+    const chip = this.chip(this.open() ?? "type")?.getBoundingClientRect().top;
+    const room = chip === undefined ? 0 : height - (top() - chip) - 2 * gap;
+    if (room > height / 4 && height - top() - gap < height / 2) {
+      allow(room);
+      // The anchor's lower edge stays this far down until the popover closes. A page that ends with it
+      // would otherwise move as typing leaves fewer choices.
+      const reach = anchor.offsetTop + Math.max(anchor.offsetHeight, popup.offsetHeight + 2 * gap);
+      anchor.style.bottom = `${this.host.nativeElement.offsetHeight - reach}px`;
+      popup.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    }
+    // Where the page cannot scroll that far, the popover keeps at least a quarter of the window and
+    // reaches past its bottom.
+    allow(Math.max(height / 4, height - top() - gap));
   }
   /**
    * Put the popover of More filters, and of each filter it adds, under its own chip. It moves left
@@ -288,6 +307,7 @@ export class ResourceFilters {
     const open = this.open();
     this.next.set(null);
     this.open.set(null);
+    this.contents.disconnect();
     if (!restore || !open) return;
     // The chip of a filter that was never set goes with its popover.
     const gone = isMoreFilter(open) && this.shown()[open] === undefined && this.arriving() !== open;

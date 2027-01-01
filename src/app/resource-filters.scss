@@ -16,6 +16,10 @@
   left: 0;
   right: 0;
   container-type: inline-size;
+  // It holds the space above and below the popover, so that a page that ends with the popover can
+  // scroll to all of it. Hidden, it covers nothing: what lies beside the popover is seen and pressed.
+  padding-block: var(--cedar-space-2);
+  visibility: hidden;
 }
 .filters {
   display: flex;
@@ -41,9 +45,11 @@
 }
 .popover {
   @include patterns.filter-popover(var(--filter-available-height, 70vh));
-  position: absolute;
-  top: var(--cedar-space-2);
-  left: 0;
+  position: relative;
+  width: fit-content;
+  visibility: visible;
+  // Scrolled into view, it keeps the same space from the edge of the window as from its chip.
+  scroll-margin-block: var(--cedar-space-2);
   // It takes focus only while its choices are loading.
   &:focus {
     outline: none;
