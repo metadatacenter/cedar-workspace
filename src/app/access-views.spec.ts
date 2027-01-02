@@ -115,11 +115,13 @@ describe("Groups legacy view contracts", () => {
     expect(el.querySelector("#create-group-panel")).toBeNull();
   });
   it("renders the Create editor with member removal and last-administrator protection, without group deletion", async () => {
+    const warnings = vi.spyOn(console, "warn");
     const { host, el, fixture } = await render();
     host.activeTab = "create";
     host.createdGroup = group;
     await host.select(group);
     await fixture.whenStable();
+    expect(warnings).not.toHaveBeenCalledWith(expect.stringContaining("NG01354"));
     expect(
       el.querySelector(".groups-created-group #group-name"),
     ).not.toBeNull();

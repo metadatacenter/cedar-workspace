@@ -193,7 +193,7 @@
     </details>
     }
     } @if(!simpleConfirmation) {
-    @for(currentPlan of [inventory]; track currentPlan) {
+    @for(currentPlan of [inventory]; track currentPlan.token) {
     <details #inv [open]="inventoryOpen()" (toggle)="inventoryOpen.set(inv.open)">
       <summary tabindex="0">
         {{ 'FolderDeletion.Inventory' | translate }}

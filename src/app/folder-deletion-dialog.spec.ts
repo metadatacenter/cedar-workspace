@@ -615,7 +615,10 @@ describe("a selection's deletion stopped by one item", () => {
     expect(host.inventoryOpen()).toBe(false);
   });
 
-  it("keeps DOM details collapsed and synchronized when a fast reload replaces the plan before CD flushes", async () => {
+  it.each([
+    ["unchanged", plan.token],
+    ["changed", "b".repeat(64)],
+  ] as const)("collapses the inventory after a fast reload when the plan token is %s", async (_, token) => {
     const request = vi.fn().mockResolvedValue({ data: { ...plan } });
     TestBed.configureTestingModule({
       providers: [
@@ -652,16 +655,24 @@ describe("a selection's deletion stopped by one item", () => {
     expect(root.querySelectorAll("tbody tr")).toHaveLength(plan.items.length);
 
     // Reload with a new plan resolving in a microtask before CD flushes.
-    request.mockResolvedValueOnce({ data: { ...plan, token: "b".repeat(64) } });
-    await fixture.componentInstance.load();
-    fixture.detectChanges();
+    request.mockResolvedValueOnce({ data: { ...plan, token } });
+    const warnings = vi.spyOn(console, "warn");
+    try {
+      await fixture.componentInstance.load();
+      fixture.detectChanges();
+      expect(warnings).not.toHaveBeenCalledWith(expect.stringContaining("NG0956"));
+    } finally {
+      warnings.mockRestore();
+    }
 
     const reloadedDetails = defined(
       root.querySelector<HTMLDetailsElement>("details"),
       "reloaded inventory details",
     );
     expect(fixture.componentInstance.inventoryOpen()).toBe(false);
+    if (token === plan.token) expect(reloadedDetails).toBe(firstDetails);
     expect(reloadedDetails.open).toBe(false);
+    expect(root.querySelectorAll("tbody tr")).toHaveLength(0);
 
     // Expanding again renders all rows cleanly.
     reloadedDetails.open = true;

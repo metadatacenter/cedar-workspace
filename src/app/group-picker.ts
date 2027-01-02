@@ -75,6 +75,7 @@ export const searchDelay = 200;
       [placeholder]="placeholder"
       [disabled]="disabled"
       [ngModel]="query"
+      [ngModelOptions]="{ standalone: true }"
       (ngModelChange)="search($event)"
       (keydown)="key($event)"
       (focus)="focused()"
