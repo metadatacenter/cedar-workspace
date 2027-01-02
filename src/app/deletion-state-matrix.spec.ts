@@ -2,7 +2,7 @@ import { TestBed } from "@angular/core/testing";
 import { describe, it, expect, vi } from "vitest";
 import { Backend } from "./backend.service";
 import { DeletionPlan, FolderDeletionDialog } from "./folder-deletion-dialog";
-import { validDeletionPlan, validDeletionOutcome } from "./deletion-validation";
+import { parseDeletionOutcome, parseDeletionPlan } from "./deletion-validation";
 import { emptyCounts } from "./selection-deletion";
 import { defined } from "../testing/defined";
 import { deferredCall } from "../testing/deferred";
@@ -240,14 +240,14 @@ for (const depth of [1, 3, 8]) {
         deep.name = null;
         deep.parentId = null;
       }
-      expect(validDeletionPlan(p, "folder-0")).toBe(true);
+      expect(parseDeletionPlan(p, "folder-0")).not.toBeNull();
       for (const status of ["changed", "blocked"])
         expect(
-          validDeletionOutcome(
+          parseDeletionOutcome(
             { status, deleted: emptyCounts(), remaining: 100 },
             p,
           ),
-        ).toBe(true);
+        ).not.toBeNull();
     });
   }
 }
@@ -295,10 +295,10 @@ for (const rootDepth of [0, 2, 7, 20]) {
           p.allowed = false;
           p.restrictedItems = 1;
         }
-        expect(validDeletionPlan(p, "folder-0")).toBe(true);
+        expect(parseDeletionPlan(p, "folder-0")).not.toBeNull();
         if (levels) {
           defined(p.items[levels], "deepest item").depth = rootDepth;
-          expect(validDeletionPlan(p, "folder-0")).toBe(false);
+          expect(parseDeletionPlan(p, "folder-0")).toBeNull();
         }
       });
     }

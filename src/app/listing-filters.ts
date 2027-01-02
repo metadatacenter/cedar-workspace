@@ -10,7 +10,7 @@ export const resourceTypes: { value: ResourceType; label: string }[] = [
   { value: "instance", label: "ResourceTypes.instance" },
   { value: "value-constraint", label: "ResourceTypes.value-constraint" },
 ];
-export { dateValue, parseDate } from "./date-range";
+export { parseDate } from "./date-range";
 export type { DatePreset } from "./date-range";
 export interface ListingFilters {
   types: ResourceType[];

@@ -13,13 +13,12 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import {
   MetadataEditor,
   metadataKey,
-  metadataFieldLabel,
   metadataFieldLabelParts,
   metadataFieldHidden,
   metadataWarningMessage,
-  metadataRoute,
   workspaceReturn,
 } from "./metadata-editor";
+import { metadataRoute } from "./metadata-route";
 import { Backend, HttpError } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
 import { provideWorkspaceTranslations } from "./i18n";
@@ -35,6 +34,12 @@ interface Reply {
   etag?: string | null;
 }
 type Request = (path: string, method?: string, body?: unknown, etag?: string | null) => Promise<Reply>;
+
+/** A label as the page shows it, its parts run together. */
+const labelText = (...label: Parameters<typeof metadataFieldLabelParts>): string =>
+  metadataFieldLabelParts(...label)
+    .map(({ text }) => text)
+    .join("");
 
 describe("Modern metadata host", () => {
   let api: {
@@ -1460,15 +1465,15 @@ describe("metadata field labels", () => {
         },
       },
     };
-    expect(metadataFieldLabel(schema, ["samples", "0", "amount"])).toBe(
+    expect(labelText(schema, ["samples", "0", "amount"])).toBe(
       "Study samples · #1 · Sample weight",
     );
-    expect(metadataFieldLabel(schema, ["samples", "count"])).toBe(
+    expect(labelText(schema, ["samples", "count"])).toBe(
       "Study samples · Cell count",
     );
-    expect(metadataFieldLabel(schema, ["unknown"])).toBe("unknown");
+    expect(labelText(schema, ["unknown"])).toBe("unknown");
     expect(
-      metadataFieldLabel(
+      labelText(
         { properties: { "2026": { "schema:name": "Annual count" } } },
         ["2026"],
       ),
@@ -1501,19 +1506,19 @@ describe("metadata field labels", () => {
         },
       },
     };
-    expect(metadataFieldLabel(schema, ["samples", "tags"], [1, 2])).toBe(
+    expect(labelText(schema, ["samples", "tags"], [1, 2])).toBe(
       "Sample 2 · Tag 3",
     );
     // A list of entries is named as a whole, so only the element is numbered.
-    expect(metadataFieldLabel(schema, ["samples", "tags"], [1])).toBe(
+    expect(labelText(schema, ["samples", "tags"], [1])).toBe(
       "Sample 2 · Tag",
     );
     // A checkbox group shows every selection at once and has no entries to number.
-    expect(metadataFieldLabel(schema, ["samples", "picks"], [0])).toBe(
+    expect(labelText(schema, ["samples", "picks"], [0])).toBe(
       "Sample 1 · Picks",
     );
     // A requirement any entry satisfies names no entry.
-    expect(metadataFieldLabel(schema, ["samples", "tags"], [])).toBe(
+    expect(labelText(schema, ["samples", "tags"], [])).toBe(
       "Sample · Tag",
     );
   });
@@ -1533,11 +1538,11 @@ describe("metadata field labels", () => {
         contributors_path: { "schema:name": "contributors_path" },
       },
     };
-    expect(metadataFieldLabel(schema, ["parent_sample_id"])).toBe(
+    expect(labelText(schema, ["parent_sample_id"])).toBe(
       "Parent sample ID",
     );
     // With nothing more legible, the form shows the name, and so does the warning.
-    expect(metadataFieldLabel(schema, ["contributors_path"])).toBe(
+    expect(labelText(schema, ["contributors_path"])).toBe(
       "contributors_path",
     );
   });

@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   applyListingFilters,
   dateBounds,
-  dateValue,
   emptyFilters,
   filterQuery,
   filtersFromParams,
   parseDate,
 } from "./listing-filters";
+import { dateValue } from "./date-range";
 import { moreFilterParams } from "./more-filters";
 
 /** What the address loses of the More filters menu when none of its filters is set. */

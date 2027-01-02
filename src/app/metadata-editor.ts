@@ -55,8 +55,6 @@ import {
 import { ServerLanguage, TextPart } from "./server-text";
 import { StatusRegion } from "./status-region";
 
-export { metadataRoute, leaveMetadata } from "./metadata-route";
-
 export function workspaceReturn(
   value: string | null,
   folder: string,
@@ -123,22 +121,14 @@ function declaredLanguage(container: CeeJsonObject): string | null {
     languageTag(context?.["@language"]) ?? languageTag(instances?.["@language"])
   );
 }
-// Resolve each property in its declaring parent, including repeated elements.
-// Use the same label precedence as CEE's rendered field headings. A repeated element or
-// field is numbered by the entry the problem is in, so two entries holding the same bad
-// value read as two places.
-export function metadataFieldLabel(
-  template: CeeJsonObject,
-  path: string[],
-  occurrences: readonly number[] = [],
-): string {
-  return metadataFieldLabelParts(template, path, occurrences)
-    .map((part) => part.text)
-    .join("");
-}
 /**
- * The label `metadataFieldLabel` gives, in parts that each carry the language of the template text
- * they show, as CEE marks that text. A label is the text of the nearest template or element that
+ * The label of a field a problem is in, in parts that each carry the language of the template text
+ * they show, as CEE marks that text. Each property is resolved in its declaring parent, including
+ * repeated elements, with the label precedence of the headings CEE renders. A repeated element or
+ * field is numbered by the entry the problem is in, so two entries holding the same bad value read
+ * as two places.
+ *
+ * A label is the text of the nearest template or element that
  * declares a language: a field's label takes its container's, and an element's the one the element
  * declares, or else its container's. A field's own `@language` is the language of its values, and
  * does not apply. A key the template does not define, and an entry's number, take the page's.

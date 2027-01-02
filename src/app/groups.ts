@@ -512,9 +512,6 @@ export class Groups implements OnInit, OnDestroy {
   path(g: Group) {
     return this.base + "/" + encodeURIComponent(g["@id"]);
   }
-  get filteredGroups() {
-    return this.sortedGroups();
-  }
   private readonly canAdminComputed = computed(() => {
     const g = this.selected();
     return (

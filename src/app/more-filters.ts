@@ -348,7 +348,6 @@ export const instanceFilterParams: readonly string[] = moreFilters.flatMap(({ id
   group === "instance" ? codecs[id].params : [],
 );
 
-export const filterDefinition = (id: MoreFilterId) => moreFilters.find((filter) => filter.id === id)!;
 /** The filters set, in the order they were set. */
 export const setFilters = (filters: MoreFilters) =>
   (Object.keys(filters) as MoreFilterId[]).filter((id) => filters[id] !== undefined);

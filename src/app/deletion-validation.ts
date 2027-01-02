@@ -243,11 +243,3 @@ export function parseDeletionOutcome(
     : withLegacyCount(value, "deleted");
   return completeOutcome(candidate, plan) ? candidate : null;
 }
-
-export function validDeletionPlan(value: unknown, root: string): boolean {
-  return parseDeletionPlan(value, root) !== null;
-}
-
-export function validDeletionOutcome(value: unknown, plan: DeletionPlan): boolean {
-  return parseDeletionOutcome(value, plan) !== null;
-}

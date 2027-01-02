@@ -9,7 +9,6 @@ import {
   datatypeFamilies,
   datatypeFamilyNames,
   everywhere,
-  filterDefinition,
   filterGroups,
   filterProblem,
   filtersInPlace,
@@ -94,8 +93,8 @@ describe("The filters of the More filters menu", () => {
     ]);
   });
   it("use the user icon for Owner and Created by", () => {
-    expect(filterDefinition("owner").icon).toBe("user");
-    expect(filterDefinition("creator").icon).toBe("user");
+    const people = moreFilters.filter(({ id }) => id === "owner" || id === "creator");
+    expect(people.map(({ icon }) => icon)).toEqual(["user", "user"]);
   });
   it("stand in the order of their groups and share no address parameter", () => {
     const groups = moreFilters.map(({ group }) => filterGroups.indexOf(group));

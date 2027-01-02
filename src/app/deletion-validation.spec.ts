@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   parseDeletionOutcome,
   parseDeletionPlan,
-  validDeletionOutcome,
-  validDeletionPlan,
 } from "./deletion-validation";
 import type { DeletionItem, DeletionPlan } from "./folder-deletion-dialog";
 import { emptyCounts } from "./selection-deletion";
@@ -66,7 +64,7 @@ function plan<Item extends SentItem>(
     ...overrides,
   };
 }
-const valid = (p: unknown) => validDeletionPlan(p, "root");
+const valid = (p: unknown, root = "root") => parseDeletionPlan(p, root) !== null;
 
 describe("Deletion plan validation", () => {
   it("accepts a consistent inventory", () => {
@@ -151,7 +149,7 @@ describe("Deletion plan validation", () => {
 
   it("requires the named root to be a top-level folder of the inventory", () => {
     const child = item({ id: "a", type: "element" });
-    expect(validDeletionPlan(plan([root, child]), "missing")).toBe(false);
+    expect(valid(plan([root, child]), "missing")).toBe(false);
     expect(valid(plan([{ ...root, type: "template" }, child]))).toBe(false);
     expect(valid(plan([{ ...root, type: "template" }]))).toBe(false);
     expect(valid(plan([{ ...root, parentId: "elsewhere" }, child]))).toBe(
@@ -253,10 +251,10 @@ describe("Deletion outcome validation", () => {
     item({ id: "b", type: "template" }),
   ]);
   const outcome = (value: Record<string, unknown>) =>
-    validDeletionOutcome(
+    parseDeletionOutcome(
       { status: "stopped", deleted: emptyCounts(), remaining: 3, ...value },
       inventory,
-    );
+    ) !== null;
 
   it("accepts progress that accounts for every item", () => {
     expect(
@@ -383,7 +381,6 @@ describe("Legacy 5-count and current 6-count deletion compatibility", () => {
       counts: legacyCounts({ folder: 1 }),
     };
     expect(parseDeletionPlan(rawPlan, "root")).toBeNull();
-    expect(validDeletionPlan(rawPlan, "root")).toBe(false);
   });
 
   it("rejects unknown keys, missing ordinary counts and malformed value-constraint counts in plans", () => {
@@ -483,7 +480,6 @@ describe("Legacy 5-count and current 6-count deletion compatibility", () => {
       { status: "blocked", deleted: legacyCounts(), remaining: 3 },
     ]) {
       expect(parseDeletionOutcome(rawOutcome, vcPlan)).toBeNull();
-      expect(validDeletionOutcome(rawOutcome, vcPlan)).toBe(false);
     }
   });
 

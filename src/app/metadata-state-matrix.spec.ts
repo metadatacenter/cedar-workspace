@@ -12,7 +12,7 @@ import {
   metadataLocation,
   problemSeverity,
 } from "./metadata-state";
-import { MetadataEditor, metadataFieldLabel } from "./metadata-editor";
+import { MetadataEditor, metadataFieldLabelParts } from "./metadata-editor";
 import { Backend, HttpError } from "./backend.service";
 import { CeeLoader } from "./cee-loader";
 import { Confirmation } from "./confirmation";
@@ -188,7 +188,7 @@ describe("metadata validation ownership matrix", () => {
             expect(problem).toMatchObject({ path, occurrences, severity });
             expect(problemSeverity(problem)).toBe(severity);
             expect(
-              metadataFieldLabel(template, problem.path, problem.occurrences),
+              metadataFieldLabelParts(template, problem.path, problem.occurrences).map(({ text }) => text).join(""),
             ).toContain("Value");
             state.observe(good, "original");
             expect(defined(state.quality(), "quality report").problems).toHaveLength(1);

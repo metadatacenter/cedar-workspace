@@ -241,7 +241,7 @@ describe("Groups", () => {
     vi.spyOn(TestBed.inject(I18n), "locale").mockReturnValue("hu-HU");
     host.groups.set(["Csaba", "Czakó", "Ádám"].map((name) => ({ ...g, "@id": name, "schema:name": name })));
     // Hungarian treats "cs" as a letter of its own, after "c".
-    expect(host.filteredGroups.map((group) => group["schema:name"])).toEqual(["Ádám", "Czakó", "Csaba"]);
+    expect(host["sortedGroups"]().map((group) => group["schema:name"])).toEqual(["Ádám", "Czakó", "Csaba"]);
   });
   it("forgets a deleted group's revisions with its selection", async () => {
     host.members.set([me, other]);
