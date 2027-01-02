@@ -355,10 +355,6 @@ export class Workspace {
     }
     return rows[0]!["@id"];
   });
-  /** A control inside a row takes Tab only in the row Tab enters the listing at. */
-  rowControlTabindex(r: Resource): -1 | null {
-    return this.tabStop() === r["@id"] ? null : -1;
-  }
   /**
    * Make the row that took focus the Tab stop. The row's controls take Tab at once, so a Tab
    * pressed before the next render reaches them rather than leaving the listing.
@@ -491,11 +487,6 @@ export class Workspace {
         (item) => can(item, "moveResource") || can(item, "deleteResource"),
       ),
   );
-  canDrag(r: Resource) {
-    return this.selectedIdSet().has(r["@id"])
-      ? this.canDragSelection()
-      : can(r, "moveResource") || can(r, "deleteResource");
-  }
   readonly selected = signal<Resource | undefined>(undefined);
   /** The selected artifact's categories, each named by its path. Details lists them and changes none. */
   readonly categories = computed(() =>
