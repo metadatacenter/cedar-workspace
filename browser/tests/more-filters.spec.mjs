@@ -744,6 +744,14 @@ for (const width of [1440, 375])
     };
     await shot("more-filters");
     await menu(page).getByRole("button", { name: "Show all 18 filters" }).click();
+    if (width === 375 && comparePixels()) {
+      // Expansion must keep the toggle visible. Capture the bottom of the list consistently
+      // even when the browser leaves a few extra pixels below the focused button.
+      const fewer = menu(page).getByRole("button", { name: "Show fewer" });
+      await expect(fewer).toBeFocused();
+      await expect(fewer).toBeInViewport({ ratio: 1 });
+      await menu(page).locator(".more-body").evaluate((body) => { body.scrollTop = body.scrollHeight; });
+    }
     await shot("more-filters-all");
     await page.goto("/dashboard?view=list&" + five);
     await expect(chips(page).nth(2)).toHaveText("Owner: Me");
