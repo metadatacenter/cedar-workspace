@@ -370,6 +370,8 @@ test("installed lock and packed source contain no retired runtime or vendor tree
     "tools/workspace.mjs",
     "app/config/src/embeddable-editor-config.json",
     "app/scripts/handlers/KeycloakUserHandler.js",
+    "tools/keycloak-silent-sso.mjs",
+    "app/silent-sso-return.html",
     "app/silent-check-sso.html",
     "app/silent-check-sso.js",
     "app/img/cedar-logo-main.png",

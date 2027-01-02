@@ -32,6 +32,17 @@ async function prune(kept,prefix=''){
 }
 await stat(new URL('index.html',source));
 const built=(await files(source)).filter(path=>path!==statistics);
+// Stage only a reviewed adapter. A second staging of the same build is idempotent.
+const adapter='keycloak/keycloak.js';
+if(built.includes(adapter)){
+  const {workspaceKeycloak}=await import('./keycloak-silent-sso.mjs');
+  const original=await readFile(new URL('../node_modules/keycloak-js/lib/keycloak.js',import.meta.url),'utf8');
+  const prepared=workspaceKeycloak(original);
+  const asset=new URL(adapter,source);
+  const current=await readFile(asset,'utf8');
+  if(current===original)await writeFile(asset,prepared);
+  else if(current!==prepared)throw new Error('Unexpected keycloak-js asset in Workspace build');
+}
 // Without a record from the staging before, what the served build holds is unknown and nothing is
 // removed. The record this staging writes lets the next one prune.
 let previous=null;
