@@ -1,5 +1,7 @@
 # cedar-workspace
 
+[![CI](https://github.com/metadatacenter/cedar-workspace/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/metadatacenter/cedar-workspace/actions/workflows/ci.yml)
+
 CEDAR's split Workspace frontend. `/` and `/dashboard` run a standalone Angular
 22 application with Angular routing, signals, forms and shared CEDAR design tokens.
 Workspace provides list and compact grid views, search, folder navigation, collapsible
@@ -129,7 +131,9 @@ with a reason, are in `tools/i18n-allowlist.json`.
 
 ## Local development
 
-Use Node 26.15.1. Start the managed app with `cedarcli native start frontend workspace`.
+Use Node 26.15.1 (see the
+[CEDAR frontend runbook](https://github.com/metadatacenter/cedar-development/blob/develop/ops/FRONTEND-RUNBOOK.md)).
+Start the managed app with `cedarcli native start frontend workspace`.
 For direct npm commands, export `CEDAR_HOME` and `CEDAR_PROFILE=develop`, then source
 `cedar-development/bin/templates/cedar-profile-native.sh`:
 
