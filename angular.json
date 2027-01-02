@@ -11,6 +11,7 @@
           "options": {
             "statsJson": true,
             "browser": "src/main.ts",
+            "inlineStyleLanguage": "scss",
             "tsConfig": "tsconfig.app.json",
             "index": "src/index.html",
             "outputPath": {

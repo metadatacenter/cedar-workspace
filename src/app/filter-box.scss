@@ -22,7 +22,7 @@ input::placeholder {
   position: absolute;
   inset-inline-start: calc(2 * var(--cedar-space-3));
   // The icon stands in the middle of the box, whose own padding above it is larger than below.
-  top: calc(var(--cedar-space-3) + (var(--cedar-control-height-default) - var(--cedar-icon-size-small)) / 2);
+  top: calc(var(--cedar-space-3) + #{spacing.$control-icon-offset});
   pointer-events: none;
 }
 :host(.find) input {

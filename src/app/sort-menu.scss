@@ -11,8 +11,7 @@
   @include patterns.menu-surface;
   position: fixed;
   // The placement keeps the same inset from each edge of the window.
-  width: min(256px, calc(100vw - 2 * var(--cedar-space-2)));
-  max-height: calc(100dvh - 2 * var(--cedar-space-2));
+  @include patterns.viewport-fit(256px, $size: popover, $axis: both);
   overflow: auto;
   text-align: left;
 }

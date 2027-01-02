@@ -1,7 +1,9 @@
+@use "@org.metadatacenter/cedar-design-tokens/patterns";
+
 // The dialog takes Workspace's shared dialog surface, placement and stacked spacing from the
 // global styles. It is wider than an action dialog, since term identifiers are long.
 dialog {
-  width: min(760px, calc(100vw - 2 * var(--cedar-space-4)));
+  @include patterns.viewport-fit(760px);
 }
 .version-diff-choice select {
   width: 100%;

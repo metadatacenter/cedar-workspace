@@ -38,6 +38,6 @@ select.any {
 .select cedar-icon {
   position: absolute;
   inset-inline-end: var(--cedar-space-3);
-  top: calc((var(--cedar-control-height-default) - var(--cedar-icon-size-small)) / 2);
+  top: spacing.$control-icon-offset;
   pointer-events: none;
 }

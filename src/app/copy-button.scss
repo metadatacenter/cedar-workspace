@@ -13,7 +13,7 @@
   z-index: var(--cedar-layer-tooltip);
   visibility: hidden;
   width: max-content;
-  max-width: calc(100vw - 2 * var(--cedar-space-6));
+  @include patterns.viewport-fit($property: max-width);
   font-size: var(--cedar-font-size);
   font-weight: var(--cedar-font-weight-regular);
   color: var(--cedar-text-primary);

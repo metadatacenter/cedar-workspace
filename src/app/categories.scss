@@ -126,10 +126,10 @@ cedar-category-tree {
 @media (min-width: 769px) {
   .finder {
     position: sticky;
-    top: var(--cedar-space-3);
+    top: var(--cedar-space-4);
     display: flex;
     flex-direction: column;
-    max-height: calc(100vh - 2 * var(--cedar-space-3));
+    @include patterns.viewport-fit($axis: block);
   }
   cedar-category-tree {
     min-height: 0;

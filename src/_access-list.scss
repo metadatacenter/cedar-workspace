@@ -150,7 +150,7 @@ $action-slot: 28px;
     position: relative;
   }
   .owner-cell input {
-    width: 13px;
+    width: spacing.$native-choice-size;
     height: auto;
     min-height: 0;
     aspect-ratio: 1;

@@ -4,7 +4,7 @@
 @use "../page-layout";
 // A member's avatar and the button that removes the member take one square slot each. The
 // administrator column is as wide under its heading as in each row.
-$member-slot: calc(var(--cedar-control-height-default) - var(--cedar-space-1) / 2);
+$member-slot: calc(var(--cedar-control-height-default) - var(--cedar-space-0-5));
 $admin-column: 160px;
 
 :host {
@@ -420,8 +420,8 @@ button {
 
   input {
     min-height: 0;
-    width: calc(var(--cedar-font-size) - var(--cedar-space-1) / 4);
-    height: calc(var(--cedar-font-size) - var(--cedar-space-1) / 4);
+    width: spacing.$native-choice-size;
+    height: spacing.$native-choice-size;
     padding: 0;
     margin: 0;
     // A browser draws a disabled checkbox so pale that a ticked one looks empty.

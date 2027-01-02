@@ -94,12 +94,13 @@ export interface DeletionOutcome {
   templateUrl: "./folder-deletion-dialog.html",
   styles: [
     `
+      @use "@org.metadatacenter/cedar-design-tokens/patterns";
       dialog {
-        width: min(48rem, calc(100vw - 2 * var(--cedar-space-4)));
+        @include patterns.viewport-fit(48rem);
       }
       dialog.simple-confirmation {
         width: fit-content;
-        max-width: calc(100vw - 2 * var(--cedar-space-4));
+        @include patterns.viewport-fit($property: max-width);
       }
       footer {
         flex-wrap: wrap;

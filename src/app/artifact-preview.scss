@@ -58,7 +58,7 @@ section {
 }
 @media (max-width: 600px) {
   .artifact-preview {
-    width: calc(100vw - 2 * var(--cedar-space-2));
+    @include patterns.viewport-fit;
   }
   // Try out stays beside a name that leaves room for it on one line. A longer name takes the line up
   // to Close, and Try out goes beneath it.

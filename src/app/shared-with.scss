@@ -4,8 +4,7 @@
   @include patterns.menu-surface;
   box-sizing: border-box;
   // The placement keeps the same inset from each edge of the window.
-  width: min(264px, calc(100vw - 2 * var(--cedar-space-2)));
-  max-height: calc(100dvh - 2 * var(--cedar-space-2));
+  @include patterns.viewport-fit(264px, $size: popover, $axis: both);
   overflow: auto;
   color: var(--cedar-color-primary);
 }

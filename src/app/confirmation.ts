@@ -90,8 +90,9 @@ export class Confirmation {
   }`,
   styles: [
     `
+      @use "@org.metadatacenter/cedar-design-tokens/patterns";
       dialog {
-        width: min(460px, calc(100vw - 2 * var(--cedar-space-4)));
+        @include patterns.viewport-fit(460px);
       }
       p {
         display: flex;

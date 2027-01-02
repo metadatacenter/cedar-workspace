@@ -445,8 +445,7 @@ tr.selected:hover {
 .resource-menu {
   position: fixed;
   // The placement keeps the same inset from each edge of the window.
-  width: min(220px, calc(100vw - 2 * var(--cedar-space-2)));
-  max-height: calc(100dvh - 2 * var(--cedar-space-2));
+  @include patterns.viewport-fit(220px, $size: popover, $axis: both);
   overflow: auto;
 }
 .resource-menu button {
@@ -634,7 +633,7 @@ cedar-description-editor .no-description {
   @include patterns.visually-hidden;
 }
 dialog {
-  width: min(620px, calc(100vw - 2 * var(--cedar-space-4)));
+  @include patterns.viewport-fit(620px);
   @include patterns.dialog-surface;
   @include patterns.dialog-placement;
 }
@@ -991,7 +990,7 @@ th:nth-child(2) {
       right: 0;
     }
     thead th:last-child {
-      z-index: calc(var(--cedar-layer-sticky) + 1);
+      z-index: var(--cedar-layer-sticky-raised);
     }
     // The cell paints its row's colour short of its top and bottom by the widest row outline, so
     // the row's own outline, drawn there, stays in view in every engine. Those strips hold only

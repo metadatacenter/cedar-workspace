@@ -79,7 +79,7 @@
   overflow: hidden;
 }
 .explorer-view-switch button {
-  min-width: 36px;
+  min-width: var(--cedar-control-height-default);
   @include spacing.apply(padding, view-switch);
   border-radius: 0;
 }
@@ -224,7 +224,7 @@ body.explorer-dragging.explorer-can-drop * {
   margin: 0;
 }
 .explorer-grid .row-actions button {
-  @include spacing.apply(padding, compact);
+  padding: var(--cedar-space-0-5);
   min-height: spacing.$icon-button-small;
 }
 .cdk-drag-preview {
@@ -242,11 +242,11 @@ body.explorer-dragging.explorer-can-drop * {
   background: patterns.drag-selection-tint() !important;
 }
 .explorer-grid .explorer-schema {
-  @include spacing.apply(padding-block, resource-card-inset);
-  @include spacing.apply(gap, compact);
+  padding-block: var(--cedar-space-1-5);
+  gap: var(--cedar-space-0-5);
 }
 .explorer-grid .explorer-schema td:first-child {
-  @include spacing.apply(gap, compact);
+  gap: var(--cedar-space-0-5);
 }
 .explorer-grid .explorer-schema .explorer-title {
   --explorer-name-line: var(--cedar-control-line-height-authoring);
@@ -288,12 +288,12 @@ body.explorer-dragging.explorer-can-drop * {
   @include patterns.icon-button;
 }
 .explorer-grid .explorer-schema .row-actions {
-  top: calc(var(--cedar-space-1) + var(--cedar-space-1) / 2);
+  top: var(--cedar-space-1-5);
 }
 
 // Balance the visible gaps around the clipboard and the narrow menu glyph.
 .explorer-grid .explorer-populate cedar-icon {
-  transform: translateX(calc(var(--cedar-space-1) / 2));
+  transform: translateX(var(--cedar-space-0-5));
 }
 
 // Reserve the eye's space on the date row. The row wraps when it runs out of room, as the card's
