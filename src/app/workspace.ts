@@ -738,7 +738,8 @@ export class Workspace {
           if (listingKey === this.listingKey && !selected) return;
           const announce = this.listingKey !== null && listingKey !== this.listingKey;
           this.listingKey = listingKey;
-          this.search = map.get("search") || "";
+          if (this.router.currentNavigation()?.extras.info !== this.filterNavigation)
+            this.search = map.get("search") || "";
           this.folder = resourceIri(map.get("folderId") || this.api.profile.homeFolderId, this.api.profile.homeFolderId);
           this.sort = addressSort(nextParams);
           const offset = Number(map.get("offset") || 0);
@@ -1914,8 +1915,7 @@ export class Workspace {
   }
   /**
    * The query of the link that looks for the search on show among listed answers, or nothing when it
-   * cannot. Only value constraints and fields list answers, so a filter on type does not go along, and
-   * neither do the filters on instances.
+   * cannot. Keep only types that list answers and leave out instance filters.
    */
   readonly answerQuery = computed(() => {
     this.routeVersion();
@@ -1928,7 +1928,10 @@ export class Workspace {
         this.navigationQuery({ ...(sharing ? { sharing } : {}), ...(from ? { [FROM_PARAM]: from } : {}), search }),
       ),
     };
-    for (const param of ["resource_types", ...instanceFilterParams]) delete query[param];
+    const types = this.filters.types.filter((type) => type === "field" || type === "value-constraint");
+    if (types.length) query["resource_types"] = types.join(",");
+    else delete query["resource_types"];
+    for (const param of instanceFilterParams) delete query[param];
     return query;
   });
   /** The answer search has no such link, so the one followed goes and hands its focus to Refresh. */
@@ -1958,6 +1961,11 @@ export class Workspace {
   private get searchingFolder(): boolean {
     return this.folderListing && setFilters(this.shownFilters).length > 0;
   }
+  get searchScope(): string {
+    const filtered = this.filters.types.length || this.filters.modified || setFilters(this.shownFilters).length;
+    if (!this.searchingFolder && !(this.searching && filtered && !this.params.has("sharing"))) return "";
+    return this.shownFilters.folder ? "MoreFilters.Recursive" : "MoreFilters.Everywhere";
+  }
   /** Whether a filter can be what leaves the listing empty. */
   get emptyText(): string {
     const { types, modified } = this.filters;
@@ -1973,19 +1981,21 @@ export class Workspace {
       else params.set(param, value);
     return listingPath(params, this.api.profile.homeFolderId, this.sort, 0).length <= requestLimit;
   };
+  private readonly filterNavigation = Symbol("filter change");
   changeFilters(filters: ListingFilters) {
     this.leaving(() => {
       this.remember(filterPreferences(filters));
       // The address names the filters in the order of their chips, which merging them into it would not keep.
       void this.router.navigate([], {
         relativeTo: this.route,
+        info: this.filterNavigation,
         queryParams: withLast(this.router.parseUrl(this.router.url).queryParams, filterQuery(filters)),
       });
     });
   }
   /** Change what the address says of the listing. */
-  private show(queryParams: Params) {
-    return this.router.navigate([], { relativeTo: this.route, queryParamsHandling: "merge", queryParams });
+  private show(queryParams: Params, info?: symbol) {
+    return this.router.navigate([], { relativeTo: this.route, queryParamsHandling: "merge", queryParams, info });
   }
   /** Sort by a column. Names begin at A and dates with the newest, and a second press turns the order round. */
   changeSort(field: string) {
@@ -2012,7 +2022,10 @@ export class Workspace {
     this.leaving(() => {
       this.remember(choice);
       this.choosing.set(choice);
-      void this.show({ version: choice.version === "latest" ? "latest" : null, offset: null }).finally(() =>
+      void this.show(
+        { version: choice.version === "latest" ? "latest" : null, offset: null },
+        this.filterNavigation,
+      ).finally(() =>
         this.choosing.update((latest) => (latest === choice ? null : latest)),
       );
     });

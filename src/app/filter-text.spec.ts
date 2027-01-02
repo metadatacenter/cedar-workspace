@@ -50,11 +50,6 @@ function setup() {
 
 /** Every filter's name and chips, worded as the approved design words them. */
 const design: [MoreFilterId, string, [MoreFilters, string][]][] = [
-  ["owner", "Owner", [
-    [{ owner: ["me"] }, "Owner: Me"],
-    [{ owner: [other] }, "Owner: Test User 2"],
-    [{ owner: ["me", other] }, "Owner: Me, Test User 2"],
-  ]],
   ["created", "Created", [
     [{ created: { preset: "month" } }, "Created: Last 30 days"],
     [{ created: { preset: "custom", after: "2026-12-01" } }, "Created: From 1 Dec 2026"],
@@ -70,10 +65,6 @@ const design: [MoreFilterId, string, [MoreFilters, string][]][] = [
     [{ folder: "folders/hubmap" }, "Folder: HuBMAP"],
     [{ folder: "folders/home" }, "Folder: Home"],
   ]],
-  ["creator", "Created by", [
-    [{ creator: ["me"] }, "Created by: Me"],
-    [{ creator: [other] }, "Created by: Test User 2"],
-  ]],
   ["versions", "Version range", [
     [{ versions: { from: "2.0", to: "3" } }, "Version 2.0 to 3"],
     [{ versions: { from: "2.0", to: "" } }, "Version 2.0 or later"],
@@ -86,6 +77,15 @@ const design: [MoreFilterId, string, [MoreFilters, string][]][] = [
   ["searchIn", "Search in", [
     [{ searchIn: ["name"] }, "Search in: Name"],
     [{ searchIn: ["name", "identifier"] }, "Search in: Name, Identifier"],
+  ]],
+  ["owner", "Owner", [
+    [{ owner: ["me"] }, "Owner: Me"],
+    [{ owner: [other] }, "Owner: Test User 2"],
+    [{ owner: ["me", other] }, "Owner: Me, Test User 2"],
+  ]],
+  ["creator", "Created by", [
+    [{ creator: ["me"] }, "Created by: Me"],
+    [{ creator: [other] }, "Created by: Test User 2"],
   ]],
   ["answer", "Answer", [
     [{ answer: { answers: ["Female"], any: false, whole: false } }, "Answer: Female"],

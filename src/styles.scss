@@ -297,6 +297,11 @@ main {
   @include patterns.breadcrumbs($size: heading);
   min-width: 0;
 }
+.search-scope {
+  margin-inline-start: var(--cedar-space-2);
+  font-size: var(--cedar-font-size);
+  color: var(--cedar-text-muted);
+}
 .breadcrumb-segment {
   display: inline-flex;
   align-items: baseline;
@@ -1045,6 +1050,51 @@ th:nth-child(2) {
 @media (max-width: 760px) {
   .workspace {
     @include pinned-actions;
+  }
+}
+// On phones the search result name gets a whole line. The date and actions share
+// the next line, with the same sorting controls and compact columns as the list.
+@media (max-width: 760px) {
+  .workspace .table-scroll.search-results:not(.explorer-grid) > .explorer-scroll-content > table {
+    &,
+    > tbody {
+      display: block;
+    }
+    > thead {
+      display: table;
+      width: 100%;
+      position: sticky;
+      top: 0;
+      z-index: var(--cedar-layer-sticky);
+      background: var(--cedar-surface-raised);
+    }
+    > tbody > tr.explorer-item {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      border-bottom: 1px solid var(--cedar-border-rule);
+      > td {
+        height: auto;
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        border-bottom: 0;
+      }
+      > td:first-child {
+        grid-column: 1 / -1;
+      }
+      > td:nth-child(2) {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      > td:last-child {
+        position: relative;
+        background: none;
+        &::after {
+          content: none;
+        }
+      }
+    }
   }
 }
 /* Text that a browser enlarges on its own outgrows the name's column, so there the name wraps, in a

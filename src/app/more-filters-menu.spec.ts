@@ -39,9 +39,16 @@ async function render(set: MoreFilters = {}, types: ResourceType[] = [], communi
     },
   };
 }
-const resource = ["Owner", "Created", "Category", "Status", "Folder"];
+const resource = ["Created", "Category", "Status", "Folder", "Owner"];
 
 describe("The More filters menu", () => {
+  it("finds people filters by their aliases in menu order", async () => {
+    const menu = await render();
+    await menu.type("creator");
+    expect(menu.groups()).toEqual({ "Any resource": ["Created by"] });
+    await menu.type("user");
+    expect(menu.groups()).toEqual({ "Any resource": ["Owner", "Created by"] });
+  });
   it("lists ten filters under their groups, and all 18 when asked", async () => {
     const menu = await render();
     expect(menu.groups()).toEqual({
@@ -54,7 +61,7 @@ describe("The More filters menu", () => {
     all.click();
     await menu.fixture.whenStable();
     expect(menu.groups()).toEqual({
-      "Any resource": [...resource, "Created by", "Version range", "OpenView", "Search in"],
+      "Any resource": ["Created", "Category", "Status", "Folder", "Version range", "OpenView", "Search in", "Owner", "Created by"],
       "Value constraints and fields": ["Answer", "Number of answers", "Vocabulary", "Datatype", "Source", "Rule kind"],
       Instances: ["Template", "Field value", "Yes/No answer"],
     });
@@ -102,9 +109,9 @@ describe("The More filters menu", () => {
     const menu = await render();
     menu.box.focus();
     expect(menu.key("ArrowDown")).toBe(true);
-    expect(document.activeElement).toBe(menu.row("Owner"));
-    menu.key("ArrowDown");
     expect(document.activeElement).toBe(menu.row("Created"));
+    menu.key("ArrowDown");
+    expect(document.activeElement).toBe(menu.row("Category"));
     menu.key("End");
     expect(document.activeElement).toBe(menu.row("Show all 18 filters"));
     menu.key("ArrowDown");

@@ -121,6 +121,7 @@ export class ResourceFilters {
     const open = this.open();
     return isMoreFilter(open) ? open : null;
   });
+  readonly bodyFilters = computed(() => moreFilters.filter(({ id }) => id === this.more()));
   readonly any = computed(
     () => this.value().types.length > 0 || !!this.value().modified || setFilters(this.shown()).length > 0,
   );
@@ -278,8 +279,10 @@ export class ResourceFilters {
     // below its chip. The page then scrolls up as far as the popover needs, and the chip stays in view.
     // It stays where it is in a window too short for both, as one is for a moment while it is captured.
     const chip = this.chip(this.open() ?? "type")?.getBoundingClientRect().top;
-    const room = chip === undefined ? 0 : height - (top() - chip) - 2 * gap;
-    if (room > height / 4 && (this.roomMade || height - top() - gap < height / 2)) {
+    const people = popup.classList.contains("people");
+    const short = people && height <= 360;
+    const room = short ? height - 2 * gap : chip === undefined ? 0 : height - (top() - chip) - 2 * gap;
+    if (room > height / 4 && (short || this.roomMade || height - top() - gap < height / 2)) {
       allow(room);
       // The anchor's lower edge stays this far down until the popover closes. A page that ends with it
       // would otherwise move as typing leaves fewer choices.
@@ -289,7 +292,23 @@ export class ResourceFilters {
     }
     // Where the page cannot scroll that far, the popover keeps at least a quarter of the window and
     // reaches past its bottom.
-    allow(Math.max(height / 4, height - top() - gap));
+    const available = Math.max(height / 4, height - top() - gap);
+    allow(short ? Math.min(room, available) : available);
+    if (people) this.fitPeople(popup, gap);
+    popup.querySelector<HTMLElement>(".all:focus")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  /** Keep the field and matches together inside the scrolling body, above even a wrapped footer. */
+  private fitPeople(popup: HTMLElement, gap: number) {
+    const body = popup.querySelector<HTMLElement>(".more-body");
+    const picker = body?.querySelector<HTMLElement>("cedar-group-picker:focus-within");
+    if (!body || !picker) return;
+    const options = picker.querySelector<HTMLElement>(".options");
+    if (options) {
+      const available = body.clientHeight - (picker.offsetHeight - options.offsetHeight) - gap;
+      picker.style.setProperty("--filter-options-height", `min(50vh, ${Math.max(0, available)}px)`);
+      options.querySelector('[role="option"][aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    }
+    picker.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   /**
    * Put the popover of More filters, and of each filter it adds, under its own chip. It moves left

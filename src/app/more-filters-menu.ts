@@ -98,7 +98,11 @@ export class MoreFiltersMenu {
     const rows = moreFilters
       .filter(({ first }) => first || this.wide() || sought)
       .map((filter) => ({ ...filter, name: this.i18n.t("MoreFilters.Names." + filter.id) }))
-      .filter(({ name }) => folded(name, language).includes(sought))
+      .filter(({ id, name }) =>
+        folded(name, language).includes(sought) ||
+        ((id === "owner" || id === "creator") &&
+          folded(this.i18n.t("MoreFilters.Aliases." + id), language).includes(sought)),
+      )
       .map(({ id, group, icon, name }) => ({ id, group, icon, name, reason: this.reason(id) }));
     return filterGroups
       .map((id) => ({ id, rows: rows.filter(({ group }) => group === id) }))

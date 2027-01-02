@@ -28,3 +28,12 @@ input::placeholder {
 :host(.find) input {
   @include spacing.apply(padding-left, control-reserve);
 }
+
+@media (max-width: 375px) {
+  .picker {
+    padding-inline: 0;
+  }
+  .picker > cedar-icon {
+    inset-inline-start: var(--cedar-space-3);
+  }
+}

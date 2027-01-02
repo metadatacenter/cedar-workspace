@@ -563,12 +563,12 @@ export async function filterChoices(page, api) {
 
 /** The filters More filters offers, in its order, each with what its popover shows once it is ready. */
 const filterPopovers = {
-  Owner: "Add a person by name",
+  Owner: "Add a user by name",
   Created: "Last 30 days",
   Category: "Biology",
   Status: "Published",
   Folder: "Studies",
-  "Created by": "Add a person by name",
+  "Created by": "Add a user by name",
   "Version range": "From",
   OpenView: "Not enabled",
   "Search in": "Identifier",

@@ -55,7 +55,7 @@ async function render(filter: MoreFilterId, initial: MoreFilters = {}, answers?:
     providers: [{
       provide: Backend,
       useValue: {
-        request, profile: { "@id": user("me"), homeFolderId: "home" },
+        request, profile: { "@id": user("me"), firstName: "Bob", homeFolderId: "home" },
         config: { userRestAPI: "https://user.example", resourceRestAPI: "https://resource.example" },
       },
     }],
@@ -150,6 +150,46 @@ describe("The filters with a fixed list of choices", () => {
 });
 
 describe("The people of Owner and Created by", () => {
+  it.each(["owner", "creator"] as const)("label the %s search by user name", async (kind) => {
+    const body = await render(kind);
+    const box = body.boxes()[0]!;
+    expect(box.placeholder).toBe("Add a user by name");
+    expect(body.texts(`#${box.getAttribute("aria-labelledby")}`)).toEqual(["Add a user by name"]);
+  });
+  it.each(["owner", "creator"] as const)("explains excluded matches in %s", async (kind) => {
+    const body = await render(kind, { [kind]: [ann] });
+    body.boxes()[0]!.focus();
+    await body.type("ann");
+    expect(body.texts("p.options")).toEqual(["Already selected"]);
+    await body.pick("Ann");
+    await body.type("ann");
+    expect(body.texts("p.options")).toEqual(["Select the user above."]);
+    await body.type("Nobody");
+    expect(body.texts("p.options")).toEqual(["No matches found."]);
+    await body.type("Bob");
+    expect(body.texts("p.options")).toEqual(["Choose Me above"]);
+  });
+  it.each(["owner", "creator"] as const)("hands focus to the fifth %s picked by Enter or click", async (kind) => {
+    const others = ["01", "02", "03", "04"].map((suffix) => ann.slice(0, -2) + suffix);
+    const replacement = { "@id": user(others[3]!), firstName: "Zoe" };
+    const body = await render(kind, { [kind]: ["me", ...others.slice(0, 3)] }, {
+      "/users?": { users: [{ "@id": user(ann), firstName: "Ann" }, replacement], totalCount: 2, paging: {} },
+    });
+    const box = body.boxes()[0]!;
+    box.focus();
+    await body.type("ann");
+    expect(document.activeElement).toBe(box);
+    await body.key("Enter", box);
+    expect(box.disabled).toBe(true);
+    expect(document.activeElement).toBe(body.row("Ann").querySelector("input:checked"));
+    await body.pick("Ann");
+    box.focus();
+    await body.type("zoe");
+    instance(body.element.querySelector("[role=option]"), HTMLElement, "replacement").click();
+    await body.settle();
+    expect(box.disabled).toBe(true);
+    expect(document.activeElement).toBe(body.row("Zoe").querySelector("input:checked"));
+  });
   it("are the current user and others found by name, each kept once", async () => {
     const body = await render("owner");
     expect(body.names()).toEqual(["Me"]);
@@ -160,23 +200,31 @@ describe("The people of Owner and Created by", () => {
     await body.settle();
     expect(body.state.draft).toEqual({ owner: ["me", ann] });
     expect(body.names()).toEqual(["Me", "Ann"]);
-    expect(body.texts("p.hint")).toEqual(["Finds what any of them owns. Up to 20 people."]);
+    expect(body.texts("p.hint")).toEqual(["Find resources owned by users. Enter up to 5 users."]);
   });
   it("keep the row of one taken out, so that a slip is put right", async () => {
     const body = await render("creator", { creator: [ann] });
     await body.settle();
-    expect(body.texts("p.hint")).toEqual(["Finds what any of them made. Up to 20 people."]);
+    expect(body.texts("p.hint")).toEqual(["Find resources created by users. Enter up to 5 users."]);
     await body.pick("Ann");
     expect(body.state.draft).toEqual({ creator: [] });
     expect(body.names()).toEqual(["Me", "Ann"]);
     await body.pick("Ann");
     expect(body.state.draft).toEqual({ creator: [ann] });
   });
-  it("number 20 at most", async () => {
-    const people = Array.from({ length: 20 }, (_, n) => ann.slice(0, -2) + String(n).padStart(2, "0"));
-    const body = await render("owner", { owner: people });
+  it.each(["owner", "creator"] as const)("limit %s to five including Me", async (kind) => {
+    const others = Array.from({ length: 4 }, (_, n) => ann.slice(0, -2) + String(n).padStart(2, "0"));
+    const body = await render(kind, { [kind]: [ann, ...others] });
     expect(body.row("Me").querySelector("input")?.disabled).toBe(true);
     expect(body.boxes()[0]!.disabled).toBe(true);
+    await body.pick("Ann");
+    expect(body.boxes()[0]!.disabled).toBe(false);
+    await body.pick("Me");
+    expect(body.state.draft[kind]).toHaveLength(5);
+    expect(body.row("Ann").querySelector("input")?.disabled).toBe(true);
+    expect(body.boxes()[0]!.disabled).toBe(true);
+    await body.pick("Me");
+    expect(body.boxes()[0]!.disabled).toBe(false);
   });
 });
 

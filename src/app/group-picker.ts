@@ -95,7 +95,7 @@ export const searchDelay = 200;
               [id]="id + '-option-' + i"
               [attr.aria-selected]="i === active"
               [class.active]="i === active"
-              (pointermove)="point(i)"
+              (pointermove)="point(i, $event)"
               (mousedown)="$event.preventDefault()"
               (click)="choose(option)"
             >
@@ -136,6 +136,8 @@ export const searchDelay = 200;
       }
       :host(.inline) .options {
         position: static;
+        overflow-y: auto;
+        max-height: var(--filter-options-height, none);
         margin-block-start: var(--cedar-space-1);
         box-shadow: none;
       }
@@ -160,6 +162,11 @@ export const searchDelay = 200;
       [role="listbox"] {
         max-height: 50vh;
         overflow-y: auto;
+      }
+      :host(.inline) [role="listbox"] {
+        /* The overflow note scrolls with the matches in a constrained filter. */
+        max-height: none;
+        overflow: visible;
       }
       p {
         margin: 0;
@@ -254,8 +261,12 @@ export class GroupPicker implements OnChanges, OnDestroy {
     effect(() => {
       const popup = this.popup()?.nativeElement;
       this.found();
-      if (popup) afterNextRender(() => popup.scrollIntoView({ block: "nearest" }), { injector });
+      // The people filter fits its inline field and active option together.
+      if (popup && !this.inline) afterNextRender(() => popup.scrollIntoView({ block: "nearest" }), { injector });
     });
+  }
+  private get inline() {
+    return this.popup()?.nativeElement.parentElement?.classList.contains("inline");
   }
   ngOnChanges(changes: SimpleChanges) {
     if (
@@ -365,6 +376,8 @@ export class GroupPicker implements OnChanges, OnDestroy {
   }
   search(value: string) {
     this.query = value;
+    const popup = this.popup()?.nativeElement;
+    if (popup && this.inline) popup.scrollTop = 0;
     this.open = true;
     this.active = 0;
     this.moved = false;
@@ -396,7 +409,9 @@ export class GroupPicker implements OnChanges, OnDestroy {
     this.open = false;
     this.cancel();
   }
-  point(index: number) {
+  point(index: number, event: PointerEvent) {
+    // WebKit also reports pointer moves when keyboard scrolling moves the list under a stationary pointer.
+    if (this.inline && event.movementX === 0 && event.movementY === 0) return;
     this.active = index;
     this.moved = true;
   }

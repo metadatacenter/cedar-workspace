@@ -43,6 +43,16 @@ describe("user search", () => {
     expect(await find("ann", "ann")).toEqual([{ id: "joanna", name: "Joanna Brandt", label: "Joanna Brandt" }]);
     expect(search.user("ann")).toBeUndefined();
   });
+  it("does not publish excluded matches or choices after cancellation", async () => {
+    const { search } = rig();
+    const omitted = vi.fn();
+    const controller = new AbortController();
+    const pending = search.excluding(new Set(["ann"]), omitted)("ann", controller.signal);
+    controller.abort();
+    expect(await pending).toEqual([]);
+    expect(omitted).not.toHaveBeenCalled();
+    expect(search.user("joanna")).toBeUndefined();
+  });
   it("reads under the signal it is given", async () => {
     const { request, search } = rig();
     const { signal } = new AbortController();

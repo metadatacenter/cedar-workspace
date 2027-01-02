@@ -75,6 +75,7 @@
 <div class="popover-anchor">
 <section
   class="popover"
+  [class.people]="kind === 'owner' || kind === 'creator'"
   [class.date]="kind === 'date' || kind === 'created'"
   [class.menu]="kind === 'more'"
   [class.wide]="kind === 'more' && wide()"
@@ -125,9 +126,9 @@
   <div class="more-body">
     @defer (on immediate) {
     <!-- Each filter starts afresh, one opened straight from another among them. -->
-    @for(filter of [kind]; track filter) {
+    @for(filter of bodyFilters(); track filter.id) {
     <cedar-more-filter-body
-      [filter]="filter"
+      [filter]="filter.id"
       [draft]="draft().more"
       [set]="shown()"
       (changed)="editMore($event)"

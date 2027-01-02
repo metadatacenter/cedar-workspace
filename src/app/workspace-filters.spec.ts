@@ -84,6 +84,50 @@ describe("Workspace listings with a filter of More filters", () => {
     };
   }
 
+  it("keeps filter edits separate from the draft until explicit submission", async () => {
+    const page = await open("/dashboard?sort=name");
+    expect(page.workspace.searchScope).toBe("");
+    page.workspace.search = "Angular Migration";
+    await page.set({ owner: ["me"] });
+    expect(page.workspace.searchScope).toBe("MoreFilters.Recursive");
+    expect(page.last().searchParams.has("q")).toBe(false);
+    expect(page.workspace.search).toBe("Angular Migration");
+    await page.set({ owner: ["me"], folder: "everywhere" });
+    expect(page.workspace.searchScope).toBe("MoreFilters.Everywhere");
+    page.workspace.submitSearch();
+    await page.settle();
+    expect(page.last().searchParams.get("q")).toBe("Angular Migration");
+    expect(page.last().searchParams.get("owned_by")).toBe("me");
+    page.workspace.search = "new draft";
+    await TestBed.inject(Router).navigateByUrl("/dashboard?sort=name");
+    expect(page.workspace.search).toBe("");
+  });
+  it("keeps the committed query through Type changes and respects an explicit clear", async () => {
+    const page = await open("/dashboard?search=Female&sort=score");
+    page.workspace.search = "draft";
+    page.workspace.changeFilters({ ...emptyFilters(), types: ["field"] });
+    await page.settle();
+    expect(page.workspace.search).toBe("draft");
+    expect(page.last().searchParams.get("q")).toBe("Female");
+    page.workspace.setVersion("latest");
+    await page.settle();
+    expect(page.workspace.search).toBe("draft");
+    expect(page.last().searchParams.get("q")).toBe("Female");
+    page.workspace.submitSearch("");
+    await page.settle();
+    expect(page.workspace.search).toBe("");
+    expect(page.address()).not.toHaveProperty("search");
+  });
+  it.each([
+    ["field", "field"],
+    ["value-constraint", "value-constraint"],
+    ["template,field,value-constraint", "field,value-constraint"],
+    ["template", undefined],
+  ])("keeps compatible answer types from %s", async (types, expected) => {
+    const page = await open("/dashboard?search=Female&sort=score&resource_types=" + types);
+    expect(page.workspace.answerQuery()?.["resource_types"]).toBe(expected);
+  });
+
   it("search the folder on show and everything inside it, and still say where it is", async () => {
     const page = await open(`/dashboard?folderId=${study}&sort=name`);
     expect(page.last().pathname).toMatch(/\/contents$/);

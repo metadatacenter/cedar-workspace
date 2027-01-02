@@ -296,6 +296,31 @@ describe("The filters More filters adds", () => {
     };
   }
 
+  it.each(["owner", "creator"])("fits the %s list below its focused field in a short window", async (kind) => {
+    const f = await render();
+    await f.choose(kind);
+    const popup = f.element.querySelector<HTMLElement>("[role=dialog]")!;
+    const body = popup.querySelector<HTMLElement>(".more-body")!;
+    const picker = body.querySelector<HTMLElement>("cedar-group-picker")!;
+    picker.querySelector("input")!.focus();
+    const list = document.createElement("div");
+    list.className = "options";
+    picker.append(list);
+    Object.defineProperty(body, "clientHeight", { value: 108 });
+    Object.defineProperty(picker, "offsetHeight", { value: 250 });
+    Object.defineProperty(list, "offsetHeight", { value: 200 });
+    const reveal = vi.spyOn(picker, "scrollIntoView");
+    vi.stubGlobal("innerHeight", 180);
+    try {
+      vi.spyOn(popup, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 8, 320, 164));
+      f.filters.fitPopover();
+      expect(popup.style.getPropertyValue("--filter-available-height")).toBe("164px");
+      expect(picker.style.getPropertyValue("--filter-options-height")).toContain("50px");
+      expect(reveal).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("leave the row as it was but for the one chip while none is set", async () => {
     const f = await render();
     expect(f.chips()).toEqual(["More filters"]);
@@ -376,10 +401,21 @@ describe("The filters More filters adds", () => {
     const f = await render();
     await f.choose("yesNo");
     expect(f.dialog()).toBe("Filter by Template");
+    const body = () => instance(f.element.querySelector("cedar-more-filter-body"), HTMLElement, "filter body");
+    const template = body();
     f.filters.editMore({ template: "t" });
     await f.settle();
-    await f.click("Apply");
+    expect(body()).toBe(template);
+    const warnings = vi.spyOn(console, "warn");
+    try {
+      await f.click("Apply");
+      expect(warnings).not.toHaveBeenCalledWith(expect.stringContaining("NG0956"));
+    } finally {
+      warnings.mockRestore();
+    }
     expect(f.dialog()).toBe("Filter by Yes/No answer");
+    expect(body()).not.toBe(template);
+    expect(f.element.querySelector("[role=dialog]")?.contains(document.activeElement)).toBe(true);
     expect(f.chips()).toEqual(["Template: Clinical Study", "Yes/No answer", "More filters"]);
     await f.click("Cancel");
     expect(f.chips()).toEqual(["Template: Clinical Study", "More filters"]);
@@ -423,6 +459,19 @@ describe("The filters More filters adds", () => {
     await f.settle();
     expect(f.chips()).toEqual(["More filters"]);
     expect(f.changes.at(-1)).toEqual({ types: [], more: {} });
+  });
+  it("reveals the focused toggle after both changes of menu size", async () => {
+    const f = await render();
+    await f.click("More filters");
+    const toggle = f.button("Show all 18 filters");
+    toggle.focus();
+    toggle.scrollIntoView = vi.fn();
+    for (const name of ["Show all 18 filters", "Show fewer"]) {
+      await f.click(name);
+      expect(document.activeElement).toBe(toggle);
+      expect(toggle.scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+      vi.mocked(toggle.scrollIntoView).mockClear();
+    }
   });
   it("stay listed in full while the page is open, once asked for", async () => {
     const f = await render();

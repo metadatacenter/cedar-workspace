@@ -55,6 +55,19 @@
     outline: none;
   }
 }
+// On short screens the field and a result need the space normally reserved for the chip.
+@media (max-height: 360px) {
+  .people {
+    max-height: var(--filter-available-height, 70vh);
+  }
+  .people footer {
+    padding: var(--cedar-space-1);
+    gap: var(--cedar-space-1);
+  }
+  .people footer button {
+    padding-inline: var(--cedar-space-2);
+  }
+}
 .date {
   width: 640px;
 }

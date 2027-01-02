@@ -9,6 +9,7 @@ import {
   datatypeFamilies,
   datatypeFamilyNames,
   everywhere,
+  filterDefinition,
   filterGroups,
   filterProblem,
   filtersInPlace,
@@ -89,8 +90,12 @@ describe("The filters of the More filters menu", () => {
   it("are 18, ten of which the menu lists first", () => {
     expect(moreFilters).toHaveLength(18);
     expect(moreFilters.filter(({ first }) => first).map(({ id }) => id)).toEqual([
-      "owner", "created", "category", "status", "folder", "answer", "answerCount", "vocabulary", "template", "field",
+      "created", "category", "status", "folder", "owner", "answer", "answerCount", "vocabulary", "template", "field",
     ]);
+  });
+  it("use the user icon for Owner and Created by", () => {
+    expect(filterDefinition("owner").icon).toBe("user");
+    expect(filterDefinition("creator").icon).toBe("user");
   });
   it("stand in the order of their groups and share no address parameter", () => {
     const groups = moreFilters.map(({ group }) => filterGroups.indexOf(group));
@@ -224,10 +229,23 @@ describe("The filters in the page address", () => {
     "answer_count=1.5-", "answer_count=9-2", "answer_count=-", "term_source=a%20b", "datatype=iriz", "source_system=umls",
     "rule_kind=value-set", "is_based_on=", "field=", "field=|", "boolean_answers=/a|true",
     `is_based_on=${template1}&boolean_answers=a|true`, `is_based_on=${template1}&boolean_answers=/a|maybe`,
-    "owned_by=" + Array.from({ length: 21 }, (_, n) => other.slice(0, -2) + String(n).padStart(2, "0")).join(","),
   ])("ask for nothing the server would refuse: %s", (query) => {
     const { more } = filtersFromParams(new URLSearchParams(query));
     expect(more).toEqual(query.startsWith("is_based_on=" + template1) ? { template: template1 } : {});
+  });
+  it("accept five people including Me in each people filter and twenty categories", () => {
+    const ids = Array.from({ length: 21 }, (_, n) => other.slice(0, -2) + String(n).padStart(2, "0"));
+    const five = ["me", ...ids.slice(0, 4)];
+    const six = [...five, ids[4]!];
+    const categoryIds = ids.map((id) => "https://example.org/" + id);
+    const more = { owner: five, creator: five, category: { ids: categoryIds.slice(0, 20), all: false } };
+    expect(filtersFromParams(address({ more })).more).toEqual(more);
+    for (const [kind, param] of [["owner", "owned_by"], ["creator", "created_by"]] as const) {
+      expect(filterProblem(kind, five)).toBe("");
+      expect(filterProblem(kind, six)).toBe("MoreFilters.Problem.TooLong");
+      expect(filtersFromParams(new URLSearchParams({ [param]: six.join(",") })).more).toEqual({});
+    }
+    expect(filterProblem("category", { ids: categoryIds, all: false })).toBe("MoreFilters.Problem.TooLong");
   });
   it("leave out the second of two that do not go together", () => {
     expect(filtersFromParams(new URLSearchParams(`publication_status=draft&is_based_on=${template1}`)).more).toEqual({

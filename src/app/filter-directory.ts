@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from "@angular/core";
 import { record } from "./access-validation";
-import { Backend } from "./backend.service";
+import { Backend, HttpError } from "./backend.service";
 import { type CategoryNode, findCategory, validCategoryTree } from "./category";
 import type { FilterOption } from "./filter-options";
 import type { Found } from "./filter-results";
@@ -59,7 +59,7 @@ export class FilterDirectory {
   /** What a chip or a choice shows for an identity: its name, or what stands for one not known. */
   name(kind: NamedKind, id: string): string {
     const name = this.known(kind, id);
-    return name === undefined ? "…" : (name ?? this.i18n.t("Common.Unknown"));
+    return name === undefined ? "…" : (name ?? this.i18n.t(kind === "person" ? "MoreFilters.NameUnavailable" : "Common.Unknown"));
   }
   private known(kind: NamedKind, id: string): string | null | undefined {
     const root = this.categories();
@@ -79,7 +79,7 @@ export class FilterDirectory {
     void this.read(kind, id)
       .catch(() => null)
       .then((name) => {
-        if (kind !== "category" || name === null)
+        if ((kind !== "category" || name === null) && (kind !== "person" || this.known(kind, id) == null))
           this.names.update((names) => new Map(names).set(`${kind} ${id}`, name));
         // A name that could not be read is asked for again when the filter next appears.
         if (name === null) this.asked.delete(key);
@@ -101,19 +101,24 @@ export class FilterDirectory {
   private label(resource: Resource): string | null {
     return resource["schema:name"] || resource.name || null;
   }
-  /**
-   * The name of a user, which the server gives beside what they own or made. One with nothing there to
-   * see stays unknown, since only the list of every user also names them. A page of a listing is read,
-   * since the server leaves out of it an artifact the index holds and the person may no longer read.
-   */
   private async person(id: string): Promise<string | null> {
-    for (const [param, name] of [
-      ["owned_by", "ownedByUserName"],
-      ["created_by", "createdByUserName"],
+    const uuid = id.toLowerCase();
+    const iri = this.userId.slice(0, this.userId.lastIndexOf("/") + 1) + uuid;
+    try {
+      const { data } = await this.api.request<unknown>(`/users/${encodeURIComponent(uuid)}/display-name`);
+      if (!record(data) || data["@id"] !== iri || typeof data["schema:name"] !== "string") return null;
+      return data["schema:name"].trim() || null;
+    } catch (error) {
+      // Older resource servers have no display-name route.
+      if (!(error instanceof HttpError && error.status === 404)) throw error;
+    }
+    for (const [param, identity, name] of [
+      ["owned_by", "ownedBy", "ownedByUserName"],
+      ["created_by", "pav:createdBy", "createdByUserName"],
     ] as const) {
-      const { data } = await this.api.request<Listing>(`/search?limit=50&${param}=${encodeURIComponent(id)}`);
-      const found = data.resources?.find((resource) => resource[name])?.[name];
-      if (found) return found;
+      const { data } = await this.api.request<Listing>(`/search?limit=50&${param}=${uuid}`);
+      const found = data.resources?.find((r) => r[identity] === iri && r[name]?.trim());
+      if (found) return found[name]?.trim() || null;
     }
     return null;
   }

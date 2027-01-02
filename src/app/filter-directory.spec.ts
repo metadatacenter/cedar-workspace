@@ -1,10 +1,12 @@
 import { TestBed } from "@angular/core/testing";
 import { describe, expect, it, vi } from "vitest";
-import { Backend } from "./backend.service";
+import { Backend, HttpError } from "./backend.service";
 import { FilterDirectory, everyWord } from "./filter-directory";
 
 const ann = "f41d7e08-6297-493d-9a60-787268075e33";
 const bob = "0e97ec85-77a9-434c-8549-33f9eae22608";
+const iri = "https://repo.example.org/users/" + ann;
+const lookup = `/users/${ann}/display-name`;
 const tree = {
   "@id": "root", "schema:name": "CEDAR", currentUserPermissions: { capabilities: [] },
   children: [{ "@id": "lab", "schema:name": "Laboratories", currentUserPermissions: { capabilities: [] }, children: [] }],
@@ -33,49 +35,57 @@ const signal = new AbortController().signal;
 
 describe("The names of what a filter holds", () => {
   it("are asked for once, with a mark in place of one on its way", async () => {
-    const { directory, paths } = setup((path) =>
-      path.startsWith("/search?") ? { resources: [{ "@id": "x", ownedByUserName: "Ann Author" }], totalCount: 1 } : undefined);
+    const { directory, paths } = setup(() => ({ "@id": iri, "schema:name": " Ann Author " }));
     directory.want("person", ann);
     directory.want("person", ann);
     expect(directory.name("person", ann)).toBe("…");
     await settle();
     expect(directory.name("person", ann)).toBe("Ann Author");
     directory.want("person", ann);
-    expect(paths()).toEqual([`/search?limit=50&owned_by=${ann}`]);
+    expect(paths()).toEqual([lookup]);
   });
   it("come from a page of a listing, whose first match the server may have left out", async () => {
     // The index counts two matches. The server drops the first, which the person may no longer read.
     const { directory, paths } = setup((path) => {
+      if (path === lookup) throw new HttpError(404, "Older server");
       const limit = Number(new URLSearchParams(path.split("?")[1]).get("limit"));
       return path.startsWith("/search?")
-        ? { resources: limit > 1 ? [{ "@id": "x", ownedByUserName: "Ann Author" }] : [], totalCount: 2 }
+        ? { resources: limit > 1 ? [{ "@id": "x", ownedBy: iri, ownedByUserName: "Ann Author" }] : [], totalCount: 2 }
         : undefined;
     });
     directory.want("person", ann);
     await settle();
     expect(directory.name("person", ann)).toBe("Ann Author");
-    expect(paths().some((path) => path.startsWith("/users"))).toBe(false);
+    expect(paths()).toEqual([lookup, `/search?limit=50&owned_by=${ann}`]);
   });
   it("come from what a person made when they own nothing", async () => {
-    const { directory } = setup((path) =>
-      path.includes("created_by")
-        ? { resources: [{ "@id": "x", createdByUserName: "Ann Author" }], totalCount: 1 }
-        : { resources: [], totalCount: 0 });
+    const { directory } = setup((path) => {
+      if (path === lookup) throw new HttpError(404, "Older server");
+      return path.includes("created_by")
+        ? { resources: [{ "pav:createdBy": iri, createdByUserName: "Ann Author" }] }
+        : { resources: [] };
+    });
     directory.want("person", ann);
     await settle();
     expect(directory.name("person", ann)).toBe("Ann Author");
   });
-  it("are unknown for a person with nothing to see, whom the list of every user is not read for", async () => {
-    const { directory, paths } = setup(() => ({ resources: [], totalCount: 0 }));
+  it.each([
+    null, {}, { "schema:name": "Ann" }, { "@id": iri }, { "@id": iri, "schema:name": "  " },
+    { "@id": iri.replace(ann, bob), "schema:name": "Bob" },
+    { "@id": iri.replace("repo", "other"), "schema:name": "Ann" },
+  ])("rejects an unverifiable display name %j", async (answer) => {
+    const { directory, paths } = setup(() => answer);
     directory.want("person", ann);
     await settle();
-    expect(directory.name("person", ann)).toBe("unknown");
-    expect(paths()).toEqual([`/search?limit=50&owned_by=${ann}`, `/search?limit=50&created_by=${ann}`]);
-    // One found by name in the filter keeps the name it was found by.
-    directory.learn("person", ann, "Ann Author");
+    expect(directory.name("person", ann)).toBe("Name unavailable");
+    expect(paths()).toEqual([lookup]);
+  });
+  it("keeps a newly selected name when an earlier lookup finishes", async () => {
+    const { directory } = setup(() => ({ "@id": iri, "schema:name": "Old name" }));
     directory.want("person", ann);
+    directory.learn("person", ann, "Ann Author");
+    await settle();
     expect(directory.name("person", ann)).toBe("Ann Author");
-    expect(paths()).toHaveLength(2);
   });
   it("are unknown where they cannot be read, and asked for again when next wanted", async () => {
     let answers = false;

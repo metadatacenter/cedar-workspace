@@ -24,6 +24,29 @@ describe("Delegated tooltips & controller", () => {
     document.querySelectorAll(".workspace-tooltip").forEach((n) => n.remove());
   });
 
+  it("leaves Escape to the next filter dialog and allows help inside it", () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(TooltipHost);
+    fixture.detectChanges();
+    const root = host(fixture);
+    const hover = (button: Element) =>
+      button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    hover(root.querySelector("#first")!);
+    const filters = document.createElement("cedar-resource-filters");
+    root.append(filters);
+    const dialog = document.createElement("section");
+    dialog.setAttribute("role", "dialog");
+    filters.append(dialog);
+    vi.advanceTimersByTime(300);
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    expect(dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))).toBe(true);
+    const inside = root.querySelector("#second")!;
+    dialog.append(inside);
+    hover(inside);
+    vi.advanceTimersByTime(300);
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Second hint");
+  });
+
   it("shows and hides tooltips via delegated listeners without ticking Angular on hover", () => {
     vi.useFakeTimers();
     const fixture = TestBed.createComponent(TooltipHost);

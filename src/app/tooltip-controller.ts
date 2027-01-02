@@ -153,12 +153,17 @@ export class TooltipController {
     this.suspended.set(false);
   }
 
+  private behindFilter(host: HTMLElement) {
+    const dialog = this.document.querySelector('cedar-resource-filters [role="dialog"]');
+    return !!dialog && !dialog.contains(host);
+  }
+
   private attachDismissListeners() {
     if (this.dismissCleanup) return;
     const dismiss = () => this.hide();
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (this.tip) {
+      if (this.tip && this.activeHost && !this.behindFilter(this.activeHost)) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -216,7 +221,7 @@ export class TooltipController {
     this.cancelShow();
     this.pendingHost = undefined;
     const text = host.getAttribute("data-cedar-help");
-    if (!text || !host.isConnected || this.suspended()) {
+    if (!text || !host.isConnected || this.suspended() || this.behindFilter(host)) {
       this.detachDismissIfIdle();
       return;
     }

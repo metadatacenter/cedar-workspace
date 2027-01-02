@@ -10,15 +10,15 @@ export type FilterGroup = (typeof filterGroups)[number];
  * asked for them all.
  */
 export const moreFilters = [
-  { id: "owner", group: "resource", icon: "user", first: true },
   { id: "created", group: "resource", icon: "date", first: true },
   { id: "category", group: "resource", icon: "field-attribute-value", first: true },
   { id: "status", group: "resource", icon: "publish", first: true },
   { id: "folder", group: "resource", icon: "folder", first: true },
-  { id: "creator", group: "resource", icon: "authority-person", first: false },
   { id: "versions", group: "resource", icon: "diverge", first: false },
   { id: "openView", group: "resource", icon: "globe", first: false },
   { id: "searchIn", group: "resource", icon: "search", first: false },
+  { id: "owner", group: "resource", icon: "user", first: true },
+  { id: "creator", group: "resource", icon: "user", first: false },
   { id: "answer", group: "constraint", icon: "singleChoiceList", first: true },
   { id: "answerCount", group: "constraint", icon: "number", first: true },
   { id: "vocabulary", group: "constraint", icon: "library", first: true },
@@ -54,8 +54,9 @@ export const datatypeFamilyNames = Object.keys(datatypeFamilies) as DatatypeFami
 export const me = "me";
 /** A Folder filter that looks everywhere, which is how a folder's own filter is cleared inside it. */
 export const everywhere = "everywhere";
-/** The most people, categories and vocabularies the server takes in one filter, and the most answers offered. */
+/** The most categories and vocabularies the server takes in one filter, and the most answers offered. */
 export const choiceLimit = 20;
+export const peopleLimit = 5;
 /** The most Yes/No fields the server takes. */
 export const yesNoLimit = 10;
 
@@ -174,7 +175,7 @@ const people = (param: string): Codec<string[]> => ({
   write: (ids) => [ids.join(",")],
   send: (ids, { query }) => query.set(param, ids.join(",")),
   settle: some,
-  problem: upTo(choiceLimit),
+  problem: upTo(peopleLimit),
 });
 const trimmed = ({ from, to }: Bounds): Bounds | undefined => {
   const bounds = { from: from.trim(), to: to.trim() };

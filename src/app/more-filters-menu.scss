@@ -47,6 +47,9 @@
   border-top: 1px solid var(--cedar-border-rule);
   border-radius: 0;
 }
+.all {
+  scroll-margin-block: var(--cedar-space-1);
+}
 .all cedar-icon {
   margin-inline-start: auto;
 }

@@ -172,6 +172,7 @@
           [class.explorer-move-complete]="movedTarget()===p['@id']"
           >{{title(p)==='/'?('Common.All' | translate):title(p)}}</a
         >} @else {<span class="closed-folder">{{title(p)==='/'?('Common.All' | translate):title(p)}}</span>}</span>} }
+        @if(searchScope; as scope){<span class="search-scope">{{scope | translate}}</span>}
       </nav>
       <div class="listing-actions">
         @if(sharedFolder; as folder){
@@ -260,6 +261,7 @@
     <div
       class="table-scroll"
       [class.explorer-grid]="grid()"
+      [class.search-results]="searching || !!searchScope"
       [attr.aria-busy]="loading() || moving()"
       cdkDropList
       [cdkDropListSortingDisabled]="true"

@@ -32,6 +32,39 @@ describe("Group picker", () => {
       expect(fixture.componentInstance.open).toBe(false);
     });
   }
+  it("returns the inline list to its first match when deleting text after arrow navigation", async () => {
+    const fixture = TestBed.createComponent(GroupPicker);
+    const picker = host(fixture);
+    picker.classList.add("inline");
+    fixture.componentRef.setInput("options", [
+      { id: "1", label: "Test User 1" },
+      { id: "2", label: "Test User 2" },
+    ]);
+    await fixture.whenStable();
+    const input = picker.querySelector("input")!;
+    input.value = "Test";
+    input.dispatchEvent(new Event("input"));
+    await fixture.whenStable();
+    const popup = picker.querySelector<HTMLElement>(".options")!;
+    const rows = popup.querySelectorAll<HTMLElement>('[role="option"]');
+    const reveal = vi.spyOn(rows[1]!, "scrollIntoView");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+    await fixture.whenStable();
+    expect(reveal).toHaveBeenCalledWith({ block: "nearest" });
+    rows[0]!.dispatchEvent(new PointerEvent("pointermove", { movementX: 0, movementY: 0 }));
+    await fixture.whenStable();
+    expect(rows[1]!.getAttribute("aria-selected")).toBe("true");
+    rows[0]!.dispatchEvent(new PointerEvent("pointermove", { movementY: 5 }));
+    await fixture.whenStable();
+    expect(rows[0]!.getAttribute("aria-selected")).toBe("true");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+    popup.scrollTop = 36;
+    input.value = "Tes";
+    input.dispatchEvent(new Event("input"));
+    await fixture.whenStable();
+    expect(popup.scrollTop).toBe(0);
+    expect(rows[0]!.getAttribute("aria-selected")).toBe("true");
+  });
   it("takes the next name over the one chosen, without offering that one again", async () => {
     const fixture = TestBed.createComponent(GroupPicker);
     fixture.componentRef.setInput("options", [{ id: "team", label: "Research team" }]);

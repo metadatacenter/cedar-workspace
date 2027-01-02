@@ -41,12 +41,12 @@ test("the menu lists ten filters, all 18 when asked, and finds one by name", asy
   await more(page).click();
   const group = (name) => menu(page).getByRole("group", { name, exact: true }).getByRole("button");
   await expect(menu(page).getByRole("textbox", { name: "Find a filter" })).toBeFocused();
-  await expect(group("Any resource")).toHaveText(["Owner", "Created", "Category", "Status", "Folder"]);
+  await expect(group("Any resource")).toHaveText(["Created", "Category", "Status", "Folder", "Owner"]);
   await expect(group("Value constraints and fields")).toHaveText(["Answer", "Number of answers", "Vocabulary"]);
   await expect(group("Instances")).toHaveText(["Template", "Field value"]);
   await menu(page).getByRole("button", { name: "Show all 18 filters" }).click();
   await expect(group("Any resource")).toHaveText([
-    "Owner", "Created", "Category", "Status", "Folder", "Created by", "Version range", "OpenView", "Search in",
+    "Created", "Category", "Status", "Folder", "Version range", "OpenView", "Search in", "Owner", "Created by",
   ]);
   await expect(group("Value constraints and fields")).toHaveText([
     "Answer", "Number of answers", "Vocabulary", "Datatype", "Source", "Rule kind",
@@ -101,7 +101,7 @@ const filters = {
   Owner: {
     async set(page, dialog) {
       await dialog.getByText("Me", { exact: true }).click();
-      await dialog.getByRole("combobox", { name: "Add a person by name" }).fill("sam");
+      await dialog.getByRole("combobox", { name: "Add a user by name" }).fill("sam");
       await dialog.getByRole("option", { name: "Sam Curator" }).click();
       await expect(dialog.getByRole("checkbox")).toHaveCount(2);
       await dialog.getByRole("checkbox", { name: "Sam Curator" }).uncheck();
@@ -360,16 +360,147 @@ test("the Folder chip keeps its place when words are typed and when another fold
   await expect(chips(page)).toHaveText(["Folder: Archive", ...set.slice(1)]);
 });
 
-test("a person with nothing to see is unknown, and the list of every user is not read", async ({ page, api }) => {
+test("phone search puts date and actions below the full-width title and keeps the toggle visible", async ({ page, api }) => {
   await filterChoices(page, api);
-  await page.route(/\/api\/resource\/search\?limit=50&(owned|created)_by=/, (route) => route.fulfill({ json: { resources: [], totalCount: 0 } }));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/dashboard?view=list&owned_by=me");
+  const row = page.locator("tr.explorer-item").first();
+  await expect(row).toBeVisible();
+  const [title, date, actions] = await row.evaluate((item) => {
+    const cells = [...item.cells].map((cell) => cell.getBoundingClientRect());
+    return [cells[0].width / item.getBoundingClientRect().width, cells[1].top - cells[0].bottom, cells[3].top - cells[0].bottom];
+  });
+  expect(title).toBeGreaterThan(0.95);
+  expect(date).toBeGreaterThanOrEqual(0);
+  expect(actions).toBeGreaterThanOrEqual(0);
+  await more(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(menu(page).getByRole("textbox")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("End");
+  for (const name of ["Show fewer", "Show all 18 filters"]) {
+    await page.keyboard.press("Enter");
+    const toggle = menu(page).getByRole("button", { name, exact: true });
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("a fresh link resolves Owner and Created by with no visible resources", async ({ page, api }) => {
+  const owner = "f41d7e08-6297-493d-9a60-787268075e33";
+  const creator = "0e97ec85-77a9-434c-8549-33f9eae22608";
+  const requests = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/resource/users")) requests.push(path);
+  });
+  api.emptyFolder = true;
+  for (const [id, name] of [[owner, "Ann Author"], [creator, "Bob Curator"]]) {
+    // The browser fixture uses bare user IDs, including the signed-in user's ID.
+    await page.route(`**/api/resource/users/${id}/display-name`, (route) =>
+      route.fulfill({ json: { "@id": id, "schema:name": name } }));
+  }
+  await page.goto(`/dashboard?view=list&owned_by=${owner}&created_by=${creator}`);
+  await expect(chips(page)).toHaveText(["Folder: Home", "Owner: Ann Author", "Created by: Bob Curator", "More filters"]);
+  expect(requests.sort()).toEqual([owner, creator].sort().map((id) => `/api/resource/users/${id}/display-name`));
+});
+
+const curators = ["Ann", "Ben", "Cam", "Dan", "Eve"].map(firstName => ({
+  "@id": firstName,
+  firstName,
+  lastName: "Curator",
+}));
+
+for (const [language, width, height] of [["en", 360, 180], ["hu", 360, 180], ["hu", 320, 256]]) {
+  test(`the people picker keeps typing and the active result visible at ${width} by ${height} in ${language}`, async ({ page, api }) => {
+    if (language === "hu") {
+      await page.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["hu-HU"] }));
+    }
+    await page.setViewportSize({ width, height });
+    api.users = curators;
+    await filterChoices(page, api);
+    await page.goto("/dashboard?view=list");
+    await page.locator('[data-chip="more"] button').click();
+    await page.locator('[data-filter="owner"]').click();
+    const dialog = page.getByRole("dialog");
+    const input = dialog.getByRole("combobox");
+    await expect(dialog.getByRole("checkbox")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(input).toBeFocused();
+    await page.keyboard.type("Curator");
+    const active = dialog.getByRole("option", { selected: true });
+    const visibleMatch = async name => {
+      await expect(active).toHaveText(name + " Curator");
+      await expect(input).toBeInViewport({ ratio: 0.99 });
+      await expect(active).toBeInViewport({ ratio: 0.99 });
+    };
+    await visibleMatch("Ann");
+    for (const name of ["Ben", "Cam", "Dan"]) {
+      await page.keyboard.press("ArrowDown");
+      await visibleMatch(name);
+    }
+    await page.keyboard.press("Backspace");
+    await visibleMatch("Ann");
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("checkbox", { name: "Ann Curator" })).toBeChecked();
+    await expect(input).toBeFocused();
+    await expect(input).toBeInViewport({ ratio: 0.99 });
+  });
+}
+
+test("the fifth person receives focus when the search field disables", async ({ page, api }) => {
+  api.users = curators;
+  await filterChoices(page, api);
+  await dashboard(page);
+  await choose(page, "Created by");
+  const dialog = popover(page, "Created by");
+  const input = dialog.getByRole("combobox");
+  const person = name => dialog.getByRole("checkbox", { name, exact: true });
+  await person("Me").check();
+  for (const firstName of ["Ann", "Ben", "Cam", "Dan"]) {
+    await input.fill(firstName);
+    await expect(dialog.getByRole("option")).toHaveText(firstName + " Curator");
+    await page.keyboard.press("Enter");
+    await expect(person(firstName + " Curator")).toBeChecked();
+  }
+  await expect(input).toBeDisabled();
+  await expect(person("Dan Curator")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(input).toBeEnabled();
+  await input.fill("Eve");
+  await dialog.getByRole("option", { name: "Eve Curator" }).click();
+  await expect(person("Eve Curator")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(more(page)).toBeFocused();
+});
+
+test("a name with an unchecked row can be selected above the input", async ({ page, api }) => {
+  await filterChoices(page, api);
+  await dashboard(page);
+  await choose(page, "Owner");
+  const dialog = popover(page, "Owner");
+  const input = dialog.getByRole("combobox");
+  const sam = dialog.getByRole("checkbox", { name: "Sam Curator" });
+  await input.fill("Sam");
+  await dialog.getByRole("option", { name: "Sam Curator" }).click();
+  await sam.uncheck();
+  await input.fill("Sam Curator");
+  await expect(dialog).toContainText("Select the user above.");
+  await sam.check();
+  await expect(sam).toBeChecked();
+});
+
+test("a person without a verified name has a fallback, and the list of every user is not read", async ({ page, api }) => {
+  await filterChoices(page, api);
+  await page.route("**/api/resource/users/f41d7e08-6297-493d-9a60-787268075e33/display-name",
+    (route) => route.fulfill({ status: 204 }));
   const directory = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (url.pathname.endsWith("/users") && !url.searchParams.get("q")) directory.push(url.href);
   });
   await page.goto("/dashboard?view=list&owned_by=f41d7e08-6297-493d-9a60-787268075e33");
-  await expect(chips(page)).toHaveText(["Folder: Home", "Owner: unknown", "More filters"]);
+  await expect(chips(page)).toHaveText(["Folder: Home", "Owner: Name unavailable", "More filters"]);
   expect(directory).toEqual([]);
 });
 
@@ -489,7 +620,7 @@ test("the menu and a popover work from the keyboard alone", async ({ page, api }
   await page.keyboard.press("Enter");
   await expect.poll(() => focusedControl(page)).toBe('textbox "Find a filter"');
   await page.keyboard.press("ArrowDown");
-  await expect.poll(() => focusedControl(page)).toBe('button "Owner"');
+  await expect.poll(() => focusedControl(page)).toBe('button "Created"');
   await page.keyboard.press("End");
   await expect.poll(() => focusedControl(page)).toBe('button "Show all 18 filters"');
   await page.keyboard.press("Enter");
