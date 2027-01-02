@@ -565,6 +565,7 @@ test("a subcategory added the moment its parent is picked is not lost", async ({
   await item(page, "Biology").click();
   await expect(page.getByRole("heading", { level: 2, name: "Biology", exact: true })).toBeVisible();
   await page.locator("#new-category-name").fill("Histology");
+  await expect(page.locator(".new-category button")).toBeEnabled();
   await page.locator("#new-category-name").press("Enter");
   await expect(item(page, "Histology")).toBeVisible();
   await expect(page.locator("#new-category-name")).toHaveValue("");
